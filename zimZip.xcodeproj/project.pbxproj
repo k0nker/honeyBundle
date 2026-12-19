@@ -1,0 +1,581 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0015290FF126115A0D8DF712 /* QuickActionJobRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3966E144A17BE2464A1315BB /* QuickActionJobRouter.swift */; };
+		359769740D1B24CA4641C731 /* QuickActionProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3DAE948596FCEB2C8D61205 /* QuickActionProvider.swift */; };
+		44ED05807FAB0B9BC271B552 /* SparkleUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 346071A1B90E52A14D4A6637 /* SparkleUpdater.swift */; };
+		47D264AC33AE5480E910EDA4 /* zimZipQuickAction.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E72F07A359A9342C281D96BA /* zimZipQuickAction.appex */; };
+		5B23EB1FB78348CA626B064A /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 917281F03BD5FD80CC015C9E /* Cocoa.framework */; };
+		65BBA5F03FDB7A7DD1B1B342 /* zimZipApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E58B7D8C895073E06692A95 /* zimZipApp.swift */; };
+		9413300E3585F51C61A7DF65 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 917281F03BD5FD80CC015C9E /* Cocoa.framework */; };
+		A6AECE42ABF667BEA4A85976 /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4BDE0B66BBFFAB218C9F9BC /* WelcomeView.swift */; };
+		AA0000000000000000000002 /* PackageProjectFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000001 /* PackageProjectFlow.swift */; };
+		B471CAB4442F01202BFBEFA8 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2062F75ACBFEEE9ED625B23E /* SettingsView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		84AD532360C32EF919870EB8 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6FEF4339A2B2EF85A3C8BA43 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 9CA979CA3AFB717B685254EC;
+			remoteInfo = zimZipQuickAction;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		9AC3BD9041BC7E2D698F050E /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				47D264AC33AE5480E910EDA4 /* zimZipQuickAction.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		2062F75ACBFEEE9ED625B23E /* SettingsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SettingsView.swift; path = zimZipApp/Settings/SettingsView.swift; sourceTree = "<group>"; };
+		346071A1B90E52A14D4A6637 /* SparkleUpdater.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SparkleUpdater.swift; path = zimZipApp/App/SparkleUpdater.swift; sourceTree = "<group>"; };
+		3966E144A17BE2464A1315BB /* QuickActionJobRouter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = QuickActionJobRouter.swift; path = zimZipApp/QuickActions/QuickActionJobRouter.swift; sourceTree = "<group>"; };
+		43E3D593C6FFB98DE97B16BC /* zimZipApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = zimZipApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		69D9B10D5DA33258065475F9 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; name = Info.plist; path = zimZipQuickAction/Info.plist; sourceTree = "<group>"; };
+		6E58B7D8C895073E06692A95 /* zimZipApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = zimZipApp.swift; path = zimZipApp/App/zimZipApp.swift; sourceTree = "<group>"; };
+		76A090B0DC094B06499033EA /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; name = Info.plist; path = zimZipApp/Info.plist; sourceTree = "<group>"; };
+		917281F03BD5FD80CC015C9E /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.0.sdk/System/Library/Frameworks/Cocoa.framework; sourceTree = DEVELOPER_DIR; };
+		B22E92753BCA028810833F8C /* zimZipApp.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; name = zimZipApp.entitlements; path = zimZipApp/zimZipApp.entitlements; sourceTree = "<group>"; };
+		B3DAE948596FCEB2C8D61205 /* QuickActionProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = QuickActionProvider.swift; path = zimZipQuickAction/QuickActionProvider.swift; sourceTree = "<group>"; };
+		B8A472C99DFCC30AE94E0147 /* zimZipQuickAction.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; name = zimZipQuickAction.entitlements; path = zimZipQuickAction/zimZipQuickAction.entitlements; sourceTree = "<group>"; };
+		E72F07A359A9342C281D96BA /* zimZipQuickAction.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = zimZipQuickAction.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		F4BDE0B66BBFFAB218C9F9BC /* WelcomeView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WelcomeView.swift; path = zimZipApp/Welcome/WelcomeView.swift; sourceTree = "<group>"; };
+		AA0000000000000000000001 /* PackageProjectFlow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PackageProjectFlow.swift; path = zimZipApp/Package/PackageProjectFlow.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A127F52C46777C5C6777DA2E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5B23EB1FB78348CA626B064A /* Cocoa.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C4807426D5ABE839883EB048 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9413300E3585F51C61A7DF65 /* Cocoa.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		059A8E1D05783EC4A8BDF20B /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				F01F4D82073C5E56BA45FDC0 /* OS X */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		36CACA90285925A02AC624B2 = {
+			isa = PBXGroup;
+			children = (
+				F7E89714E8B99F8CBF43C8D7 /* Products */,
+				059A8E1D05783EC4A8BDF20B /* Frameworks */,
+				CF202B24B64FE3444F7578D4 /* zimZipApp */,
+				639740A5A5B897C983895E2D /* zimZipQuickAction */,
+				9B41609DA339DFB4714D8BED /* zimZipKit */,
+			);
+			sourceTree = "<group>";
+		};
+		639740A5A5B897C983895E2D /* zimZipQuickAction */ = {
+			isa = PBXGroup;
+			children = (
+				B3DAE948596FCEB2C8D61205 /* QuickActionProvider.swift */,
+				69D9B10D5DA33258065475F9 /* Info.plist */,
+				B8A472C99DFCC30AE94E0147 /* zimZipQuickAction.entitlements */,
+			);
+			name = zimZipQuickAction;
+			sourceTree = "<group>";
+		};
+		9B41609DA339DFB4714D8BED /* zimZipKit */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			name = zimZipKit;
+			path = zimZipKit;
+			sourceTree = "<group>";
+		};
+		CF202B24B64FE3444F7578D4 /* zimZipApp */ = {
+			isa = PBXGroup;
+			children = (
+				346071A1B90E52A14D4A6637 /* SparkleUpdater.swift */,
+				6E58B7D8C895073E06692A95 /* zimZipApp.swift */,
+				3966E144A17BE2464A1315BB /* QuickActionJobRouter.swift */,
+				AA0000000000000000000001 /* PackageProjectFlow.swift */,
+				2062F75ACBFEEE9ED625B23E /* SettingsView.swift */,
+				F4BDE0B66BBFFAB218C9F9BC /* WelcomeView.swift */,
+				76A090B0DC094B06499033EA /* Info.plist */,
+				B22E92753BCA028810833F8C /* zimZipApp.entitlements */,
+			);
+			name = zimZipApp;
+			sourceTree = "<group>";
+		};
+		F01F4D82073C5E56BA45FDC0 /* OS X */ = {
+			isa = PBXGroup;
+			children = (
+				917281F03BD5FD80CC015C9E /* Cocoa.framework */,
+			);
+			name = "OS X";
+			sourceTree = "<group>";
+		};
+		F7E89714E8B99F8CBF43C8D7 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				43E3D593C6FFB98DE97B16BC /* zimZipApp.app */,
+				E72F07A359A9342C281D96BA /* zimZipQuickAction.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		9CA979CA3AFB717B685254EC /* zimZipQuickAction */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EDBDCEAB9482C4D806855CE1 /* Build configuration list for PBXNativeTarget "zimZipQuickAction" */;
+			buildPhases = (
+				8310BBDC6082CEBCACA7F847 /* Sources */,
+				A127F52C46777C5C6777DA2E /* Frameworks */,
+				D5BA16A4B2083921DD227A2B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = zimZipQuickAction;
+			packageProductDependencies = (
+				F2D24DAA1CC3A7E928A49D0A /* ArchiveKit */,
+				DAE6C015E1A78FB242FB3076 /* ToolRegistry */,
+				49409CEA79087FBFAEF86713 /* SharedSettings */,
+			);
+			productName = zimZipQuickAction;
+			productReference = E72F07A359A9342C281D96BA /* zimZipQuickAction.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		E83D047B17F27EF4D7A9865E /* zimZipApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3C15769280B483764C87B9A2 /* Build configuration list for PBXNativeTarget "zimZipApp" */;
+			buildPhases = (
+				7D0EB5387517C5F5A8BD1626 /* Sources */,
+				C4807426D5ABE839883EB048 /* Frameworks */,
+				90AD920C6098DED4986B937C /* Resources */,
+				9AC3BD9041BC7E2D698F050E /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				354FCB80B25A920B37470935 /* PBXTargetDependency */,
+			);
+			name = zimZipApp;
+			packageProductDependencies = (
+				370F78E7DECF92682466B803 /* ArchiveKit */,
+				A726595862A0935731AB39A4 /* ToolRegistry */,
+				556EC8FA50DA7E36BE8FDCD6 /* SharedSettings */,
+				7DBE92127C84B0E8900F89C6 /* Sparkle */,
+			);
+			productName = zimZipApp;
+			productReference = 43E3D593C6FFB98DE97B16BC /* zimZipApp.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		6FEF4339A2B2EF85A3C8BA43 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = 9933BA862D4CD0256E254F75 /* Build configuration list for PBXProject "zimZip" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 36CACA90285925A02AC624B2;
+			minimizedProjectReferenceProxies = 0;
+			packageReferences = (
+				919660BDC584C49C7D612254 /* XCLocalSwiftPackageReference "zimZipKit" */,
+				42D5299584D82F6D0116FE97 /* XCRemoteSwiftPackageReference "Sparkle" */,
+			);
+			preferredProjectObjectVersion = 100;
+			productRefGroup = F7E89714E8B99F8CBF43C8D7 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				E83D047B17F27EF4D7A9865E /* zimZipApp */,
+				9CA979CA3AFB717B685254EC /* zimZipQuickAction */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		90AD920C6098DED4986B937C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D5BA16A4B2083921DD227A2B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		7D0EB5387517C5F5A8BD1626 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				44ED05807FAB0B9BC271B552 /* SparkleUpdater.swift in Sources */,
+				65BBA5F03FDB7A7DD1B1B342 /* zimZipApp.swift in Sources */,
+				0015290FF126115A0D8DF712 /* QuickActionJobRouter.swift in Sources */,
+				B471CAB4442F01202BFBEFA8 /* SettingsView.swift in Sources */,
+				A6AECE42ABF667BEA4A85976 /* WelcomeView.swift in Sources */,
+				AA0000000000000000000002 /* PackageProjectFlow.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8310BBDC6082CEBCACA7F847 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				359769740D1B24CA4641C731 /* QuickActionProvider.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		354FCB80B25A920B37470935 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = zimZipQuickAction;
+			target = 9CA979CA3AFB717B685254EC /* zimZipQuickAction */;
+			targetProxy = 84AD532360C32EF919870EB8 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		03AE80EB013B311F95CB3A24 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = zimZipQuickAction/zimZipQuickAction.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 69SD3NQCD8;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = zimZipQuickAction/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.k0nker.zimzip.quickaction;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		4FC2902BF63461FCD2FE81C7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = zimZipQuickAction/zimZipQuickAction.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 69SD3NQCD8;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = zimZipQuickAction/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.k0nker.zimzip.quickaction;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		708C3A5E00B7C77E7A06C87B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		C59BBF1D0B9F820027E455A8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = zimZipApp/zimZipApp.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 69SD3NQCD8;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = zimZipApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.k0nker.zimzip;
+				PRODUCT_NAME = zimZip;
+				SDKROOT = macosx;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		D10C82DF5295BCD4E2D8228F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		E0A2F7F9D981D8346BC060DC /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = zimZipApp/zimZipApp.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 69SD3NQCD8;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = zimZipApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.k0nker.zimzip;
+				PRODUCT_NAME = zimZip;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		3C15769280B483764C87B9A2 /* Build configuration list for PBXNativeTarget "zimZipApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E0A2F7F9D981D8346BC060DC /* Release */,
+				C59BBF1D0B9F820027E455A8 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9933BA862D4CD0256E254F75 /* Build configuration list for PBXProject "zimZip" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				708C3A5E00B7C77E7A06C87B /* Debug */,
+				D10C82DF5295BCD4E2D8228F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		EDBDCEAB9482C4D806855CE1 /* Build configuration list for PBXNativeTarget "zimZipQuickAction" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4FC2902BF63461FCD2FE81C7 /* Release */,
+				03AE80EB013B311F95CB3A24 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		919660BDC584C49C7D612254 /* XCLocalSwiftPackageReference "zimZipKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = zimZipKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		42D5299584D82F6D0116FE97 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.9.5;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		370F78E7DECF92682466B803 /* ArchiveKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 919660BDC584C49C7D612254 /* XCLocalSwiftPackageReference "zimZipKit" */;
+			productName = ArchiveKit;
+		};
+		49409CEA79087FBFAEF86713 /* SharedSettings */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 919660BDC584C49C7D612254 /* XCLocalSwiftPackageReference "zimZipKit" */;
+			productName = SharedSettings;
+		};
+		556EC8FA50DA7E36BE8FDCD6 /* SharedSettings */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 919660BDC584C49C7D612254 /* XCLocalSwiftPackageReference "zimZipKit" */;
+			productName = SharedSettings;
+		};
+		7DBE92127C84B0E8900F89C6 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 42D5299584D82F6D0116FE97 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+		A726595862A0935731AB39A4 /* ToolRegistry */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 919660BDC584C49C7D612254 /* XCLocalSwiftPackageReference "zimZipKit" */;
+			productName = ToolRegistry;
+		};
+		DAE6C015E1A78FB242FB3076 /* ToolRegistry */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 919660BDC584C49C7D612254 /* XCLocalSwiftPackageReference "zimZipKit" */;
+			productName = ToolRegistry;
+		};
+		F2D24DAA1CC3A7E928A49D0A /* ArchiveKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 919660BDC584C49C7D612254 /* XCLocalSwiftPackageReference "zimZipKit" */;
+			productName = ArchiveKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 6FEF4339A2B2EF85A3C8BA43 /* Project object */;
+}

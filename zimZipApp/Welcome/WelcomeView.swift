@@ -1,0 +1,356 @@
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+import ArchiveKit
+import ToolRegistry
+
+// MARK: - Welcome window (§1.1 entry point 2, §1.8 design notes)
+
+struct WelcomeView: View {
+    @State private var model = WelcomeModel()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            if model.showSevenZipBanner {
+                SevenZipMissingBanner {
+                    model.dismissSevenZipBanner()
+                }
+            }
+
+            HStack(spacing: 14) {
+                Image(systemName: "archivebox.fill")
+                    .font(.system(size: 40))
+                    .foregroundStyle(.tint)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("zimZip")
+                        .font(.title.bold())
+                    Text("Open, explore, or create archives and packages.")
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+
+            // MARK: Archives section
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Archives", systemImage: "archivebox")
+                    .font(.headline)
+                HStack(spacing: 16) {
+                    Button {
+                        model.openArchive()
+                    } label: {
+                        Label("Open Archive…", systemImage: "folder.badge.plus")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .controlSize(.large)
+                    .keyboardShortcut("o", modifiers: .command)
+
+                    Button {
+                        model.prepareCreate()
+                        model.showCreateSheet = true
+                    } label: {
+                        Label("New Archive…", systemImage: "plus.circle.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .controlSize(.large)
+                    .keyboardShortcut("n", modifiers: .command)
+                }
+            }
+
+            Divider()
+
+            // MARK: Packages section (§1.9)
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Packages", systemImage: "shippingbox")
+                    .font(.headline)
+                LazyVGrid(columns: [GridItem(), GridItem()], spacing: 12) {
+                    Button {
+                        model.openPackageProject()
+                    } label: {
+                        Label("Open Package Project…", systemImage: "doc.badge.plus")
+                            .frame(maxWidth: .infinity)
+                    }
+
+                    Button {
+                        model.newPackageProject()
+                    } label: {
+                        Label("New Package Project…", systemImage: "plus.square.on.square")
+                            .frame(maxWidth: .infinity)
+                    }
+
+                    Button {
+                        model.explorePackage()
+                    } label: {
+                        Label("Explore Package…", systemImage: "doc.text.magnifyingglass")
+                            .frame(maxWidth: .infinity)
+                    }
+
+                    Button {
+                        model.clonePackage()
+                    } label: {
+                        Label("Clone Package…", systemImage: "doc.on.doc")
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+
+            Spacer()
+
+            if let status = model.statusMessage {
+                Text(status)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+        }
+        .padding(32)
+        .frame(minWidth: 560, minHeight: 480)
+        .sheet(isPresented: $model.showCreateSheet) {
+            CreateArchiveSheet(model: model)
+        }
+        .task {
+            await model.scanTools()
+        }
+    }
+}
+
+// MARK: - 7z-missing banner (§5 degradation)
+
+struct SevenZipMissingBanner: View {
+    var onDismiss: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.yellow)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("7-Zip was not found")
+                    .font(.callout.bold())
+                Text("zimZip uses 7z for .7z and many other formats. Install it with:")
+                    .font(.callout)
+                Text("brew install sevenzip")
+                    .font(.system(.callout, design: .monospaced))
+                    .textSelection(.enabled)
+            }
+            Spacer()
+            Button {
+                onDismiss()
+            } label: {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(.borderless)
+        }
+        .padding(12)
+        .background(.quaternary, in: .rect(cornerRadius: 10))
+    }
+}
+
+// MARK: - Model
+
+@MainActor
+final class WelcomeModel: ObservableObject {
+    @Published var showSevenZipBanner = false
+    @Published var showCreateSheet = false
+    @Published var statusMessage: String?
+    @Published var createFormats: [CreateFormatOption] = []
+    @Published var selectedFormatID: CreateFormatOption.ID?
+
+    private var bannerDismissed = false
+
+    func scanTools() async {
+        let registry = ToolRegistry()
+        let found = await Task.detached(priority: .userInitiated) {
+            registry.locateAll()
+        }.value
+
+        createFormats = CreateFormatOption.allAvailable(in: found)
+        selectedFormatID = createFormats.first?.id
+
+        if !found.values.contains(where: { $0.descriptor.id == "7z" }) && !bannerDismissed {
+            showSevenZipBanner = true
+        }
+    }
+
+    func dismissSevenZipBanner() {
+        bannerDismissed = true
+        showSevenZipBanner = false
+    }
+
+    func openArchive() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = CreateFormatOption.openableContentTypes
+        panel.message = "Choose an archive to open in zimZip."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        statusMessage = "Opening \(url.lastPathComponent) — the explore window arrives in Milestone 2."
+    }
+
+    func prepareCreate() {
+        let registry = ToolRegistry()
+        let found = registry.locateAll()
+        createFormats = CreateFormatOption.allAvailable(in: found)
+        if selectedFormatID == nil || !createFormats.contains(where: { $0.id == selectedFormatID }) {
+            selectedFormatID = createFormats.first?.id
+        }
+    }
+
+    // MARK: Package section actions (§1.9)
+
+    func openPackageProject() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [PackageProjectFlow.projectType]
+        panel.message = "Choose a .zimpkg project to open."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        statusMessage = "Opening \(url.lastPathComponent) — the project editor arrives in Milestone 3."
+    }
+
+    func newPackageProject() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "NewProject.zimpkg"
+        panel.message = "Choose where to create the new package project."
+        panel.prompt = "Create"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        statusMessage = "Creating \(url.lastPathComponent) — package project creation arrives in Milestone 3."
+    }
+
+    func explorePackage() {
+        guard let url = PackageProjectFlow.pickPackage(
+                prompt: "Choose a package to inspect.") else { return }
+        statusMessage = "Inspecting \(url.lastPathComponent) — the package browser arrives in Milestone 3."
+    }
+
+    func clonePackage() {
+        guard let pkg = PackageProjectFlow.pickPackage(
+                prompt: "Choose a package to clone into a project.") else { return }
+        // §1.9: cloning always asks where the .zimpkg project folder is stored.
+        guard let destination = PackageProjectFlow.askCloneDestination(for: pkg) else { return }
+        statusMessage = "Cloning \(pkg.lastPathComponent) into \(destination.path) — package cloning arrives in Milestone 3."
+    }
+
+    func createArchive() {
+        guard let format = createFormats.first(where: { $0.id == selectedFormatID }) else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "NewArchive.\(format.fileExtension)"
+        panel.allowedContentTypes = [format.contentType]
+        panel.message = "Choose where to create the \(format.displayName) archive."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        statusMessage = "Creating \(url.lastPathComponent) — archive creation arrives in Milestone 2."
+        showCreateSheet = false
+    }
+}
+
+// MARK: - Create formats (only those a detected binary can produce, §1.1)
+
+struct CreateFormatOption: Identifiable, Hashable {
+    let id: String
+    let displayName: String
+    let fileExtension: String
+    let provider: String
+    let isAvailable: Bool
+
+    var contentType: UTType { UTType(filenameExtension: fileExtension) ?? .data }
+
+    static func allAvailable(in tools: [ToolDescriptor: InstalledTool]) -> [CreateFormatOption] {
+        let installedIDs = Set(tools.values.map { $0.descriptor.id })
+        func has(_ id: String) -> Bool { installedIDs.contains(id) }
+
+        var options: [CreateFormatOption] = []
+        if has("7z") {
+            options.append(CreateFormatOption(
+                id: "7z", displayName: "7-Zip", fileExtension: "7z",
+                provider: "via 7z", isAvailable: true))
+        }
+        if has("zip") || has("7z") {
+            let provider = has("zip") ? "via zip or 7z" : "via 7z"
+            options.append(CreateFormatOption(
+                id: "zip", displayName: "Plain zip", fileExtension: "zip",
+                provider: provider, isAvailable: true))
+        }
+        let tarBased: [(String, String, String, String)] = [
+            ("tar", "tar", "Tar", "bsdtar"),
+            ("targz", "Tar.gz", "tar.gz", "tar + gzip"),
+            ("tarbz2", "Tar.bz2", "tar.bz2", "tar + bzip2"),
+            ("tarxz", "Tar.xz", "tar.xz", "tar + xz"),
+            ("tarzst", "Tar.zst", "tar.zst", "tar + zstd"),
+        ]
+        for (id, name, ext, provider) in tarBased
+        where has("tar") && providerComponentsAvailable(provider, tools: tools) {
+            options.append(CreateFormatOption(
+                id: id, displayName: name, fileExtension: ext,
+                provider: "via \(provider)", isAvailable: true))
+        }
+        return options
+    }
+
+    static var openableContentTypes: [UTType] {
+        var types: [UTType] = []
+        for identifier in [
+            "public.zip-archive", "public.archive", "public.tar-archive",
+            "public.disk-image", "com.apple.installer-package-archive",
+        ] {
+            if let type = UTType(identifier) {
+                types.append(type)
+            }
+        }
+        for ext in ["7z", "gz", "bz2", "xz", "zst", "tgz", "tbz2", "txz", "tzst"] {
+            if let type = UTType(filenameExtension: ext) {
+                types.append(type)
+            }
+        }
+        return types
+    }
+
+    private static func providerComponentsAvailable(_ provider: String,
+                                                    tools: [ToolDescriptor: InstalledTool]) -> Bool {
+        // Provider strings name their tools, e.g. "bsdtar" or "tar + gzip".
+        let mapping = ["bsdtar": "tar", "tar": "tar", "gzip": "gzip",
+                       "bzip2": "bzip2", "xz": "xz", "zstd": "zstd"]
+        let installedIDs = Set(tools.values.map { $0.descriptor.id })
+        return provider.split(separator: "+").map { component in
+            mapping[String(component).trimmingCharacters(in: .whitespaces)] ?? ""
+        }.allSatisfy { installedIDs.contains($0) }
+    }
+}
+
+// MARK: - Create sheet
+
+struct CreateArchiveSheet: View {
+    @ObservedObject var model: WelcomeModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Create a new archive")
+                .font(.headline)
+
+            if model.createFormats.isEmpty {
+                Text("No archive formats can be created — no supported tools were detected. Install 7-Zip with `brew install sevenzip`.")
+                    .foregroundStyle(.secondary)
+            } else {
+                Picker("Format", selection: $model.selectedFormatID) {
+                    ForEach(model.createFormats) { format in
+                        Text("\(format.displayName) (.\(format.fileExtension)) — \(format.provider)")
+                            .tag(Optional(format.id))
+                    }
+                }
+                .labelsHidden()
+
+                HStack {
+                    Spacer()
+                    Button("Cancel") { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                    Button("Create…") { model.createArchive() }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(model.selectedFormatID == nil)
+                }
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+    }
+}

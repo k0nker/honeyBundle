@@ -1,0 +1,98 @@
+import Testing
+import Foundation
+@testable import ToolRegistry
+
+struct ToolRegistryTests {
+
+    /// Builds a throwaway directory containing executable stubs with the given names.
+    private func fakeBinDir(_ names: [String]) throws -> (URL, [String]) {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("zimzip-tool-tests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        for name in names {
+            let path = dir.appendingPathComponent(name).path
+            try "#!/bin/sh\necho fake\n".write(toFile: path, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755],
+                                                  ofItemAtPath: path)
+        }
+        return (dir, names)
+    }
+
+    /// Descriptor with names guaranteed not to collide with real system tools.
+    private func fakeDescriptor(_ id: String, _ names: [String]) -> ToolDescriptor {
+        ToolDescriptor(id: id, displayName: id, candidateNames: names,
+                       brewFormula: nil, versionProbeArgs: ["--version"],
+                       isCritical: false)
+    }
+
+    @Test func findsFirstCandidateInSearchOrder() throws {
+        let (dir, _) = try fakeBinDir(["fakez"])
+        let registry = ToolRegistry(extraDirectories: [dir.path])
+        let tool = registry.locate(fakeDescriptor("fakez", ["fakez"]))
+        #expect(tool != nil)
+        #expect(tool?.path == dir.appendingPathComponent("fakez").path)
+    }
+
+    @Test func prefersEarlierCandidateName() throws {
+        // Both names exist; the earlier candidate wins.
+        let (dir, _) = try fakeBinDir(["fakeb", "fakea"])
+        let registry = ToolRegistry(extraDirectories: [dir.path])
+        let tool = registry.locate(fakeDescriptor("fakeab", ["fakea", "fakeb"]))
+        #expect(tool?.path.hasSuffix("/fakea") == true)
+    }
+
+    @Test func extraDirectoriesTakePrecedence() throws {
+        // "tar" exists system-wide; the fake dir must win.
+        let (preferred, _) = try fakeBinDir(["tar"])
+        let registry = ToolRegistry(extraDirectories: [preferred.path])
+        let tool = registry.locate(ToolCatalog.tar)
+        #expect(tool?.path == preferred.appendingPathComponent("tar").path)
+    }
+
+    @Test func missingToolReturnsNil() throws {
+        let (dir, _) = try fakeBinDir([])
+        let registry = ToolRegistry(extraDirectories: [dir.path])
+        // tar etc. exist on any mac, but the fake dir proves search works:
+        // use a descriptor with a name guaranteed absent everywhere.
+        let ghost = ToolDescriptor(id: "ghost", displayName: "Ghost",
+                                   candidateNames: ["definitely-not-a-real-binary-xyz"],
+                                   brewFormula: nil, versionProbeArgs: [],
+                                   isCritical: false)
+        #expect(registry.locate(ghost) == nil)
+        _ = dir
+    }
+
+    @Test func nonExecutableFileIsIgnored() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("zimzip-tool-tests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let stub = dir.appendingPathComponent("unzip").path
+        try "not executable".write(toFile: stub, atomically: true, encoding: .utf8)
+        let registry = ToolRegistry(extraDirectories: [dir.path])
+        // unzip also exists at /usr/bin/unzip, so check the fake dir specifically.
+        let tool = registry.locate(ToolCatalog.unzip)
+        #expect(tool?.path.hasPrefix(dir.path) != true)
+    }
+
+    @Test func locateAllIncludesSystemTools() {
+        let registry = ToolRegistry()
+        let found = registry.locateAll()
+        // tar, zip, and gzip are part of the base system on macOS.
+        #expect(found[ToolCatalog.tar] != nil)
+        #expect(found[ToolCatalog.gzip] != nil)
+    }
+
+    @Test func versionProbeReturnsFirstLine() throws {
+        let (dir, _) = try fakeBinDir(["fakev"])
+        // Overwrite stub with a version-shaped output.
+        let stub = dir.appendingPathComponent("fakev").path
+        try "#!/bin/sh\nprintf 'FakeTool 1.2.3 — first line\\nmore text\\n'\n"
+            .write(toFile: stub, atomically: true, encoding: .utf8)
+        // Atomic rewrite can drop the exec bit; restore it.
+        try FileManager.default.setAttributes([.posixPermissions: 0o755],
+                                              ofItemAtPath: stub)
+        let registry = ToolRegistry(extraDirectories: [dir.path])
+        let tool = registry.locate(fakeDescriptor("fakev", ["fakev"]))
+        #expect(tool?.versionLine == "FakeTool 1.2.3 — first line")
+    }
+}

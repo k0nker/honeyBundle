@@ -1,0 +1,89 @@
+import Testing
+import Foundation
+@testable import SharedSettings
+
+struct ZimZipSettingsTests {
+
+    private func makeDefaults() -> UserDefaults {
+        UserDefaults(suiteName: "zimzip-tests-\(UUID().uuidString)")!
+    }
+
+    @Test func defaultsMatchSpec() {
+        let settings = ZimZipSettings(defaults: makeDefaults())
+        #expect(settings.doubleClickBehavior == .openInZimZip)
+        #expect(settings.extractLocationMode == .sameAsArchive)
+        #expect(settings.extractLayout == .namedFolder)
+        #expect(settings.extractFolder == nil)
+    }
+
+    @Test func roundTripsAllSettings() {
+        let defaults = makeDefaults()
+        var settings = ZimZipSettings(defaults: defaults)
+        settings.doubleClickBehavior = .extract
+        settings.extractLocationMode = .customFolder
+        settings.extractLayout = .asIs
+
+        // A second instance over the same store sees the values.
+        let reopened = ZimZipSettings(defaults: defaults)
+        #expect(reopened.doubleClickBehavior == .extract)
+        #expect(reopened.extractLocationMode == .customFolder)
+        #expect(reopened.extractLayout == .asIs)
+    }
+
+    @Test func invalidStoredValueFallsBackToDefault() {
+        let defaults = makeDefaults()
+        defaults.set("nonsense", forKey: "settings.doubleClickBehavior")
+        let settings = ZimZipSettings(defaults: defaults)
+        #expect(settings.doubleClickBehavior == .openInZimZip)
+    }
+
+    @Test func saveAndResolveExtractFolder() throws {
+        let settings = ZimZipSettings(defaults: makeDefaults())
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("zimzip-extract-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder,
+                                                withIntermediateDirectories: true)
+        let ok = settings.saveExtractFolder(url: folder)
+        #expect(ok)
+        // Bookmark resolution returns the canonical (/private/var/…) path.
+        let realpath = Process()
+        realpath.executableURL = URL(fileURLWithPath: "/bin/realpath")
+        realpath.arguments = [folder.path]
+        let pipe = Pipe()
+        realpath.standardOutput = pipe
+        try realpath.run()
+        realpath.waitUntilExit()
+        let canonical = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(),
+                               as: UTF8.self)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        #expect(settings.extractFolder?.path == canonical)
+        #expect(settings.extractLocationMode == .sameAsArchive) // mode is independent
+    }
+
+    @Test func clearExtractFolder() throws {
+        let settings = ZimZipSettings(defaults: makeDefaults())
+        _ = settings.saveExtractFolder(url: FileManager.default.temporaryDirectory)
+        settings.clearExtractFolder()
+        #expect(settings.extractFolder == nil)
+    }
+
+    @Test func resetToDefaultsClearsEverything() {
+        let defaults = makeDefaults()
+        var settings = ZimZipSettings(defaults: defaults)
+        settings.doubleClickBehavior = .extract
+        settings.extractLayout = .asIs
+        _ = settings.saveExtractFolder(url: FileManager.default.temporaryDirectory)
+        settings.resetToDefaults()
+        #expect(settings.doubleClickBehavior == .openInZimZip)
+        #expect(settings.extractLayout == .namedFolder)
+        #expect(settings.extractFolder == nil)
+    }
+    @Test func extraSearchDirectoriesRoundTrip() {
+        var settings = ZimZipSettings(defaults: makeDefaults())
+        #expect(settings.extraSearchDirectories == [])
+        settings.extraSearchDirectories = ["/tmp/a", "/tmp/b"]
+        #expect(settings.extraSearchDirectories == ["/tmp/a", "/tmp/b"])
+        settings.resetToDefaults()
+        #expect(settings.extraSearchDirectories == [])
+    }
+}
