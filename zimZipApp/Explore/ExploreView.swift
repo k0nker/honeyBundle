@@ -42,26 +42,97 @@ struct ExploreView: View {
         // trailing toolbar buttons visibly jump during re-layout. The Save
         // button's enabled state already signals dirty-ness.
         .navigationTitle(model.url.lastPathComponent)
-        .toolbar(removing: .sidebarToggle)
-        .background(
-            NativeSplitToolbarInstaller(
-                model: model,
-                columnVisibility: $columnVisibility,
-                onExtract: {
-                    ExtractWindowManager.shared.open(
-                        session: ExtractSession(archives: [model.url]),
-                        title: "Extract — \(model.url.lastPathComponent)")
-                },
-                onNewFolder: presentNewFolder,
-                onAddFiles: addFilesFromPanel,
-                onExport: {
-                    if let node = model.node(forPath: model.selectedFolderPath) {
-                        presentExport(for: node)
-                    }
-                },
-                onSave: { Task { await presentSave() } },
-                onReload: { Task { await reload() } })
-        )
+.toolbar {
+    // Pushes everything that follows to the trailing edge (keep title on the left)
+    ToolbarSpacer(.flexible)
+
+    // Bubble 1: Toggle Sidebar
+    ToolbarItem {
+        Button {
+            withAnimation(.snappy) {
+                columnVisibility = columnVisibility == .detailOnly ? .all : .detailOnly
+            }
+        } label: {
+            Label("Toggle Sidebar", systemImage: "sidebar.left")
+        }
+        .help(columnVisibility == .detailOnly
+              ? "Show the folder sidebar"
+              : "Hide the folder sidebar")
+    }
+
+    ToolbarSpacer(.fixed)
+
+    // Bubble 2: Extract
+    ToolbarItem {
+        Button {
+            ExtractWindowManager.shared.open(
+                session: ExtractSession(archives: [model.url]),
+                title: "Extract — \(model.url.lastPathComponent)")
+        } label: {
+            Label("Extract", systemImage: "arrow.down.to.line.compact")
+        }
+        .help("Extract files from this archive to a folder")
+    }
+
+    ToolbarSpacer(.fixed)
+
+    // Bubble 3: New Folder, Add, Export
+    ToolbarItemGroup {
+        Button(action: presentNewFolder) {
+            Label("New Folder", systemImage: "folder.badge.plus")
+        }
+        .disabled(model.state != .loaded || model.isReadOnly)
+        .help(model.isReadOnly
+              ? "RAR archives are read-only"
+              : "Create a new folder in the current folder")
+
+        Button(action: addFilesFromPanel) {
+            Label("Add", systemImage: "plus")
+        }
+        .disabled(model.state != .loaded || model.isReadOnly)
+        .help(model.isReadOnly
+              ? "RAR archives are read-only"
+              : "Add existing files or folders to the archive")
+
+        Button {
+            if let node = model.node(forPath: model.selectedFolderPath) {
+                presentExport(for: node)
+            }
+        } label: {
+            Label("Export", systemImage: "square.and.arrow.up")
+        }
+        .disabled(model.state != .loaded || model.selectedFolderPath.isEmpty)
+        .help(model.selectedFolderPath.isEmpty
+              ? "Select a folder to export it"
+              : "Export the current folder to a folder on disk")
+    }
+
+    ToolbarSpacer(.fixed)
+
+    // Bubble 4: Save & Reload
+    ToolbarItemGroup {
+        Button {
+            Task { await presentSave() }
+        } label: {
+            Label("Save", systemImage: "square.and.arrow.down")
+        }
+        .disabled(!model.hasChanges || model.savePhase == .saving || model.isReadOnly)
+        .help(model.hasChanges
+              ? "Save your changes to this archive"
+              : "No changes to save")
+
+        Button {
+            Task { await reload() }
+        } label: {
+            Label("Reload", systemImage: "arrow.clockwise")
+        }
+        .disabled(model.state == .loading)
+        .help(model.hasChanges
+              ? "Discard changes and reload the archive"
+              : "Reload the archive listing")
+    }
+}
+.toolbar(removing: .sidebarToggle)
         .task { await model.load() }
     }
 
@@ -407,280 +478,6 @@ struct ExploreView: View {
     private static func formatBytes(_ value: Int64) -> String {
         guard value >= 0 else { return "—" }
         return ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
-    }
-}
-
-/// Owns the explore window's real AppKit NSToolbar. SwiftUI's bridged
-/// ToolbarItem containers can merge in macOS 26/27, while NSToolbar keeps
-/// the requested groups as separate native Liquid Glass items.
-private struct NativeSplitToolbarInstaller: NSViewRepresentable {
-    let model: ExploreModel
-    @Binding var columnVisibility: NavigationSplitViewVisibility
-    let onExtract: () -> Void
-    let onNewFolder: () -> Void
-    let onAddFiles: () -> Void
-    let onExport: () -> Void
-    let onSave: () -> Void
-    let onReload: () -> Void
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(parent: self)
-    }
-
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView(frame: .zero)
-        view.translatesAutoresizingMaskIntoConstraints = false
-        context.coordinator.hostView = view
-        DispatchQueue.main.async {
-            context.coordinator.installToolbarIfNeeded()
-        }
-        return view
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {
-        context.coordinator.parent = self
-        context.coordinator.installToolbarIfNeeded()
-        context.coordinator.validateItems()
-    }
-
-    @MainActor
-    final class Coordinator: NSObject, NSToolbarDelegate {
-        var parent: NativeSplitToolbarInstaller
-        weak var hostView: NSView?
-        private weak var installedWindow: NSWindow?
-        private var toolbar: NSToolbar?
-        private var sidebarItem: NSToolbarItem?
-        private var extractItem: NSToolbarItem?
-        private var newFolderItem: NSToolbarItem?
-        private var addItem: NSToolbarItem?
-        private var exportItem: NSToolbarItem?
-        private var saveItem: NSToolbarItem?
-        private var reloadItem: NSToolbarItem?
-
-        private static let sidebarID =
-            NSToolbarItem.Identifier("zim.sidebar")
-        private static let extractID =
-            NSToolbarItem.Identifier("zim.extract")
-        private static let newFolderID =
-            NSToolbarItem.Identifier("zim.newFolder")
-        private static let addID =
-            NSToolbarItem.Identifier("zim.add")
-        private static let exportID =
-            NSToolbarItem.Identifier("zim.export")
-        private static let saveID =
-            NSToolbarItem.Identifier("zim.save")
-        private static let reloadID =
-            NSToolbarItem.Identifier("zim.reload")
-        private static let gapOneID =
-            NSToolbarItem.Identifier("zim.gap.one")
-        private static let gapTwoID =
-            NSToolbarItem.Identifier("zim.gap.two")
-        private static let gapThreeID =
-            NSToolbarItem.Identifier("zim.gap.three")
-
-        init(parent: NativeSplitToolbarInstaller) {
-            self.parent = parent
-        }
-
-        func installToolbarIfNeeded() {
-            guard let window = hostView?.window,
-                  window.identifier?.rawValue == "zimzip.explore",
-                  window !== installedWindow
-            else { return }
-
-            installedWindow = window
-            let toolbar = NSToolbar(identifier: "zimZip.NativeExploreToolbar")
-            toolbar.displayMode = .iconOnly
-            toolbar.allowsUserCustomization = false
-            toolbar.autosavesConfiguration = false
-            toolbar.delegate = self
-            toolbar.itemIdentifiers = [
-                .flexibleSpace,
-                Self.sidebarID,
-                Self.gapOneID,
-                Self.extractID,
-                Self.gapTwoID,
-                Self.newFolderID,
-                Self.addID,
-                Self.exportID,
-                Self.gapThreeID,
-                Self.saveID,
-                Self.reloadID
-            ]
-            window.toolbar = toolbar
-            window.toolbarStyle = .unified
-            self.toolbar = toolbar
-            validateItems()
-        }
-
-        func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-            [
-                .flexibleSpace,
-                Self.sidebarID,
-                Self.gapOneID,
-                Self.extractID,
-                Self.gapTwoID,
-                Self.newFolderID,
-                Self.addID,
-                Self.exportID,
-                Self.gapThreeID,
-                Self.saveID,
-                Self.reloadID
-            ]
-        }
-
-        func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-            toolbarDefaultItemIdentifiers(toolbar)
-        }
-
-        func toolbar(
-            _ toolbar: NSToolbar,
-            itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier,
-            willBeInsertedIntoToolbar flag: Bool
-        ) -> NSToolbarItem? {
-            if itemIdentifier == Self.gapOneID
-                || itemIdentifier == Self.gapTwoID
-                || itemIdentifier == Self.gapThreeID {
-                let gap = NSToolbarItem(itemIdentifier: itemIdentifier)
-                let gapView = NSView(frame: NSRect(x: 0, y: 0, width: 1, height: 1))
-                //gapView.translatesAutoresizingMaskIntoConstraints = false
-                //gapView.widthAnchor.constraint(equalToConstant: 10).isActive = true
-                gap.view = gapView
-                gap.isBordered = false
-                gap.visibilityPriority = .low
-                return gap
-            }
-
-            let item = makeItem(itemIdentifier)
-            switch itemIdentifier {
-            case Self.sidebarID:
-                item.label = "Toggle Sidebar"
-                item.isNavigational = true
-                item.toolTip = parent.columnVisibility == .detailOnly
-                    ? "Show the folder sidebar"
-                    : "Hide the folder sidebar"
-                item.image = NSImage(
-                    systemSymbolName: "sidebar.left",
-                    accessibilityDescription: "Toggle Sidebar")
-                item.action = #selector(toggleSidebar)
-                sidebarItem = item
-
-            case Self.extractID:
-                item.label = "Extract"
-                item.toolTip = "Extract files from this archive to a folder"
-                item.image = NSImage(
-                    systemSymbolName: "arrow.down.to.line.compact",
-                    accessibilityDescription: "Extract")
-                item.action = #selector(extractArchive)
-                extractItem = item
-
-            case Self.newFolderID:
-                item.label = "New Folder"
-                item.toolTip = "Create a new folder in the current folder"
-                item.image = NSImage(
-                    systemSymbolName: "folder.badge.plus",
-                    accessibilityDescription: "New Folder")
-                item.action = #selector(newFolder)
-                newFolderItem = item
-
-            case Self.addID:
-                item.label = "Add"
-                item.toolTip = "Add existing files or folders to the archive"
-                item.image = NSImage(
-                    systemSymbolName: "plus",
-                    accessibilityDescription: "Add")
-                item.action = #selector(addFiles)
-                addItem = item
-
-            case Self.exportID:
-                item.label = "Export"
-                item.toolTip = "Export the current folder to a folder on disk"
-                item.image = NSImage(
-                    systemSymbolName: "square.and.arrow.up",
-                    accessibilityDescription: "Export")
-                item.action = #selector(exportFolder)
-                exportItem = item
-
-            case Self.saveID:
-                item.label = "Save"
-                item.toolTip = parent.model.hasChanges
-                    ? "Save your changes to this archive"
-                    : "No changes to save"
-                item.image = NSImage(
-                    systemSymbolName: "square.and.arrow.down",
-                    accessibilityDescription: "Save")
-                item.action = #selector(saveArchive)
-                saveItem = item
-
-            case Self.reloadID:
-                item.label = "Reload"
-                item.toolTip = parent.model.hasChanges
-                    ? "Discard changes and reload the archive"
-                    : "Reload the archive listing"
-                item.image = NSImage(
-                    systemSymbolName: "arrow.clockwise",
-                    accessibilityDescription: "Reload")
-                item.action = #selector(reloadArchive)
-                reloadItem = item
-
-            default:
-                return nil
-            }
-            return item
-        }
-
-        private func makeItem(_ identifier: NSToolbarItem.Identifier) -> NSToolbarItem {
-            let item = NSToolbarItem(itemIdentifier: identifier)
-            item.isBordered = true
-            item.target = self
-            item.visibilityPriority = .standard
-            return item
-        }
-
-        func validateItems() {
-            let model = parent.model
-            newFolderItem?.isEnabled = model.state == .loaded && !model.isReadOnly
-            addItem?.isEnabled = model.state == .loaded && !model.isReadOnly
-            exportItem?.isEnabled =
-                model.state == .loaded && !model.selectedFolderPath.isEmpty
-            saveItem?.isEnabled =
-                model.hasChanges && model.savePhase != .saving && !model.isReadOnly
-            reloadItem?.isEnabled = model.state != .loading
-
-            sidebarItem?.toolTip = parent.columnVisibility == .detailOnly
-                ? "Show the folder sidebar"
-                : "Hide the folder sidebar"
-            newFolderItem?.toolTip = model.isReadOnly
-                ? "RAR archives are read-only"
-                : "Create a new folder in the current folder"
-            addItem?.toolTip = model.isReadOnly
-                ? "RAR archives are read-only"
-                : "Add existing files or folders to the archive"
-            exportItem?.toolTip = model.selectedFolderPath.isEmpty
-                ? "Select a folder to export it"
-                : "Export the current folder to a folder on disk"
-            saveItem?.toolTip = model.hasChanges
-                ? "Save your changes to this archive"
-                : "No changes to save"
-            reloadItem?.toolTip = model.hasChanges
-                ? "Discard changes and reload the archive"
-                : "Reload the archive listing"
-            toolbar?.validateVisibleItems()
-        }
-
-        @objc private func toggleSidebar() {
-            withAnimation(.snappy) {
-                parent.columnVisibility =
-                    parent.columnVisibility == .detailOnly ? .all : .detailOnly
-            }
-        }
-
-        @objc private func extractArchive() { parent.onExtract() }
-        @objc private func newFolder() { parent.onNewFolder() }
-        @objc private func addFiles() { parent.onAddFiles() }
-        @objc private func exportFolder() { parent.onExport() }
-        @objc private func saveArchive() { parent.onSave() }
-        @objc private func reloadArchive() { parent.onReload() }
     }
 }
 
