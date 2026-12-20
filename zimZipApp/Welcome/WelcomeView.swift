@@ -18,82 +18,87 @@ struct WelcomeView: View {
                 }
             }
 
-            HStack(spacing: 14) {
-                Image(systemName: "archivebox.fill")
-                    .font(.system(size: 40))
-                    .foregroundStyle(.tint)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .top, spacing: 36) {
+                // MARK: Left column — app icon with the app name below it
+                VStack(spacing: 14) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable()
+                        .frame(width: 144, height: 144)
+                        .accessibilityHidden(true)
                     Text("zimZip")
                         .font(.title.bold())
-                    Text("Open, explore, or create archives and packages.")
-                        .foregroundStyle(.secondary)
                 }
-                Spacer()
-            }
+                .frame(width: 180)
 
-            // MARK: Archives section
-            VStack(alignment: .leading, spacing: 10) {
-                Label("Archives", systemImage: "archivebox")
-                    .font(.headline)
-                HStack(spacing: 16) {
-                    // ⌘O / ⌘N live on the menu-bar commands (File menu), not
-                    // here, so the shortcuts keep working while this window
-                    // is closed.
-                    Button {
-                        model.openArchive()
-                    } label: {
-                        Label("Open Archive…", systemImage: "folder.badge.plus")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .controlSize(.large)
+                // MARK: Right column — the two option sections
+                VStack(alignment: .leading, spacing: 18) {
+                    // Archives section
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label("Archives", systemImage: "archivebox")
+                            .font(.headline)
+                        // ⌘O / ⌘N live on the menu-bar commands (File menu),
+                        // not here, so the shortcuts keep working while this
+                        // window is closed.
+                        Button {
+                            model.openArchive()
+                        } label: {
+                            Label("Open Archive…", systemImage: "folder.badge.plus")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .controlSize(.large)
 
-                    Button {
-                        model.prepareCreate()
-                        model.showCreateSheet = true
-                    } label: {
-                        Label("New Archive…", systemImage: "plus.circle.fill")
-                            .frame(maxWidth: .infinity)
+                        Button {
+                            model.prepareCreate()
+                            model.showCreateSheet = true
+                        } label: {
+                            Label("New Archive…", systemImage: "plus.circle.fill")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .controlSize(.large)
                     }
-                    .controlSize(.large)
+
+                    // The only divider on the window: a faint line between the
+                    // two sections.
+                    Divider()
+
+                    // Packages section (§1.9)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Label("Packages", systemImage: "shippingbox")
+                            .font(.headline)
+                        Button {
+                            model.openPackageProject()
+                        } label: {
+                            Label("Open zimPkg Project…", systemImage: "doc.badge.plus")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+
+                        Button {
+                            model.newPackageProject()
+                        } label: {
+                            Label("New zimPkg Project…", systemImage: "plus.square.on.square")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+
+                        // Gap between the project actions and the package actions.
+                        Color.clear.frame(height: 14)
+
+                        Button {
+                            model.explorePackage()
+                        } label: {
+                            Label("Explore .PKG…", systemImage: "doc.text.magnifyingglass")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+
+                        Button {
+                            model.clonePackage()
+                        } label: {
+                            Label("Clone .PKG…", systemImage: "doc.on.doc")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
                 }
-            }
 
-            Divider()
-
-            // MARK: Packages section (§1.9)
-            VStack(alignment: .leading, spacing: 10) {
-                Label("Packages", systemImage: "shippingbox")
-                    .font(.headline)
-                LazyVGrid(columns: [GridItem(), GridItem()], spacing: 12) {
-                    Button {
-                        model.openPackageProject()
-                    } label: {
-                        Label("Open Package Project…", systemImage: "doc.badge.plus")
-                            .frame(maxWidth: .infinity)
-                    }
-
-                    Button {
-                        model.newPackageProject()
-                    } label: {
-                        Label("New Package Project…", systemImage: "plus.square.on.square")
-                            .frame(maxWidth: .infinity)
-                    }
-
-                    Button {
-                        model.explorePackage()
-                    } label: {
-                        Label("Explore Package…", systemImage: "doc.text.magnifyingglass")
-                            .frame(maxWidth: .infinity)
-                    }
-
-                    Button {
-                        model.clonePackage()
-                    } label: {
-                        Label("Clone Package…", systemImage: "doc.on.doc")
-                            .frame(maxWidth: .infinity)
-                    }
-                }
+                Spacer(minLength: 0)
             }
 
             Spacer()
@@ -106,7 +111,7 @@ struct WelcomeView: View {
             }
         }
         .padding(32)
-        .frame(minWidth: 560, minHeight: 480)
+        .frame(minWidth: 700, minHeight: 480)
         .sheet(isPresented: $model.showCreateSheet) {
             CreateArchiveSheet(model: model)
         }
