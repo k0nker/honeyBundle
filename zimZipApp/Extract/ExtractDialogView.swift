@@ -22,6 +22,19 @@ struct ExtractDialogView: View {
         }
         .padding(20)
         .frame(width: 480, height: 460)
+        .onChange(of: session.phase) { _, phase in
+            // With "Show extraction details" off (the default), a finished
+            // extraction closes its window instead of parking on the
+            // summary — revealing the destination in Finder is already the
+            // completion signal. Failures always stay visible.
+            guard phase == .finished,
+                  !ZimZipSettings().showExtractionDetails else { return }
+            if let window = NSApp.windows.first(where: {
+                $0.identifier?.rawValue == "zimzip.extract"
+            }) {
+                window.close()
+            }
+        }
     }
 
     // MARK: - Configuration

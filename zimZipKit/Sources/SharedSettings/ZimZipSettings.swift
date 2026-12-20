@@ -51,6 +51,26 @@ public struct ZimZipSettings: @unchecked Sendable {
         static let exploreWindowWidth = "settings.exploreWindowWidth"
         static let exploreWindowHeight = "settings.exploreWindowHeight"
         static let theme = "settings.theme"
+        static let hideWelcomeOnArchiveOpen = "settings.hideWelcomeOnArchiveOpen"
+        static let showExtractionDetails = "settings.showExtractionDetails"
+    }
+
+    // MARK: - Behavior
+
+    /// True when opening an archive should close the welcome window.
+    /// Defaults to false: the welcome window stays put (Settings → Behavior).
+    public var hideWelcomeOnArchiveOpen: Bool {
+        get { defaults.bool(forKey: Keys.hideWelcomeOnArchiveOpen) }
+        set { defaults.set(newValue, forKey: Keys.hideWelcomeOnArchiveOpen) }
+    }
+
+    /// True when a finished extraction shows the details/summary window.
+    /// Defaults to false: the Finder reveal of the destination folder is
+    /// the completion signal, and no summary window is shown (the window
+    /// closes itself when the extraction finishes).
+    public var showExtractionDetails: Bool {
+        get { defaults.bool(forKey: Keys.showExtractionDetails) }
+        set { defaults.set(newValue, forKey: Keys.showExtractionDetails) }
     }
 
     // MARK: - Appearance
@@ -245,5 +265,7 @@ public struct ZimZipSettings: @unchecked Sendable {
         defaults.removeObject(forKey: Keys.exploreWindowWidth)
         defaults.removeObject(forKey: Keys.exploreWindowHeight)
         defaults.removeObject(forKey: Keys.theme)
+        defaults.removeObject(forKey: Keys.hideWelcomeOnArchiveOpen)
+        defaults.removeObject(forKey: Keys.showExtractionDetails)
     }
 }

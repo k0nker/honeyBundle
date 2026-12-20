@@ -10,6 +10,12 @@ struct WelcomeView: View {
     // Shared with the menu-bar commands so both entry points drive one model.
     @ObservedObject private var model = WelcomeModel.shared
 
+    /// True while a file drag hovers over the window (drop-target highlight).
+    @State private var isDropTargeted = false
+
+    /// Light purple accent from the zimZip logo palette (#D8B4FE).
+    private static let dropAccent = Color(red: 0.847, green: 0.706, blue: 0.996)
+
     /// The zimZip logo artwork (rendered from icon_app.svg), shown on the
     /// left side of the welcome window without any macOS icon chrome.
     static let appLogoImage: NSImage = {
@@ -135,6 +141,35 @@ struct WelcomeView: View {
         }
         .padding(32)
         .frame(minWidth: 450, minHeight: 600)
+        // Dropping archive files from Finder explores them (§1.1): the drop
+        // replaces the welcome window with an explore window, so only the
+        // formats the explorer understands are accepted.
+        .onDrop(of: [UTType.fileURL], isTargeted: $isDropTargeted) { providers in
+            Task { @MainActor in
+                var urls: [URL] = []
+                for provider in providers {
+                    let url: URL? = await withCheckedContinuation { continuation in
+                        provider.loadObject(ofClass: URL.self) { loaded, _ in
+                            continuation.resume(returning: loaded)
+                        }
+                    }
+                    if let url {
+                        urls.append(url)
+                    }
+                }
+                model.exploreDroppedFiles(urls)
+            }
+            return true
+        }
+        .overlay {
+            // Highlight while a drag hovers the window; the stroke sits inside
+            // the window bounds so it never clips the title bar.
+            RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(Self.dropAccent, lineWidth: 3)
+                .opacity(isDropTargeted ? 1 : 0)
+                .animation(.easeInOut(duration: 0.15), value: isDropTargeted)
+                .allowsHitTesting(false)
+        }
         .sheet(isPresented: $model.showCreateSheet) {
             CreateArchiveSheet(model: model)
         }
@@ -304,6 +339,26 @@ final class WelcomeModel: ObservableObject {
         panel.message = "Choose an archive to open in zimZip."
         guard panel.runModal() == .OK, let url = panel.url else { return }
         ExploreWindowManager.shared.open(url: url)
+    }
+
+    /// Explores the archives among files dropped onto the welcome window.
+    /// Each supported archive opens in its own explore window (an already
+    /// open archive just focuses its window); unsupported drops leave the
+    /// window untouched and explain why in the status line.
+    func exploreDroppedFiles(_ urls: [URL]) {
+        let archives = urls.filter { url in
+            FileManager.default.fileExists(atPath: url.path)
+                && ArchiveFormat.format(forFileName: url.lastPathComponent) != nil
+        }
+        guard !archives.isEmpty else {
+            reportStatus(urls.isEmpty
+                         ? "No files were found in the drop."
+                         : "Drop a supported archive file to explore it.")
+            return
+        }
+        for url in archives {
+            ExploreWindowManager.shared.open(url: url)
+        }
     }
 
     func prepareCreate() {

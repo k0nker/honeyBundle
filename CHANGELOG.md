@@ -7,9 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Added
+- Drag and drop archive files onto the welcome window to explore them
+- Settings → Behavior pane with "Hide Welcome" (keep the welcome window open when an archive opens) and "Show extraction details" (keep the extraction summary window after finishing) toggles
 ### Changed
+- Settings window rearranged: General now holds Theme, Default handler, Manual setup, and Window size; Behavior now holds Hide Welcome, Extraction details, Double-click, Extract to, and Extract folder (formerly "Layout")
+- Long option descriptions under Hide Welcome, Extraction details, and Default handler are now hover tooltips instead of inline text
 ### Fixed
 ### Removed
+- Settings → File Types pane (its controls moved into General)
 
 ## [0.1.0] - 2026-12-19
 

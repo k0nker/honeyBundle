@@ -32,7 +32,13 @@ final class ExploreWindowManager {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
 
-        Self.closeWelcomeWindow()
+        // The welcome window yields to a user-opened archive by default;
+        // Settings → Behavior lets the user keep it on screen. (The launch
+        // policy in QuickActionJobRouter stays unconditional — a job
+        // launch must never surface the welcome window regardless.)
+        if !ZimZipSettings().hideWelcomeOnArchiveOpen {
+            Self.closeWelcomeWindow()
+        }
 
         // Any member of a multi-volume set opens the set's first volume, so
         // the window key and title are stable regardless of which part the
@@ -115,7 +121,8 @@ final class ExploreWindowManager {
     }
 
     /// Closes the welcome window when an archive opens — its actions live on
-    /// in the menu bar. The two-pass close lives in WelcomeWindowManager.
+    /// in the menu bar. Gated by the "Hide Welcome" behavior setting. The
+    /// two-pass close lives in WelcomeWindowManager.
     private static func closeWelcomeWindow() {
         WelcomeWindowManager.closeIfVisible()
     }

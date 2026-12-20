@@ -107,6 +107,23 @@ struct ZimZipSettingsTests {
         #expect(settings.theme == .system)
     }
 
+    @Test func behaviorTogglesDefaultOffAndRoundTrip() {
+        let defaults = makeDefaults()
+        var settings = ZimZipSettings(defaults: defaults)
+        #expect(settings.hideWelcomeOnArchiveOpen == false)
+        #expect(settings.showExtractionDetails == false)
+
+        settings.hideWelcomeOnArchiveOpen = true
+        settings.showExtractionDetails = true
+        let reopened = ZimZipSettings(defaults: defaults)
+        #expect(reopened.hideWelcomeOnArchiveOpen == true)
+        #expect(reopened.showExtractionDetails == true)
+
+        reopened.resetToDefaults()
+        #expect(reopened.hideWelcomeOnArchiveOpen == false)
+        #expect(reopened.showExtractionDetails == false)
+    }
+
     @Test func exploreWindowDefaultSizeRoundTrip() {
         let defaults = makeDefaults()
         var settings = ZimZipSettings(defaults: defaults)
