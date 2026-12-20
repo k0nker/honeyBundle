@@ -28,6 +28,8 @@
 		C87D2BDC99AC41C9CAAAD2BF /* QuickActionProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F25F5744424F801FE46AD58 /* QuickActionProvider.swift */; };
 		CD5486A7B2DBE8F77003F584 /* PackageProjectFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9B00A5B79FEFA835B730949 /* PackageProjectFlow.swift */; };
 		D8C3B294CE03AE4501CFC2CD /* ExploreDragSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49DDB0F664D6BCB93D2F7F54 /* ExploreDragSupport.swift */; };
+		AA1000000000000000000A04 /* ZimDragLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1000000000000000000A05 /* ZimDragLog.swift */; };
+		AA1000000000000000000A06 /* ExploreTableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1000000000000000000A07 /* ExploreTableView.swift */; };
 		DD2F2084ECDF6B17EA70C6E9 /* zimZipApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF5B066EAA0B5D5D9A792A6D /* zimZipApp.swift */; };
 		EE4D5790390D8A662E1C5F26 /* zimZipQuickAction.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8F59858C8E92D1758A593576 /* zimZipQuickAction.appex */; };
 		FDBF018EF5EAB2B46BB2D355 /* QuickActionJobRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B250FD7469A47269A554DD76 /* QuickActionJobRouter.swift */; };
@@ -89,6 +91,8 @@
 		35ED85D2B924E013FC50902F /* ExploreWindowManager.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExploreWindowManager.swift; path = zimZipApp/Explore/ExploreWindowManager.swift; sourceTree = "<group>"; };
 		3F25F5744424F801FE46AD58 /* QuickActionProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = QuickActionProvider.swift; path = zimZipQuickAction/QuickActionProvider.swift; sourceTree = "<group>"; };
 		49DDB0F664D6BCB93D2F7F54 /* ExploreDragSupport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExploreDragSupport.swift; path = zimZipApp/Explore/ExploreDragSupport.swift; sourceTree = "<group>"; };
+		AA1000000000000000000A05 /* ZimDragLog.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ZimDragLog.swift; path = zimZipApp/Explore/ZimDragLog.swift; sourceTree = "<group>"; };
+		AA1000000000000000000A07 /* ExploreTableView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExploreTableView.swift; path = zimZipApp/Explore/ExploreTableView.swift; sourceTree = "<group>"; };
 		53C39D975631922D327DA7C8 /* ZimDesign.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ZimDesign.swift; path = zimZipApp/Design/ZimDesign.swift; sourceTree = "<group>"; };
 		5C87775B5939BF1B686D5C8B /* AppTheme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = AppTheme.swift; path = zimZipApp/App/AppTheme.swift; sourceTree = "<group>"; };
 		62222FEC409F9513D21BC8D3 /* zimZipApp.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; name = zimZipApp.entitlements; path = zimZipApp/zimZipApp.entitlements; sourceTree = "<group>"; };
@@ -243,6 +247,8 @@
 				EF5B066EAA0B5D5D9A792A6D /* zimZipApp.swift */,
 				53C39D975631922D327DA7C8 /* ZimDesign.swift */,
 				49DDB0F664D6BCB93D2F7F54 /* ExploreDragSupport.swift */,
+				AA1000000000000000000A05 /* ZimDragLog.swift */,
+				AA1000000000000000000A07 /* ExploreTableView.swift */,
 				8C2819228E706EA7F5BAE819 /* ExploreModel.swift */,
 				CB7E2E229DB3749B4D1C6C6D /* ExploreView.swift */,
 				35ED85D2B924E013FC50902F /* ExploreWindowManager.swift */,
@@ -398,6 +404,8 @@
 				DD2F2084ECDF6B17EA70C6E9 /* zimZipApp.swift in Sources */,
 				8E53447AE71F480F7A414E8D /* ZimDesign.swift in Sources */,
 				D8C3B294CE03AE4501CFC2CD /* ExploreDragSupport.swift in Sources */,
+				AA1000000000000000000A04 /* ZimDragLog.swift in Sources */,
+				AA1000000000000000000A06 /* ExploreTableView.swift in Sources */,
 				6A765D5E444C813DA2B3C15A /* ExploreModel.swift in Sources */,
 				2E395A647A355C2637E81A2B /* ExploreView.swift in Sources */,
 				95246F1E711F8DB4FD433407 /* ExploreWindowManager.swift in Sources */,

@@ -122,7 +122,8 @@ private struct ZimTooltipModifier: ViewModifier {
 extension View {
     /// Show `text` in a tooltip-style bubble after hovering for `delay` seconds.
     func zimTooltip(_ text: String, delay: TimeInterval = 1.5) -> some View {
-        modifier(ZimTooltipModifier(text: text, delay: delay))
+        // DIAGNOSTIC: native .help() to test ToolbarSpacer bubble splitting.
+        self.help(text)
     }
 }
 

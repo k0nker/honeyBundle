@@ -1,12 +1,11 @@
 import SwiftUI
 import AppKit
 import ArchiveKit
-import UniformTypeIdentifiers
 
 /// The archive explore window (§1.2). Finder-like browser: folder outline
 /// in the sidebar, entries in a detail table, status bar at the bottom.
-/// Supports editing: drag to reorganize, drop from Finder to add, drag out
-/// to export, plus staged saves (Replace / Save As).
+/// Supports editing: drag to reorganize, drop from Finder to add, export
+/// entries via the context menu, plus staged saves (Replace / Save As).
 struct ExploreView: View {
     @State private var model: ExploreModel
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
@@ -38,15 +37,17 @@ struct ExploreView: View {
                         .allowsHitTesting(false)
                 }
         }
-        .navigationTitle(model.hasChanges
-                         ? model.url.lastPathComponent + " — Edited"
-                         : model.url.lastPathComponent)
+        // The title stays the same length whether or not there are pending
+        // changes: appending "— Edited" here widened the title and made the
+        // trailing toolbar buttons visibly jump during re-layout. The Save
+        // button's enabled state already signals dirty-ness.
+        .navigationTitle(model.url.lastPathComponent)
         .toolbar {
             // Replaces the system sidebar toggle so every toolbar icon can
             // carry its own delayed hover tooltip. All buttons sit in the
             // trailing `.primaryAction` area so the archive title keeps the
             // full left side of the title bar.
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItem {
                 Button {
                     withAnimation(.snappy) {
                         columnVisibility = columnVisibility == .detailOnly ? .all : .detailOnly
@@ -58,7 +59,8 @@ struct ExploreView: View {
                             ? "Show the folder sidebar"
                             : "Hide the folder sidebar")
             }
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarSpacer(.fixed)
+            ToolbarItem {
                 Button {
                     ExtractWindowManager.shared.open(
                         session: ExtractSession(archives: [model.url]),
@@ -68,9 +70,18 @@ struct ExploreView: View {
                 }
                 .zimTooltip("Extract files from this archive to a folder")
             }
-            // Editing controls in their own group: create a folder or add
-            // existing files/folders from disk. Both stage a pending change.
-            ToolbarItemGroup(placement: .primaryAction) {
+            // macOS 26 renders every trailing toolbar item as one merged
+            // glass bubble. A fixed ToolbarSpacer between items breaks the
+            // run so each functional group gets its own bubble. Apple's own
+            // samples declare the spacer WITHOUT an explicit placement when
+            // splitting items that share the same trailing slot; passing
+            // .primaryAction here made it render as padding inside the
+            // single merged pill instead of a group break.
+            ToolbarSpacer(.fixed)
+            // Editing controls in their own group: create a folder, add
+            // existing files/folders from disk, or export the current
+            // folder out of the archive.
+            ToolbarItemGroup {
                 Button {
                     presentNewFolder()
                 } label: {
@@ -89,17 +100,37 @@ struct ExploreView: View {
                 .zimTooltip(model.isReadOnly
                             ? "RAR archives are read-only"
                             : "Add existing files or folders to the archive")
+                Button {
+                    if let node = model.node(forPath: model.selectedFolderPath) {
+                        presentExport(for: node)
+                    }
+                } label: {
+                    Label("Export", systemImage: "square.and.arrow.up")
+                }
+                .disabled(model.state != .loaded
+                          || model.selectedFolderPath.isEmpty)
+                .zimTooltip(model.selectedFolderPath.isEmpty
+                            ? "Select a folder to export it"
+                            : "Export the current folder to a folder on disk")
             }
+            ToolbarSpacer(.fixed)
             // Save + Reload are grouped together (same "file state" function).
-            ToolbarItemGroup(placement: .primaryAction) {
+            ToolbarItemGroup {
                 Button {
                     Task { await presentSave() }
                 } label: {
-                    if model.savePhase == .saving {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Label("Save", systemImage: "square.and.arrow.down")
-                    }
+                    // Always keep the Label so the toolbar item's width is
+                    // stable; swapping it for a ProgressView resized the
+                    // button and made every trailing button jump during the
+                    // layout pass. The spinner is overlaid instead.
+                    Label("Save", systemImage: "square.and.arrow.down")
+                        .overlay {
+                            if model.savePhase == .saving {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .frame(width: 14, height: 14)
+                            }
+                        }
                 }
                 .disabled(!model.hasChanges || model.savePhase == .saving
                           || model.isReadOnly)
@@ -194,9 +225,10 @@ struct ExploreView: View {
         panel.begin { response in
             guard response == .OK, let chosen = panel.url else { return }
             Task { @MainActor in
-                // A destination that already exists gets a numbered name so
-                // we never clobber an unrelated file silently.
-                let target = DestinationNamer.uniqueURL(for: chosen)
+                // The save panel itself shows the system "Replace?"
+                // confirmation when the destination exists, so no second
+                // custom prompt is raised here.
+                let target = chosen
                 let originalURL = self.model.url
                 let savedURL = await self.model.save(destination: target)
                 self.reportSaveFailureIfNeeded()
@@ -302,242 +334,66 @@ struct ExploreView: View {
         }
     }
 
-    private static let rowIndentPerDepth: CGFloat = 16
-    private static let disclosureGutterWidth: CGFloat = 14
-    private static let rowIconWidth: CGFloat = 14
-
-    /// Finder-style "Kind" text: "Folder" for directories, otherwise the
-    /// system type description for the extension, falling back to the
-    /// uppercased extension or "Document".
-    private static func kindDescription(for node: ArchiveTreeNode) -> String {
-        if node.isDirectory { return "Folder" }
-        let ext = (node.name as NSString).pathExtension
-        if ext.isEmpty { return "Document" }
-        if let type = UTType(filenameExtension: ext),
-           let description = type.localizedDescription {
-            return description
-        }
-        return ext.uppercased()
-    }
-
-    /// macOS system icon for a file by extension (folder icon for dirs).
-    private static func fileIcon(named name: String, isDirectory: Bool) -> NSImage {
-        if isDirectory {
-            return NSWorkspace.shared.icon(for: .folder)
-        }
-        let ext = (name as NSString).pathExtension
-        if ext.isEmpty {
-            return NSWorkspace.shared.icon(for: .data)
-        }
-        if let type = UTType(filenameExtension: ext) {
-            return NSWorkspace.shared.icon(for: type)
-        }
-        return NSWorkspace.shared.icon(for: .data)
-    }
-
-    @ViewBuilder
     private var detailList: some View {
+        // The list is a native AppKit NSTableView (see `ExploreTableView`):
+        // drag initiation, drop handling, and the insertion-line drop
+        // indicator all live in AppKit, so drags never race SwiftUI's
+        // selection or gesture machinery.
         let rows = model.visibleRows
-        // Drops that land on empty space (not a specific folder row) target
-        // the currently-open folder.
-        let currentFolder = model.selectedFolderPath
-        Group {
+        return ZStack {
+            ExploreTableView(model: model,
+                             rows: rows,
+                             currentFolder: model.selectedFolderPath,
+                             onRename: { presentRename(for: $0) },
+                             onDelete: { presentDelete(for: $0) },
+                             onExport: { presentExport(for: $0) })
             if rows.isEmpty {
                 Text("This folder is empty.")
                     .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                // A native Table *is* the Finder list view: header titles
-                // stay pixel-aligned with their columns, the user can drag
-                // column separators to resize, cells truncate instead of
-                // wrapping, and the whole table scrolls horizontally when
-                // the window is too narrow for the current widths.
-                Table(rows, selection: $model.selectedEntryIDs) {
-                    TableColumn("Name") { row in
-                        EntryNameCell(
-                            model: model,
-                            row: row,
-                            onRename: { presentRename(for: $0) },
-                            onDelete: { presentDelete(for: $0) },
-                            onDrop: { items in
-                                MainActor.assumeIsolated {
-                                    applyDrop(items, intoFolder: row.node.path)
-                                }
-                            })
-                    }
-                    .width(min: 140, ideal: 280)
-                    TableColumn("Kind") { row in
-                        Text(Self.kindDescription(for: row.node))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    .width(min: 90, ideal: 140)
-                    TableColumn("Size") { row in
-                        Text(Self.formatBytes(row.node.uncompressedSize))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    .width(min: 60, ideal: 90)
-                    TableColumn("Compressed") { row in
-                        Text(Self.formatBytes(row.node.compressedSize))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    .width(min: 70, ideal: 105)
-                    TableColumn("Modified") { row in
-                        Group {
-                            if let modified = row.node.modified {
-                                Text(modified, format: .dateTime.year().month().day().hour().minute())
-                            } else {
-                                Text("—")
-                            }
-                        }
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    }
-                    .width(min: 110, ideal: 185)
-                }
-                // Nudge rows toward Finder's compact list-view density.
-                .environment(\.defaultMinListRowHeight, 20)
-                .controlSize(.small)
-                // Text selection anywhere in the table fights with drag
-                // gestures (a failed drag otherwise turns into text
-                // highlighting across all columns).
-                .textSelection(.disabled)
+                    .allowsHitTesting(false)
             }
-        }
-        .dropDestination(for: ArchiveItemDrag.self) { items, _ in
-            guard !model.isReadOnly else { return false }
-            MainActor.assumeIsolated {
-                applyDrop(items, intoFolder: currentFolder)
-            }
-            return true
         }
     }
 
-    /// Applies a drop: external files are added, internal entries are moved.
+    /// Writes one entry out to a folder chosen by the user (the replacement
+    /// for dragging entries out to Finder, which a proxy-only drag payload
+    /// cannot serve). Pending renames resolve to the on-disk path and the
+    /// result is relabeled; unsaved additions copy their source file.
     @MainActor
-    private func applyDrop(_ items: [ArchiveItemDrag], intoFolder folder: String) {
-        var externalURLs: [URL] = []
-        var internalPaths: [String] = []
-        for item in items {
-            // reimportedEntryPath is only non-nil for external files whose
-            // path is a materialized drag temp copy.
-            if let entryPath = item.reimportedEntryPath {
-                // An internal entry whose drag came back through the file
-                // representation is still a move within this archive, not
-                // an external add.
-                internalPaths.append(entryPath)
-            } else if let url = item.externalURL {
-                externalURLs.append(url)
-            } else if let path = item.entryPath {
-                internalPaths.append(path)
-            }
-        }
-        if !externalURLs.isEmpty {
-            model.addDroppedFiles(urls: externalURLs, intoFolder: folder)
-        }
-        if !internalPaths.isEmpty {
-            model.moveEntries(paths: internalPaths, toFolder: folder)
-        }
-    }
+    private func presentExport(for node: ArchiveTreeNode) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Export"
+        panel.message = "Choose a folder to export “\(node.name)” into"
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
 
-    /// The Name column cell for one row: depth indent, disclosure chevron,
-    /// system file-type icon, and the (truncating) entry name. Also carries
-    /// the row's drag/drop/context-menu behavior; folder rows highlight
-    /// while a drag hovers over them.
-    private struct EntryNameCell: View {
-        let model: ExploreModel
-        let row: ExploreModel.DetailRow
-        let onRename: (ArchiveTreeNode) -> Void
-        let onDelete: ([ArchiveTreeNode]) -> Void
-        let onDrop: ([ArchiveItemDrag]) -> Void
-        @State private var isDropTargeted = false
+        let entryPath = node.path
+        let onDiskPath = model.onDiskPath(for: entryPath)
+        let unsavedSource = model.unsavedSourceURL(for: entryPath)
+        let newFolder = model.isUnsavedNewFolder(entryPath)
+        let archivePath = model.url.path
 
-        var body: some View {
-            let node = row.node
-            HStack(spacing: 6) {
-                // Depth indent comes first so the disclosure triangle sits
-                // right next to the folder it expands, Finder-style.
-                if row.depth > 0 {
-                    Color.clear.frame(width: CGFloat(row.depth) * ExploreView.rowIndentPerDepth,
-                                      height: 1)
+        Task {
+            do {
+                let produced = try await EntryExporter.export(
+                    entryPath: entryPath,
+                    onDiskEntryPath: onDiskPath,
+                    unsavedSourceURL: unsavedSource,
+                    stagesEmptyFolder: newFolder,
+                    archivePath: archivePath,
+                    to: destination)
+                await MainActor.run {
+                    NSWorkspace.shared.activateFileViewerSelecting([produced])
                 }
-                if row.canExpand {
-                    Button {
-                        model.toggleExpansion(node)
-                    } label: {
-                        Image(systemName: model.expandedFolderPaths.contains(node.path)
-                              ? "chevron.down" : "chevron.right")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: ExploreView.disclosureGutterWidth, height: 14)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                } else {
-                    Color.clear.frame(width: ExploreView.disclosureGutterWidth, height: 14)
-                }
-                Image(nsImage: ExploreView.fileIcon(named: node.name,
-                                                   isDirectory: node.isDirectory))
-                    .resizable()
-                    .frame(width: ExploreView.rowIconWidth, height: ExploreView.rowIconWidth)
-                Text(node.name)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: 0)
-            }
-            // Let the cell fill the whole Name column so drops and drags
-            // work anywhere over the row's widest region.
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            // A drag that fails or leaves must never fall through to text
-            // selection — that is what made dragging feel like it was
-            // "highlighting stuff".
-            .textSelection(.disabled)
-            // Visible hover feedback: folders highlight while a drag hovers.
-            .background {
-                if node.isDirectory && isDropTargeted {
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(Color.accentColor.opacity(0.18))
-                }
-            }
-            // Drag: Finder can receive the entry as a real file; the app can
-            // receive it as an internal move. Pending (unsaved) mutations
-            // are resolved to what actually exists on disk so a drag right
-            // after a move/add/create still exports correctly instead of
-            // failing and falling back to text selection.
-            .draggable(ArchiveItemDrag(
-                origin: .internalEntry(archivePath: model.url.path,
-                                       entryPath: node.path),
-                onDiskEntryPath: model.onDiskPath(for: node.path),
-                unsavedSourceURL: model.unsavedSourceURL(for: node.path),
-                stagesEmptyFolder: node.isDirectory
-                    && model.isUnsavedNewFolder(node.path)
-            ))
-            // Folders are drop targets for other entries (move-into) and for
-            // Finder files (add-to-archive).
-            .dropDestination(for: ArchiveItemDrag.self) { items, _ in
-                guard node.isDirectory, !model.isReadOnly else { return false }
-                onDrop(items)
-                return true
-            } isTargeted: { targeted in
-                isDropTargeted = targeted && node.isDirectory
-                    && !model.isReadOnly
-            }
-            .contextMenu {
-                if !model.isReadOnly {
-                    Button("Rename…") {
-                        onRename(node)
-                    }
-                    Divider()
-                    Button("Delete", role: .destructive) {
-                        onDelete([node])
-                    }
-                }
+            } catch {
+                let alert = NSAlert()
+                alert.messageText = "Could not export “\(node.name)”"
+                alert.informativeText = error.localizedDescription
+                alert.alertStyle = .warning
+                alert.addButton(withTitle: "OK")
+                alert.runModal()
             }
         }
     }
@@ -640,3 +496,9 @@ struct ExploreView: View {
         return ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
     }
 }
+/// An inert view that fills the Table's frame; it never participates in hit
+/// testing so it cannot interfere with the table's own interactions.
+private final class TableProbeNSView: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+

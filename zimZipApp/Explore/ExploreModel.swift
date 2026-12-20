@@ -335,6 +335,35 @@ final class ExploreModel {
         return paths
     }
 
+    /// Existing archive paths that would collide with files dropped from
+    /// Finder into `folder` (used to offer Replace vs Cancel).
+    func droppedFileConflicts(urls: [URL], intoFolder folder: String) -> [String] {
+        var existing = removableDisplayPaths
+        var conflicts: [String] = []
+        for source in urls {
+            let target = joinPath(folder, source.lastPathComponent)
+            if existing.contains(target) { conflicts.append(target) }
+            existing.insert(target)
+        }
+        return conflicts
+    }
+
+    /// Archive paths that would collide if `paths` were moved into `folder`
+    /// (used to offer Replace vs Cancel for in-table drags). Moving an entry
+    /// within its current folder is a no-op, never a conflict.
+    func internalMoveConflicts(paths: [String], intoFolder folder: String) -> [String] {
+        var existing = removableDisplayPaths
+        var conflicts: [String] = []
+        for path in paths {
+            let name = (path as NSString).lastPathComponent
+            let target = joinPath(folder, name)
+            guard target != path else { continue }
+            if existing.contains(target) { conflicts.append(target) }
+            existing.insert(target)
+        }
+        return conflicts
+    }
+
     /// Adds local files/folders dropped from Finder into `folder`.
     func addDroppedFiles(urls: [URL], intoFolder folder: String) {
         guard !isReadOnly else { return }
@@ -391,15 +420,13 @@ final class ExploreModel {
     /// its old name.
     func onDiskPath(for path: String) -> String {
         var current = path
-        var changed = true
-        while changed {
-            changed = false
-            for mutation in pendingMutations {
-                if case .rename(let from, let to) = mutation,
-                   to == current, from != current {
-                    current = from
-                    changed = true
-                }
+        // Single newest-first undo pass. Repeating until stable would spin
+        // forever on rename cycles (move an entry into a folder, then move
+        // it back: each rename undoes the other), pinning the main thread.
+        for mutation in pendingMutations.reversed() {
+            if case .rename(let from, let to) = mutation,
+               to == current, from != current {
+                current = from
             }
         }
         return current
