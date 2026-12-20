@@ -134,7 +134,7 @@ struct WelcomeView: View {
             }
         }
         .padding(32)
-        .frame(minWidth: 700, minHeight: 640)
+        .frame(minWidth: 700, minHeight: 600)
         .sheet(isPresented: $model.showCreateSheet) {
             CreateArchiveSheet(model: model)
         }
@@ -156,7 +156,7 @@ struct WelcomeTileButton: View {
     @State private var isHovered = false
 
     /// Fixed square footprint so every tile on the window matches.
-    private static let side: CGFloat = 150
+    private static let side: CGFloat = 128
 
     /// Light purple accent from the zimZip logo palette (#D8B4FE).
     private static let accent = Color(red: 0.847, green: 0.706, blue: 0.996)
@@ -173,7 +173,6 @@ struct WelcomeTileButton: View {
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxHeight: .infinity, alignment: .top)
             }
             .padding(12)
             .frame(width: Self.side, height: Self.side)
