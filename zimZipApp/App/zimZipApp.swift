@@ -30,6 +30,9 @@ struct zimZipApp: App {
         Settings {
             SettingsView()
         }
+        // Content-driven sizing lets the window glide between pane heights
+        // (required for animated window resizes when shrinking, per Apple).
+        .windowResizability(.contentSize)
         .commands {
             ZimMainMenuCommands()
             UpdateCommands()

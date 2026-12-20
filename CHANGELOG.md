@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Settings → Behavior pane with "Hide Welcome" (keep the welcome window open when an archive opens) and "Show extraction details" (keep the extraction summary window after finishing) toggles
 ### Changed
 - Settings window rearranged: General now holds Theme, Default handler, Manual setup, and Window size; Behavior now holds Hide Welcome, Extraction details, Double-click, Extract to, and Extract folder (formerly "Layout")
+- Settings window now keeps one fixed width across all panes and glides (instead of snapping) to each pane's height when switching tabs, anchored at the top so the title bar never moves; pane content fades in once the window settles instead of sliding behind the title bar (Safari-style, via macOS 26 `windowResizeAnchor`)
 - Long option descriptions under Hide Welcome, Extraction details, and Default handler are now hover tooltips instead of inline text
 ### Fixed
 ### Removed

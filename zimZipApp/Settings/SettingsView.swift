@@ -39,15 +39,17 @@ struct SettingsView: View {
             }
         }
 
-        /// Size the window adopts while this pane is shown.
-        var contentSize: CGSize {
-            switch self {
-            case .general: CGSize(width: 480, height: 400)
-            case .behavior: CGSize(width: 480, height: 460)
-            case .tools: CGSize(width: 660, height: 440)
-            case .updates: CGSize(width: 480, height: 200)
-            }
-        }
+        /// Width the settings window keeps for every pane (Safari-style:
+        /// one fixed width, so the tab strip never shifts under the mouse).
+        static let windowWidth: CGFloat = 480
+
+        /// Panes size themselves to their natural content height (the
+        /// window adopts whatever fits), so adding rows to a pane never
+        /// requires updating a height table. A pane never shrinks below
+        /// this, and a uniform bottom padding keeps content from hugging
+        /// the window edge.
+        static let minContentHeight: CGFloat = 240
+        static let bottomPadding: CGFloat = 16
 
         @MainActor
         @ViewBuilder
@@ -64,10 +66,38 @@ struct SettingsView: View {
     // Restore the last-viewed pane when the window reopens (HIG).
     @AppStorage("settings.selectedPane") private var selectedPaneRaw: String = Pane.general.rawValue
 
+    /// Duration of the window's glide between pane heights.
+    private static let resizeDuration = 0.25
+
+    /// While false, pane content is hidden so it never appears to slide
+    /// around behind the title bar mid-resize; it fades in once the
+    /// window has settled at the new pane's final size (Safari-style).
+    @State private var contentVisible = true
+
     private var selection: Binding<Pane> {
         Binding(
             get: { Pane(rawValue: selectedPaneRaw) ?? .general },
-            set: { selectedPaneRaw = $0.rawValue }
+            set: { newValue in
+                guard newValue.rawValue != selectedPaneRaw else { return }
+                // Hide the content instantly, let the window glide to the
+                // new pane's height (macOS 26 animates content-driven
+                // resizes), then fade the content in at its settled
+                // position. Opacity doesn't affect layout, so the window
+                // still sizes from the pane's fixed frame.
+                // Both writes must share one animation transaction — an
+                // un-animated write batched into the same update kills the
+                // window's resize animation and the window snaps.
+                withAnimation(.easeInOut(duration: Self.resizeDuration)) {
+                    contentVisible = false
+                    selectedPaneRaw = newValue.rawValue
+                }
+                withAnimation(
+                    .easeIn(duration: 0.2)
+                        .delay(Self.resizeDuration + 0.05)
+                ) {
+                    contentVisible = true
+                }
+            }
         )
     }
 
@@ -75,14 +105,18 @@ struct SettingsView: View {
         TabView(selection: selection) {
             ForEach(Pane.allCases) { pane in
                 pane.content
-                    .frame(width: pane.contentSize.width,
-                           height: pane.contentSize.height)
+                    .frame(width: Pane.windowWidth,
+                           height: pane.contentHeight)
+                    .opacity(contentVisible ? 1 : 0)
                     .tabItem {
                         Label(pane.title, systemImage: pane.systemImage)
                     }
                     .tag(pane)
             }
         }
+        // Anchor the resize at the top edge so the title bar never moves:
+        // the window grows downward / contracts from the bottom, Safari-style.
+        .windowResizeAnchor(.top)
     }
 }
 

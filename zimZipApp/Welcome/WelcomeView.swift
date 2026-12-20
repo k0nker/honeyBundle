@@ -149,7 +149,8 @@ struct WelcomeView: View {
                 var urls: [URL] = []
                 for provider in providers {
                     let url: URL? = await withCheckedContinuation { continuation in
-                        provider.loadObject(ofClass: URL.self) { loaded, _ in
+                        // The result is unused; the completion handler delivers the URL.
+                        _ = provider.loadObject(ofClass: URL.self) { loaded, _ in
                             continuation.resume(returning: loaded)
                         }
                     }
