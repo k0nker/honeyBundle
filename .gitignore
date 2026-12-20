@@ -4,3 +4,4 @@ _NonRepoFiles
 build
 */.build
 zimZipKit/.build/
+AGENTS.md
