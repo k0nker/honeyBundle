@@ -53,6 +53,7 @@
 		7957C705CBFCF56D93D157DB /* ZimZip7z001File.pdf in Resources */ = {isa = PBXBuildFile; fileRef = D3CC7EA2919185CACEF72F57 /* ZimZip7z001File.pdf */; };
 		C7D1244BB21E35988CFFDAF0 /* ZimZipTgzFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 9087343DBF11F7447D879701 /* ZimZipTgzFile.pdf */; };
 		ECD068791A07F1BBEEA7FDF0 /* ZimZipTzstFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 40EFE53485C7ED5CAF114572 /* ZimZipTzstFile.pdf */; };
+		6432233D2E4ED87FC532F126 /* ZimZipAppLogo.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 3DA3B419FDD18906B6F87DAF /* ZimZipAppLogo.pdf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -130,6 +131,7 @@
 		4D84311533B9911D2389A571 /* ZimZip7zaFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZip7zaFile.pdf; path = zimZipApp/Resources/ZimZip7zaFile.pdf; sourceTree = "<group>"; };
 		9087343DBF11F7447D879701 /* ZimZipTgzFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipTgzFile.pdf; path = zimZipApp/Resources/ZimZipTgzFile.pdf; sourceTree = "<group>"; };
 		D3CC7EA2919185CACEF72F57 /* ZimZip7z001File.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZip7z001File.pdf; path = zimZipApp/Resources/ZimZip7z001File.pdf; sourceTree = "<group>"; };
+		3DA3B419FDD18906B6F87DAF /* ZimZipAppLogo.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipAppLogo.pdf; path = zimZipApp/Resources/ZimZipAppLogo.pdf; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -212,6 +214,7 @@
 				C7C8CE6A65B5C99D2232DAA2 /* Assets.xcassets */,
 				80B16DAE15A40FD0C6AA9B8C /* AppIcon.icon */,
 				69D557589B23B23D656422D7 /* ZimZipArchiveFile.pdf */,
+				3DA3B419FDD18906B6F87DAF /* ZimZipAppLogo.pdf */,
 				8F08B0C560762F4C1689DECA /* ZimZipPkg.pdf */,
 				D3CC7EA2919185CACEF72F57 /* ZimZip7z001File.pdf */,
 				4D84311533B9911D2389A571 /* ZimZip7zaFile.pdf */,
@@ -349,6 +352,7 @@
 				1AEFB7071C184D351724031C /* Assets.xcassets in Resources */,
 				4CB5F030FD5FFA9F36B6D1C4 /* AppIcon.icon in Resources */,
 				9B0B058668A274E81A3D74EB /* ZimZipArchiveFile.pdf in Resources */,
+				6432233D2E4ED87FC532F126 /* ZimZipAppLogo.pdf in Resources */,
 				3885FD34400EC5CD4BCA3042 /* ZimZipPkg.pdf in Resources */,
 				7957C705CBFCF56D93D157DB /* ZimZip7z001File.pdf in Resources */,
 				4AC1A403146D5B206276522D /* ZimZip7zaFile.pdf in Resources */,

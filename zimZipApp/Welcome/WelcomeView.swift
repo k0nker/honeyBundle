@@ -10,6 +10,16 @@ struct WelcomeView: View {
     // Shared with the menu-bar commands so both entry points drive one model.
     @ObservedObject private var model = WelcomeModel.shared
 
+    /// The zimZip logo artwork (rendered from icon_app.svg), shown on the
+    /// left side of the welcome window without any macOS icon chrome.
+    static let appLogoImage: NSImage = {
+        if let url = Bundle.main.url(forResource: "ZimZipAppLogo", withExtension: "pdf"),
+           let image = NSImage(contentsOf: url) {
+            return image
+        }
+        return NSImage(size: NSSize(width: 1, height: 1))
+    }()
+
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             if model.showSevenZipBanner {
@@ -19,16 +29,21 @@ struct WelcomeView: View {
             }
 
             HStack(alignment: .top, spacing: 36) {
-                // MARK: Left column — app icon with the app name below it
-                VStack(spacing: 14) {
-                    Image(nsImage: NSApp.applicationIconImage)
+                // MARK: Left column — the app logo with the name below it,
+                // centered vertically on the side of the window.
+                VStack(spacing: 16) {
+                    Spacer()
+                    Image(nsImage: Self.appLogoImage)
                         .resizable()
-                        .frame(width: 144, height: 144)
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 200, height: 200)
                         .accessibilityHidden(true)
                     Text("zimZip")
-                        .font(.title.bold())
+                        .font(.largeTitle.bold())
+                    Spacer()
                 }
-                .frame(width: 180)
+                .frame(width: 220)
+                .frame(maxHeight: .infinity)
 
                 // MARK: Right column — the two option sections
                 VStack(alignment: .leading, spacing: 18) {
@@ -39,22 +54,18 @@ struct WelcomeView: View {
                         // ⌘O / ⌘N live on the menu-bar commands (File menu),
                         // not here, so the shortcuts keep working while this
                         // window is closed.
-                        Button {
-                            model.openArchive()
-                        } label: {
-                            Label("Open Archive…", systemImage: "folder.badge.plus")
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: 16) {
+                            WelcomeTileButton(
+                                title: "Open Archive",
+                                systemImage: "folder.badge.plus",
+                                action: model.openArchive)
+                            WelcomeTileButton(
+                                title: "New Archive",
+                                systemImage: "plus.circle.fill") {
+                                model.prepareCreate()
+                                model.showCreateSheet = true
+                            }
                         }
-                        .controlSize(.large)
-
-                        Button {
-                            model.prepareCreate()
-                            model.showCreateSheet = true
-                        } label: {
-                            Label("New Archive…", systemImage: "plus.circle.fill")
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .controlSize(.large)
                     }
 
                     // The only divider on the window: a faint line between the
@@ -65,35 +76,29 @@ struct WelcomeView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Label("Packages", systemImage: "shippingbox")
                             .font(.headline)
-                        Button {
-                            model.openPackageProject()
-                        } label: {
-                            Label("Open zimPkg Project…", systemImage: "doc.badge.plus")
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-
-                        Button {
-                            model.newPackageProject()
-                        } label: {
-                            Label("New zimPkg Project…", systemImage: "plus.square.on.square")
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: 16) {
+                            WelcomeTileButton(
+                                title: "Open zimPkg Project",
+                                systemImage: "doc.badge.plus",
+                                action: model.openPackageProject)
+                            WelcomeTileButton(
+                                title: "New zimPkg Project",
+                                systemImage: "plus.square.on.square",
+                                action: model.newPackageProject)
                         }
 
                         // Gap between the project actions and the package actions.
-                        Color.clear.frame(height: 14)
+                        Color.clear.frame(height: 16)
 
-                        Button {
-                            model.explorePackage()
-                        } label: {
-                            Label("Explore .PKG…", systemImage: "doc.text.magnifyingglass")
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-
-                        Button {
-                            model.clonePackage()
-                        } label: {
-                            Label("Clone .PKG…", systemImage: "doc.on.doc")
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: 16) {
+                            WelcomeTileButton(
+                                title: "Explore .PKG",
+                                systemImage: "doc.text.magnifyingglass",
+                                action: model.explorePackage)
+                            WelcomeTileButton(
+                                title: "Clone .PKG",
+                                systemImage: "doc.on.doc",
+                                action: model.clonePackage)
                         }
                     }
                 }
@@ -118,6 +123,47 @@ struct WelcomeView: View {
         .task {
             await model.scanTools()
         }
+    }
+}
+
+// MARK: - Tile button (big square click target with a light purple hover)
+
+struct WelcomeTileButton: View {
+    let title: String
+    let systemImage: String
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    /// Light purple accent from the zimZip logo palette (#D8B4FE).
+    private static let accent = Color(red: 0.847, green: 0.706, blue: 0.996)
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 12) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 30, weight: .medium))
+                Text(title)
+                    .font(.body.weight(.medium))
+                    .multilineTextAlignment(.center)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity)
+            .aspectRatio(1, contentMode: .fit)
+            .contentShape(.rect)
+            .background(
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(isHovered ? Self.accent.opacity(0.25) : Color.secondary.opacity(0.08))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14)
+                    .strokeBorder(
+                        isHovered ? Self.accent : Color.secondary.opacity(0.25),
+                        lineWidth: isHovered ? 1.5 : 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
     }
 }
 
