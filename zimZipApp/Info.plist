@@ -10,7 +10,7 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeIconFile</key>
-			<string>ZimZipArchiveFile</string>
+			<string>ZimZipZipFile</string>
 			<key>CFBundleTypeName</key>
 			<string>ZIP Archive</string>
 			<key>CFBundleTypeRole</key>
@@ -26,11 +26,49 @@
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>7z</string>
+			</array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZip7zFile</string>
+			<key>CFBundleTypeName</key>
+			<string>7-Zip Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.7z-archive</string>
+				<string>org.7-zip.7-zip-archive</string>
+				<string>dyn.ah62d4rv4ge8xs8xb</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
 				<string>7za</string>
+			</array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZip7zaFile</string>
+			<key>CFBundleTypeName</key>
+			<string>7-Zip Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.7z-archive</string>
+				<string>org.7-zip.7-zip-archive</string>
+				<string>dyn.ah62d4rv4ge8xs8xb</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
 				<string>7z.001</string>
 			</array>
 			<key>CFBundleTypeIconFile</key>
-			<string>ZimZipArchiveFile</string>
+			<string>ZimZip7z001File</string>
 			<key>CFBundleTypeName</key>
 			<string>7-Zip Archive</string>
 			<key>CFBundleTypeRole</key>
@@ -50,7 +88,7 @@
 				<string>rar</string>
 			</array>
 			<key>CFBundleTypeIconFile</key>
-			<string>ZimZipArchiveFile</string>
+			<string>ZimZipRarFile</string>
 			<key>CFBundleTypeName</key>
 			<string>RAR Archive</string>
 			<key>CFBundleTypeRole</key>
@@ -69,7 +107,7 @@
 				<string>tar</string>
 			</array>
 			<key>CFBundleTypeIconFile</key>
-			<string>ZimZipArchiveFile</string>
+			<string>ZimZipTarFile</string>
 			<key>CFBundleTypeName</key>
 			<string>Tar Archive</string>
 			<key>CFBundleTypeRole</key>
@@ -85,10 +123,28 @@
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>tar.gz</string>
+			</array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipTarGzFile</string>
+			<key>CFBundleTypeName</key>
+			<string>Gzip-compressed Tar Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.tar-gzip-archive</string>
+				<string>org.gnu.gnu-zip-tar-archive</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
 				<string>tgz</string>
 			</array>
 			<key>CFBundleTypeIconFile</key>
-			<string>ZimZipArchiveFile</string>
+			<string>ZimZipTgzFile</string>
 			<key>CFBundleTypeName</key>
 			<string>Gzip-compressed Tar Archive</string>
 			<key>CFBundleTypeRole</key>
@@ -105,10 +161,28 @@
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>tar.bz2</string>
+			</array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipTarBz2File</string>
+			<key>CFBundleTypeName</key>
+			<string>Bzip2-compressed Tar Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.tar-bzip2-archive</string>
+				<string>public.tar-bzip2-archive</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
 				<string>tbz2</string>
 			</array>
 			<key>CFBundleTypeIconFile</key>
-			<string>ZimZipArchiveFile</string>
+			<string>ZimZipTbz2File</string>
 			<key>CFBundleTypeName</key>
 			<string>Bzip2-compressed Tar Archive</string>
 			<key>CFBundleTypeRole</key>
@@ -125,10 +199,29 @@
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>tar.xz</string>
+			</array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipTarXzFile</string>
+			<key>CFBundleTypeName</key>
+			<string>XZ-compressed Tar Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.tar-xz-archive</string>
+				<string>org.tukaani.tar-xz-archive</string>
+				<string>org.tukaani.xz-archive</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
 				<string>txz</string>
 			</array>
 			<key>CFBundleTypeIconFile</key>
-			<string>ZimZipArchiveFile</string>
+			<string>ZimZipTxzFile</string>
 			<key>CFBundleTypeName</key>
 			<string>XZ-compressed Tar Archive</string>
 			<key>CFBundleTypeRole</key>
@@ -146,10 +239,27 @@
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>tar.zst</string>
+			</array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipTarZstFile</string>
+			<key>CFBundleTypeName</key>
+			<string>Zstd-compressed Tar Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.tar-zstd-archive</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
 				<string>tzst</string>
 			</array>
 			<key>CFBundleTypeIconFile</key>
-			<string>ZimZipArchiveFile</string>
+			<string>ZimZipTzstFile</string>
 			<key>CFBundleTypeName</key>
 			<string>Zstd-compressed Tar Archive</string>
 			<key>CFBundleTypeRole</key>
@@ -167,7 +277,7 @@
 				<string>gz</string>
 			</array>
 			<key>CFBundleTypeIconFile</key>
-			<string>ZimZipArchiveFile</string>
+			<string>ZimZipGzFile</string>
 			<key>CFBundleTypeName</key>
 			<string>Gzip File</string>
 			<key>CFBundleTypeRole</key>
@@ -186,7 +296,7 @@
 				<string>bz2</string>
 			</array>
 			<key>CFBundleTypeIconFile</key>
-			<string>ZimZipArchiveFile</string>
+			<string>ZimZipBz2File</string>
 			<key>CFBundleTypeName</key>
 			<string>Bzip2 File</string>
 			<key>CFBundleTypeRole</key>
@@ -205,7 +315,7 @@
 				<string>xz</string>
 			</array>
 			<key>CFBundleTypeIconFile</key>
-			<string>ZimZipArchiveFile</string>
+			<string>ZimZipXzFile</string>
 			<key>CFBundleTypeName</key>
 			<string>XZ File</string>
 			<key>CFBundleTypeRole</key>
@@ -224,7 +334,7 @@
 				<string>zst</string>
 			</array>
 			<key>CFBundleTypeIconFile</key>
-			<string>ZimZipArchiveFile</string>
+			<string>ZimZipZstFile</string>
 			<key>CFBundleTypeName</key>
 			<string>Zstd File</string>
 			<key>CFBundleTypeRole</key>
@@ -243,7 +353,7 @@
 				<string>lzma</string>
 			</array>
 			<key>CFBundleTypeIconFile</key>
-			<string>ZimZipArchiveFile</string>
+			<string>ZimZipLzmaFile</string>
 			<key>CFBundleTypeName</key>
 			<string>LZMA File</string>
 			<key>CFBundleTypeRole</key>
@@ -262,7 +372,7 @@
 				<string>br</string>
 			</array>
 			<key>CFBundleTypeIconFile</key>
-			<string>ZimZipArchiveFile</string>
+			<string>ZimZipBrFile</string>
 			<key>CFBundleTypeName</key>
 			<string>Brotli File</string>
 			<key>CFBundleTypeRole</key>
@@ -281,7 +391,7 @@
 				<string>cab</string>
 			</array>
 			<key>CFBundleTypeIconFile</key>
-			<string>ZimZipArchiveFile</string>
+			<string>ZimZipCabFile</string>
 			<key>CFBundleTypeName</key>
 			<string>Windows Cabinet</string>
 			<key>CFBundleTypeRole</key>
@@ -300,7 +410,7 @@
 				<string>iso</string>
 			</array>
 			<key>CFBundleTypeIconFile</key>
-			<string>ZimZipArchiveFile</string>
+			<string>ZimZipIsoFile</string>
 			<key>CFBundleTypeName</key>
 			<string>Disk Image</string>
 			<key>CFBundleTypeRole</key>

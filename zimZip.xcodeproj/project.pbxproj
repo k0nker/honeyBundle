@@ -31,6 +31,28 @@
 		DD2F2084ECDF6B17EA70C6E9 /* zimZipApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF5B066EAA0B5D5D9A792A6D /* zimZipApp.swift */; };
 		EE4D5790390D8A662E1C5F26 /* zimZipQuickAction.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8F59858C8E92D1758A593576 /* zimZipQuickAction.appex */; };
 		FDBF018EF5EAB2B46BB2D355 /* QuickActionJobRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B250FD7469A47269A554DD76 /* QuickActionJobRouter.swift */; };
+		00E2F53D0B25850CFF6F03B8 /* ZimZipGzFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = BDAE040D916FE35F318F4E2F /* ZimZipGzFile.pdf */; };
+		0B6810F271371E692233FCCD /* ZimZipIsoFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = C1BC259445EA45790384C38E /* ZimZipIsoFile.pdf */; };
+		3EE93F89CAA2534D673F1906 /* ZimZipRarFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 4C51EA8B75FC621C8BF16A0D /* ZimZipRarFile.pdf */; };
+		490CB385DCF3F75B9C14B3DD /* ZimZipZipFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 27D5818089C5083A858DCCFA /* ZimZipZipFile.pdf */; };
+		6298DDE61938D8AAA6430B73 /* ZimZip7zFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = E1DAE8E95246455227846F28 /* ZimZip7zFile.pdf */; };
+		66973FD735D98D0B7EAABF94 /* ZimZipTarFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 889BCF64CFEC56229E0C566F /* ZimZipTarFile.pdf */; };
+		8632A87C201E6383818AF5AF /* ZimZipZstFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 5B23F97984D83F2B74B8B485 /* ZimZipZstFile.pdf */; };
+		908D6CF8948C61D582738D8D /* ZimZipCabFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = FBC0A851DEBFF1C5A564EF7B /* ZimZipCabFile.pdf */; };
+		96781E3F1ADE764EF559569A /* ZimZipBrFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = AC1E9C917376F5C49DDB2AE9 /* ZimZipBrFile.pdf */; };
+		A78F49E557525E085694AE28 /* ZimZipTarBz2File.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 58AE331CED6FB528D184C46C /* ZimZipTarBz2File.pdf */; };
+		AD022A4ADAEAFA6A947A735D /* ZimZipTarGzFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = E4CEEE5CDC5C1D29ECA7618E /* ZimZipTarGzFile.pdf */; };
+		D2C24F1FE138734A39622BF2 /* ZimZipTarZstFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 7E0B9EF4E72A32F98A94587B /* ZimZipTarZstFile.pdf */; };
+		DA84C16FC2B786D9222AD3D9 /* ZimZipXzFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 9992FDB0B463557FD92E85B7 /* ZimZipXzFile.pdf */; };
+		DE0ADD243069C2FE949C6DA2 /* ZimZipBz2File.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 49F4C090ECA6C81517A3B13B /* ZimZipBz2File.pdf */; };
+		F4B82198377B65ABE8125AB5 /* ZimZipLzmaFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = FA96F54E4C8F74161F34A83B /* ZimZipLzmaFile.pdf */; };
+		FC44B4E9E2399C5200399D2F /* ZimZipTarXzFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = B655F23102FFD5727A1C9DC3 /* ZimZipTarXzFile.pdf */; };
+		4AC1A403146D5B206276522D /* ZimZip7zaFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 4D84311533B9911D2389A571 /* ZimZip7zaFile.pdf */; };
+		66A2642AE517EADA71334ACA /* ZimZipTbz2File.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 185426953A54DAD7EE719673 /* ZimZipTbz2File.pdf */; };
+		6DDA9389BBBCAFEBED0CA37E /* ZimZipTxzFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 2EAB017E95DA52F9B9AF22E4 /* ZimZipTxzFile.pdf */; };
+		7957C705CBFCF56D93D157DB /* ZimZip7z001File.pdf in Resources */ = {isa = PBXBuildFile; fileRef = D3CC7EA2919185CACEF72F57 /* ZimZip7z001File.pdf */; };
+		C7D1244BB21E35988CFFDAF0 /* ZimZipTgzFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 9087343DBF11F7447D879701 /* ZimZipTgzFile.pdf */; };
+		ECD068791A07F1BBEEA7FDF0 /* ZimZipTzstFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 40EFE53485C7ED5CAF114572 /* ZimZipTzstFile.pdf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -86,6 +108,28 @@
 		CB7E2E229DB3749B4D1C6C6D /* ExploreView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExploreView.swift; path = zimZipApp/Explore/ExploreView.swift; sourceTree = "<group>"; };
 		EF5B066EAA0B5D5D9A792A6D /* zimZipApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = zimZipApp.swift; path = zimZipApp/App/zimZipApp.swift; sourceTree = "<group>"; };
 		FE558D200EFF9C5BEE01BA5A /* ExtractSession.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExtractSession.swift; path = zimZipApp/Extract/ExtractSession.swift; sourceTree = "<group>"; };
+		27D5818089C5083A858DCCFA /* ZimZipZipFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipZipFile.pdf; path = zimZipApp/Resources/ZimZipZipFile.pdf; sourceTree = "<group>"; };
+		49F4C090ECA6C81517A3B13B /* ZimZipBz2File.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipBz2File.pdf; path = zimZipApp/Resources/ZimZipBz2File.pdf; sourceTree = "<group>"; };
+		4C51EA8B75FC621C8BF16A0D /* ZimZipRarFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipRarFile.pdf; path = zimZipApp/Resources/ZimZipRarFile.pdf; sourceTree = "<group>"; };
+		58AE331CED6FB528D184C46C /* ZimZipTarBz2File.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipTarBz2File.pdf; path = zimZipApp/Resources/ZimZipTarBz2File.pdf; sourceTree = "<group>"; };
+		5B23F97984D83F2B74B8B485 /* ZimZipZstFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipZstFile.pdf; path = zimZipApp/Resources/ZimZipZstFile.pdf; sourceTree = "<group>"; };
+		7E0B9EF4E72A32F98A94587B /* ZimZipTarZstFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipTarZstFile.pdf; path = zimZipApp/Resources/ZimZipTarZstFile.pdf; sourceTree = "<group>"; };
+		889BCF64CFEC56229E0C566F /* ZimZipTarFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipTarFile.pdf; path = zimZipApp/Resources/ZimZipTarFile.pdf; sourceTree = "<group>"; };
+		9992FDB0B463557FD92E85B7 /* ZimZipXzFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipXzFile.pdf; path = zimZipApp/Resources/ZimZipXzFile.pdf; sourceTree = "<group>"; };
+		AC1E9C917376F5C49DDB2AE9 /* ZimZipBrFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipBrFile.pdf; path = zimZipApp/Resources/ZimZipBrFile.pdf; sourceTree = "<group>"; };
+		B655F23102FFD5727A1C9DC3 /* ZimZipTarXzFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipTarXzFile.pdf; path = zimZipApp/Resources/ZimZipTarXzFile.pdf; sourceTree = "<group>"; };
+		BDAE040D916FE35F318F4E2F /* ZimZipGzFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipGzFile.pdf; path = zimZipApp/Resources/ZimZipGzFile.pdf; sourceTree = "<group>"; };
+		C1BC259445EA45790384C38E /* ZimZipIsoFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipIsoFile.pdf; path = zimZipApp/Resources/ZimZipIsoFile.pdf; sourceTree = "<group>"; };
+		E1DAE8E95246455227846F28 /* ZimZip7zFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZip7zFile.pdf; path = zimZipApp/Resources/ZimZip7zFile.pdf; sourceTree = "<group>"; };
+		E4CEEE5CDC5C1D29ECA7618E /* ZimZipTarGzFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipTarGzFile.pdf; path = zimZipApp/Resources/ZimZipTarGzFile.pdf; sourceTree = "<group>"; };
+		FA96F54E4C8F74161F34A83B /* ZimZipLzmaFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipLzmaFile.pdf; path = zimZipApp/Resources/ZimZipLzmaFile.pdf; sourceTree = "<group>"; };
+		FBC0A851DEBFF1C5A564EF7B /* ZimZipCabFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipCabFile.pdf; path = zimZipApp/Resources/ZimZipCabFile.pdf; sourceTree = "<group>"; };
+		185426953A54DAD7EE719673 /* ZimZipTbz2File.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipTbz2File.pdf; path = zimZipApp/Resources/ZimZipTbz2File.pdf; sourceTree = "<group>"; };
+		2EAB017E95DA52F9B9AF22E4 /* ZimZipTxzFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipTxzFile.pdf; path = zimZipApp/Resources/ZimZipTxzFile.pdf; sourceTree = "<group>"; };
+		40EFE53485C7ED5CAF114572 /* ZimZipTzstFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipTzstFile.pdf; path = zimZipApp/Resources/ZimZipTzstFile.pdf; sourceTree = "<group>"; };
+		4D84311533B9911D2389A571 /* ZimZip7zaFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZip7zaFile.pdf; path = zimZipApp/Resources/ZimZip7zaFile.pdf; sourceTree = "<group>"; };
+		9087343DBF11F7447D879701 /* ZimZipTgzFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipTgzFile.pdf; path = zimZipApp/Resources/ZimZipTgzFile.pdf; sourceTree = "<group>"; };
+		D3CC7EA2919185CACEF72F57 /* ZimZip7z001File.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZip7z001File.pdf; path = zimZipApp/Resources/ZimZip7z001File.pdf; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -169,6 +213,28 @@
 				80B16DAE15A40FD0C6AA9B8C /* AppIcon.icon */,
 				69D557589B23B23D656422D7 /* ZimZipArchiveFile.pdf */,
 				8F08B0C560762F4C1689DECA /* ZimZipPkg.pdf */,
+				D3CC7EA2919185CACEF72F57 /* ZimZip7z001File.pdf */,
+				4D84311533B9911D2389A571 /* ZimZip7zaFile.pdf */,
+				9087343DBF11F7447D879701 /* ZimZipTgzFile.pdf */,
+				185426953A54DAD7EE719673 /* ZimZipTbz2File.pdf */,
+				2EAB017E95DA52F9B9AF22E4 /* ZimZipTxzFile.pdf */,
+				40EFE53485C7ED5CAF114572 /* ZimZipTzstFile.pdf */,
+				27D5818089C5083A858DCCFA /* ZimZipZipFile.pdf */,
+				E1DAE8E95246455227846F28 /* ZimZip7zFile.pdf */,
+				4C51EA8B75FC621C8BF16A0D /* ZimZipRarFile.pdf */,
+				889BCF64CFEC56229E0C566F /* ZimZipTarFile.pdf */,
+				E4CEEE5CDC5C1D29ECA7618E /* ZimZipTarGzFile.pdf */,
+				58AE331CED6FB528D184C46C /* ZimZipTarBz2File.pdf */,
+				B655F23102FFD5727A1C9DC3 /* ZimZipTarXzFile.pdf */,
+				7E0B9EF4E72A32F98A94587B /* ZimZipTarZstFile.pdf */,
+				BDAE040D916FE35F318F4E2F /* ZimZipGzFile.pdf */,
+				49F4C090ECA6C81517A3B13B /* ZimZipBz2File.pdf */,
+				9992FDB0B463557FD92E85B7 /* ZimZipXzFile.pdf */,
+				5B23F97984D83F2B74B8B485 /* ZimZipZstFile.pdf */,
+				FA96F54E4C8F74161F34A83B /* ZimZipLzmaFile.pdf */,
+				AC1E9C917376F5C49DDB2AE9 /* ZimZipBrFile.pdf */,
+				FBC0A851DEBFF1C5A564EF7B /* ZimZipCabFile.pdf */,
+				C1BC259445EA45790384C38E /* ZimZipIsoFile.pdf */,
 				5C87775B5939BF1B686D5C8B /* AppTheme.swift */,
 				8E9672C561157FBC791086C0 /* SparkleUpdater.swift */,
 				EF5B066EAA0B5D5D9A792A6D /* zimZipApp.swift */,
@@ -284,6 +350,28 @@
 				4CB5F030FD5FFA9F36B6D1C4 /* AppIcon.icon in Resources */,
 				9B0B058668A274E81A3D74EB /* ZimZipArchiveFile.pdf in Resources */,
 				3885FD34400EC5CD4BCA3042 /* ZimZipPkg.pdf in Resources */,
+				7957C705CBFCF56D93D157DB /* ZimZip7z001File.pdf in Resources */,
+				4AC1A403146D5B206276522D /* ZimZip7zaFile.pdf in Resources */,
+				C7D1244BB21E35988CFFDAF0 /* ZimZipTgzFile.pdf in Resources */,
+				66A2642AE517EADA71334ACA /* ZimZipTbz2File.pdf in Resources */,
+				6DDA9389BBBCAFEBED0CA37E /* ZimZipTxzFile.pdf in Resources */,
+				ECD068791A07F1BBEEA7FDF0 /* ZimZipTzstFile.pdf in Resources */,
+				490CB385DCF3F75B9C14B3DD /* ZimZipZipFile.pdf in Resources */,
+				6298DDE61938D8AAA6430B73 /* ZimZip7zFile.pdf in Resources */,
+				3EE93F89CAA2534D673F1906 /* ZimZipRarFile.pdf in Resources */,
+				66973FD735D98D0B7EAABF94 /* ZimZipTarFile.pdf in Resources */,
+				AD022A4ADAEAFA6A947A735D /* ZimZipTarGzFile.pdf in Resources */,
+				A78F49E557525E085694AE28 /* ZimZipTarBz2File.pdf in Resources */,
+				FC44B4E9E2399C5200399D2F /* ZimZipTarXzFile.pdf in Resources */,
+				D2C24F1FE138734A39622BF2 /* ZimZipTarZstFile.pdf in Resources */,
+				00E2F53D0B25850CFF6F03B8 /* ZimZipGzFile.pdf in Resources */,
+				DE0ADD243069C2FE949C6DA2 /* ZimZipBz2File.pdf in Resources */,
+				DA84C16FC2B786D9222AD3D9 /* ZimZipXzFile.pdf in Resources */,
+				8632A87C201E6383818AF5AF /* ZimZipZstFile.pdf in Resources */,
+				F4B82198377B65ABE8125AB5 /* ZimZipLzmaFile.pdf in Resources */,
+				96781E3F1ADE764EF559569A /* ZimZipBrFile.pdf in Resources */,
+				908D6CF8948C61D582738D8D /* ZimZipCabFile.pdf in Resources */,
+				0B6810F271371E692233FCCD /* ZimZipIsoFile.pdf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
