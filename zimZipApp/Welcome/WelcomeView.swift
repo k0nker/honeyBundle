@@ -84,13 +84,13 @@ struct WelcomeView: View {
                         HStack(spacing: 20) {
                             Spacer()
                             WelcomeTileButton(
-                                title: "Open zimPkg Project",
+                                title: "Open\nzimPkg Project",
                                 baseSymbol: "shippingbox",
                                 showsZ: true,
                                 cornerBadge: "magnifyingglass",
                                 action: model.openPackageProject)
                             WelcomeTileButton(
-                                title: "New zimPkg Project",
+                                title: "New\nzimPkg Project",
                                 baseSymbol: "shippingbox",
                                 showsZ: true,
                                 cornerBadge: "plus",
@@ -173,6 +173,7 @@ struct WelcomeTileButton: View {
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxHeight: .infinity, alignment: .top)
             }
             .padding(12)
             .frame(width: Self.side, height: Self.side)
@@ -204,24 +205,27 @@ struct WelcomeTileGlyph: View {
     var cornerBadge: String?
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .bottomTrailing) {
             Image(systemName: baseSymbol)
                 .font(.system(size: 34, weight: .regular))
-            HStack(alignment: .bottom) {
-                if showsZ {
-                    Text("Z")
-                        .font(.system(size: 11, weight: .black, design: .rounded))
-                        .foregroundStyle(.white)
-                        .frame(width: 16, height: 16)
-                        .background(
-                            Circle().fill(Color(red: 0.427, green: 0.188, blue: 0.796))
-                        )
-                }
-                Spacer(minLength: 0)
-                if let cornerBadge {
-                    Image(systemName: cornerBadge)
-                        .font(.system(size: 13, weight: .bold))
-                }
+            if let cornerBadge {
+                // Overlaps the bottom-right corner of the symbol.
+                Image(systemName: cornerBadge)
+                    .font(.system(size: 13, weight: .bold))
+                    .offset(x: 6, y: 4)
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if showsZ {
+                // Overlaps the bottom-left corner of the symbol.
+                Text("Z")
+                    .font(.system(size: 11, weight: .black, design: .rounded))
+                    .foregroundStyle(.white)
+                    .frame(width: 16, height: 16)
+                    .background(
+                        Circle().fill(Color(red: 0.427, green: 0.188, blue: 0.796))
+                    )
+                    .offset(x: -5, y: 4)
             }
         }
     }
