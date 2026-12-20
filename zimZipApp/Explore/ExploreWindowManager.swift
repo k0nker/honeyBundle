@@ -123,19 +123,9 @@ final class ExploreWindowManager {
     }
 
     /// Closes the welcome window when an archive opens — its actions live on
-    /// in the menu bar. A second pass runs on the next runloop tick because a
-    /// cold launch that immediately receives a file (`open -a zimZip file`)
-    /// may not have built the welcome window yet when `open(url:)` fires.
+    /// in the menu bar. The two-pass close lives in WelcomeWindowManager.
     private static func closeWelcomeWindow() {
-        let close: () -> Void = {
-            for window in NSApp.windows
-            where window.isVisible
-                && (window.identifier?.rawValue == "welcome" || window.title == "zimZip") {
-                window.close()
-            }
-        }
-        close()
-        DispatchQueue.main.async { close() }
+        WelcomeWindowManager.closeIfVisible()
     }
 }
 

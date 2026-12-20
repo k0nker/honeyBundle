@@ -10,9 +10,15 @@ struct zimZipApp: App {
         // singleton, and WindowGroup would open an extra copy every time the
         // app is reactivated — visible when a Finder service brings zimZip
         // forward. Archive editor windows will be opened programmatically.
+        //
+        // Launch behavior is suppressed: §1.1 shows the welcome window only
+        // when the app is launched *alone*. Double-clicks and Finder service
+        // jobs cold-launch the app too, and must never surface it. AppDelegate
+        // opens it after a short grace period if no job arrived.
         Window("zimZip", id: "welcome") {
             WelcomeView()
         }
+        .defaultLaunchBehavior(.suppressed)
 
         Settings {
             SettingsView()
@@ -32,6 +38,11 @@ struct ZimMainMenuCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
+            // Hand the open-window action to WelcomeWindowManager so AppKit
+            // code (the AppDelegate's launch policy) can show the welcome
+            // window too. Menu construction runs this early in launch.
+            // (let _ keeps the ViewBuilder from treating the call as a view.)
+            let _ = WelcomeWindowManager.install(openWindow)
             Button("Open Archive…") {
                 WelcomeModel.shared.openArchive()
             }
@@ -79,6 +90,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // port before the timeout" (this is what Hammerspoon/BBEdit do too).
         NSApp.servicesProvider = self
         AppThemeManager.applyStored()
+        scheduleWelcomeWindowIfLaunchedAlone()
+    }
+
+    // §1.1: the welcome window belongs to launches *alone*. Quick-action and
+    // double-click launches are suppressed at the scene level
+    // (.defaultLaunchBehavior), so a plain launch opens it here — but only
+    // after a grace period, because LaunchServices delivers service/URL jobs
+    // to a cold-launched app shortly after this callback and the job may not
+    // have arrived yet.
+    private func scheduleWelcomeWindowIfLaunchedAlone() {
+        // A double-click or "Open With…" launch carries the file in argv, a
+        // solid signal available this early; service jobs leave no such trace
+        // and are covered by the grace period plus the router's safety net.
+        let launchedWithFiles = ProcessInfo.processInfo.arguments.dropFirst().contains { arg in
+            !arg.hasPrefix("-") && FileManager.default.fileExists(atPath: arg)
+        }
+        guard !launchedWithFiles else { return }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            guard !QuickActionJobRouter.shared.hasHandledJob else { return }
+            WelcomeWindowManager.open()
+        }
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

@@ -17,6 +17,11 @@ final class QuickActionJobRouter {
     private let launchedAt = QuickActionJobRouter.processStartDate()
     private var pendingTransientQuit = false
 
+    /// Set once any job (service or double-click URL) has been handled. The
+    /// AppDelegate uses this to decide whether the launch was "alone" (§1.1)
+    /// and therefore should show the welcome window after its grace period.
+    private(set) var hasHandledJob = false
+
     private init() {}
 
     private static func processStartDate() -> Date {
@@ -61,6 +66,14 @@ final class QuickActionJobRouter {
     }
 
     func handle(url: URL) {
+        hasHandledJob = true
+        // Safety net for the welcome window's delayed launch open (§1.1):
+        // a service job that lands after the grace period may have found the
+        // window on screen already; a job launch must never show it.
+        if wasColdLaunched {
+            WelcomeWindowManager.closeIfVisible()
+        }
+
         guard let job = QuickActionJob.parse(url) else {
             // Plain file URLs (Finder double-click, "Open With…") follow the
             // §1.5 double-click behavior; everything else is unrecognized.
