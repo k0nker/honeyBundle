@@ -43,7 +43,7 @@ struct SettingsView: View {
         var contentSize: CGSize {
             switch self {
             case .general: CGSize(width: 480, height: 490)
-            case .fileTypes: CGSize(width: 480, height: 270)
+            case .fileTypes: CGSize(width: 480, height: 350)
             case .tools: CGSize(width: 660, height: 440)
             case .updates: CGSize(width: 480, height: 200)
             }
@@ -267,23 +267,25 @@ struct GeneralSettingsPane: View {
                         .labelsHidden()
 
                         if model.extractLocationMode == .customFolder {
-                            HStack(spacing: 8) {
-                                if let name = extractFolderName {
+                            if let name = extractFolderName {
+                                VStack(alignment: .leading, spacing: 6) {
                                     Text(name)
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-                                    Button("Change…") { pickExtractFolder() }
-                                    Button("Clear", role: .destructive) {
-                                        model.clearExtractFolder()
-                                        extractFolderName = nil
+                                        .fixedSize(horizontal: false, vertical: true)
+                                        .textSelection(.enabled)
+                                    HStack(spacing: 8) {
+                                        Button("Change…") { pickExtractFolder() }
+                                        Button("Clear", role: .destructive) {
+                                            model.clearExtractFolder()
+                                            extractFolderName = nil
+                                        }
                                     }
-                                } else {
-                                    Button("Choose folder…") { pickExtractFolder() }
                                 }
+                            } else {
+                                Button("Choose folder…") { pickExtractFolder() }
                             }
-                            .onAppear(perform: refreshExtractFolderName)
                         }
                     }
+                    .onAppear(perform: refreshExtractFolderName)
                 }
 
                 SettingsRow(label: "Layout") {
@@ -380,16 +382,20 @@ struct FileTypesSettingsPane: View {
                                   systemImage: "app.badge.checkmark")
                         }
                         .disabled(isSettingDefault)
-
-                        if isSettingDefault {
-                            ProgressView()
-                                .controlSize(.small)
-                            Text("Waiting for the macOS confirmation dialog…")
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                        }
                     }
                     .fixedSize()
+                }
+
+                if isSettingDefault {
+                    HStack(spacing: 6) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Waiting for the macOS confirmation dialog…")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.leading, SettingsLayout.labelWidth + SettingsLayout.spacing)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 if let status = associationStatus {
