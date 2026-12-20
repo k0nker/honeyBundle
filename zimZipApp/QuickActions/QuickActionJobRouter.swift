@@ -1,4 +1,5 @@
 import AppKit
+import ArchiveKit
 import Darwin
 import SharedSettings
 
@@ -61,10 +62,15 @@ final class QuickActionJobRouter {
 
     func handle(url: URL) {
         guard let job = QuickActionJob.parse(url) else {
-            // Plain file URLs (Finder double-click, "Open With…") open the
-            // explore window; everything else is unrecognized.
+            // Plain file URLs (Finder double-click, "Open With…") follow the
+            // §1.5 double-click behavior; everything else is unrecognized.
             if url.isFileURL {
-                openExplore(files: [url])
+                if ZimZipSettings().doubleClickBehavior == .extract,
+                   ArchiveFormat.format(forFileName: url.lastPathComponent) != nil {
+                    extractOnDoubleClick(files: [url])
+                } else {
+                    openExplore(files: [url])
+                }
             } else {
                 present(title: "zimZip",
                         message: "Received an unrecognized quick-action request.")
@@ -131,6 +137,45 @@ final class QuickActionJobRouter {
             ? "Extract — \(files[0].lastPathComponent)"
             : "Extract \(files.count) archives"
         ExtractWindowManager.shared.open(session: session, title: title)
+    }
+
+    // §1.5: double-click with "Extract to preferred location" extracts to
+    // the settings-resolved destination (location + layout), then reveals
+    // the result in Finder. No explore window is opened.
+    private func extractOnDoubleClick(files: [URL]) {
+        NSApp.activate(ignoringOtherApps: true)
+        let session = ExtractSession(archives: files, autoStart: true)
+        // The collision question was cancelled (or nothing to do): don't
+        // leave the app hanging after a cold launch.
+        guard session.phase == .running else {
+            if wasColdLaunched { NSApp.terminate(nil) }
+            return
+        }
+        let destinations = files.map { session.resolveDestination(for: $0) }
+        session.onFinished = { success in
+            if success {
+                // Reveal the extracted folders (scoped access granted
+                // around the reveal for security-scoped bookmarks).
+                for destination in destinations {
+                    if destination.startAccessingSecurityScopedResource() {
+                        defer { destination.stopAccessingSecurityScopedResource() }
+                    }
+                }
+                NSWorkspace.shared.activateFileViewerSelecting(destinations)
+            } else {
+                if case let .failed(message) = session.phase {
+                    self.present(title: "Extract", message: message)
+                } else if let summary = session.resultSummary, !summary.isEmpty {
+                    self.present(title: "Extract", message: summary)
+                }
+            }
+            // §1.7 lifecycle: a cold launch that exists only to perform this
+            // extraction quits once it is done, provided the user has not
+            // opened windows of their own in the meantime.
+            if self.wasColdLaunched && !self.hasPreExistingWorkWindows {
+                NSApp.terminate(nil)
+            }
+        }
     }
 
     // The explorer window (§1.2) keeps one window per archive; re-opening
