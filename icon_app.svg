@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Transparent foreground icon for macOS Icon Composer (Light & Dark mode ready) -->
+
+  <!-- 1. Open Back Interior Cavity (Visible in the 20° crack beneath the lifted back flap) -->
+  <polygon points="512,218 818,344 664,407 358,281" fill="#3B0764" />
+
+  <!-- 2. Back-Right Flap Lifted 20° Up From Closed (Hinged along back-right edge 512,212 -> 824,340) -->
+  <polygon points="512,212 824,340 683,342 371,214" fill="#C084FC" />
+
+  <!-- 3. Front-Left Lid Flap (Remains flat/closed, separated by a crisp 14px gap) -->
+  <polygon points="348,280 652,405 512,462 208,337" fill="#D8B4FE" />
+
+  <!-- 4. Front-Left Cube Wall (16px horizontal lid gap below the closed front flap) -->
+  <path d="M 204 355 L 503 478 L 503 884 L 228 771 C 213 765 204 750 204 734 Z" fill="#8B5CF6" />
+
+  <!-- 5. Front-Right Cube Wall (Darker purple plane + 18px vertical corner gap) -->
+  <path d="M 521 478 L 820 355 L 820 734 C 820 750 811 765 796 771 L 521 884 Z" fill="#6D28D9" />
+
+  <!-- 6. Bold White "Z" Zipper on the Front-Left Face (Skewed to match the isometric wall) -->
+  <!-- Solid White Z Track -->
+  <path d="M 268 464 L 438 534 L 268 682 L 438 752"
+        fill="none"
+        stroke="#FFFFFF"
+        stroke-width="36"
+        stroke-linecap="round"
+        stroke-linejoin="round" />
+
+  <!-- Subtle Purple Zipper Teeth Stitches Inside the White Z -->
+  <path d="M 268 464 L 438 534 L 268 682 L 438 752"
+        fill="none"
+        stroke="#6D28D9"
+        stroke-width="14"
+        stroke-linecap="butt"
+        stroke-linejoin="round"
+        stroke-dasharray="9 11" />
+
+  <!-- 7. Flat-Vector Zipper Slider & Pull Tab at the bottom of the Z -->
+  <g transform="translate(432, 750)">
+    <!-- Slider Body -->
+    <rect x="-18" y="-22" width="36" height="44" rx="10" fill="#FFFFFF" stroke="#4C1D95" stroke-width="3" />
+    <!-- Slider Inner Bridge -->
+    <rect x="-7" y="-9" width="14" height="18" rx="4" fill="#6D28D9" />
+    <!-- Pull Tab -->
+    <path d="M -13 16 L 13 16 L 17 62 C 18 70 11 76 0 76 C -11 76 -18 70 -17 62 Z" fill="#F8FAFC" stroke="#4C1D95" stroke-width="3" />
+    <!-- Pull Tab Hole -->
+    <rect x="-5" y="46" width="10" height="16" rx="5" fill="#6D28D9" />
+  </g>
+</svg>

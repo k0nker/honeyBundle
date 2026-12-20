@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- Xcode-Style Blue Page Gradient -->
+    <linearGradient id="xcodeBluePage" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4FA8FF" />
+      <stop offset="50%" stop-color="#1E73E8" />
+      <stop offset="100%" stop-color="#0D47A1" />
+    </linearGradient>
+
+    <!-- Folded Underside Flap Gradient -->
+    <linearGradient id="blueFoldFlap" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#93C5FD" />
+      <stop offset="60%" stop-color="#DBEAFE" />
+      <stop offset="100%" stop-color="#EFF6FF" />
+    </linearGradient>
+
+    <!-- Crisp Rim Highlight -->
+    <linearGradient id="bluePageRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#1D4ED8" stop-opacity="0.3" />
+    </linearGradient>
+
+    <!-- Drop Shadow for the Document Sheet -->
+    <filter id="docShadow" x="-15%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#0F172A" flood-opacity="0.28" />
+    </filter>
+
+    <!-- Cast Shadow Under the Folded Dog-Ear onto the Page -->
+    <filter id="foldDropShadow" x="-30%" y="-20%" width="160%" height="160%">
+      <feDropShadow dx="-8" dy="12" stdDeviation="10" flood-color="#071936" flood-opacity="0.45" />
+    </filter>
+  </defs>
+
+  <!-- 1. Blue Xcode-Style Document Sheet with True 45° Folded Corner -->
+  <g filter="url(#docShadow)">
+    <path d="M 244 96 
+             L 612 96 
+             L 812 296 
+             L 812 868 
+             C 812 901 785 928 752 928 
+             L 244 928 
+             C 211 928 184 901 184 868 
+             L 184 156 
+             C 184 123 211 96 244 96 Z"
+          fill="url(#xcodeBluePage)" />
+
+    <path d="M 244 99 
+             L 610 99 
+             L 809 298 
+             L 809 868 
+             C 809 899 783 925 752 925 
+             L 244 925 
+             C 213 925 187 899 187 868 
+             L 187 156 
+             C 187 125 213 99 244 99 Z"
+          fill="none"
+          stroke="url(#bluePageRim)"
+          stroke-width="4" />
+  </g>
+
+  <!-- 2. Folded-In Top-Right Dog-Ear Flap -->
+  <g filter="url(#foldDropShadow)">
+    <path d="M 612 96 
+             L 612 248 
+             C 612 275 633 296 660 296 
+             L 812 296 Z"
+          fill="url(#blueFoldFlap)" />
+    <line x1="612" y1="96" x2="812" y2="296" stroke="#EFF6FF" stroke-width="2.5" stroke-opacity="0.8" />
+  </g>
+
+  <!-- 3. Centered Updated App Icon (20° Back Flap + White "Z" Zipper) -->
+  <g transform="translate(498, 546) scale(0.55) translate(-512, -548)">
+    <!-- Open Back Interior Cavity -->
+    <polygon points="512,218 818,344 664,407 358,281" fill="#3B0764" />
+
+    <!-- Back-Right Flap Lifted 20° Up -->
+    <polygon points="512,212 824,340 683,342 371,214" fill="#C084FC" />
+
+    <!-- Front-Left Lid Flap (Closed) -->
+    <polygon points="348,280 652,405 512,462 208,337" fill="#D8B4FE" />
+
+    <!-- Front-Left Cube Wall -->
+    <path d="M 204 355 L 503 478 L 503 884 L 228 771 C 213 765 204 750 204 734 Z" fill="#8B5CF6" />
+
+    <!-- Front-Right Cube Wall -->
+    <path d="M 521 478 L 820 355 L 820 734 C 820 750 811 765 796 771 L 521 884 Z" fill="#6D28D9" />
+
+    <!-- Bold White "Z" Zipper -->
+    <path d="M 268 464 L 438 534 L 268 682 L 438 752"
+          fill="none"
+          stroke="#FFFFFF"
+          stroke-width="36"
+          stroke-linecap="round"
+          stroke-linejoin="round" />
+
+    <!-- Purple Zipper Teeth Stitches -->
+    <path d="M 268 464 L 438 534 L 268 682 L 438 752"
+          fill="none"
+          stroke="#6D28D9"
+          stroke-width="14"
+          stroke-linecap="butt"
+          stroke-linejoin="round"
+          stroke-dasharray="9 11" />
+
+    <!-- Zipper Slider & Pull Tab -->
+    <g transform="translate(432, 750)">
+      <rect x="-18" y="-22" width="36" height="44" rx="10" fill="#FFFFFF" stroke="#4C1D95" stroke-width="3" />
+      <rect x="-7" y="-9" width="14" height="18" rx="4" fill="#6D28D9" />
+      <path d="M -13 16 L 13 16 L 17 62 C 18 70 11 76 0 76 C -11 76 -18 70 -17 62 Z" fill="#F8FAFC" stroke="#4C1D95" stroke-width="3" />
+      <rect x="-5" y="46" width="10" height="16" rx="5" fill="#6D28D9" />
+    </g>
+  </g>
+</svg>
