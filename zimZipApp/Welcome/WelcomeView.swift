@@ -189,6 +189,9 @@ struct WelcomeTileButton: View {
             )
         }
         .buttonStyle(.plain)
+        // No keyboard focus ring: the tiles are mouse targets, and the focus
+        // outline looks like a hard selection box when the window is clicked.
+        .focusable(false)
         .onHover { isHovered = $0 }
     }
 }
