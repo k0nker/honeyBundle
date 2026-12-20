@@ -82,6 +82,22 @@ public struct ExtractEngine: Sendable {
                 progress: progress, shouldCancel: shouldCancel)
         }
 
+        // Tar variants go to bsdtar FIRST: it sees through the compression
+        // layer (gz/bz2/xz/zst) to the tar inside, while `7z x` on e.g.
+        // `x.tar.xz` only strips the outer layer and leaves a `.tar` file
+        // behind instead of the tar's contents. (The lister makes the same
+        // choice for the same reason.)
+        if format.isTarVariant, let tar = installed[ToolCatalog.tar] {
+            return try runExtract(
+                toolPath: tar.path,
+                arguments: Self.tarArgs(
+                    archive: request.archiveURL.path,
+                    destination: request.destinationURL.path,
+                    mode: request.existingFileMode),
+                request: request, family: .tar,
+                progress: progress, shouldCancel: shouldCancel)
+        }
+
         guard let sevenZip = installed[ToolCatalog.sevenZip] else {
             if format == .zip, let unzip = installed[ToolCatalog.unzip] {
                 return try runExtract(
@@ -92,16 +108,6 @@ public struct ExtractEngine: Sendable {
                         mode: request.existingFileMode,
                         password: request.password),
                     request: request, family: .unzip,
-                    progress: progress, shouldCancel: shouldCancel)
-            }
-            if format.isTarVariant, let tar = installed[ToolCatalog.tar] {
-                return try runExtract(
-                    toolPath: tar.path,
-                    arguments: Self.tarArgs(
-                        archive: request.archiveURL.path,
-                        destination: request.destinationURL.path,
-                        mode: request.existingFileMode),
-                    request: request, family: .tar,
                     progress: progress, shouldCancel: shouldCancel)
             }
             throw ExtractError.missingTool(
@@ -187,7 +193,9 @@ public struct ExtractEngine: Sendable {
         if mode == .skip {
             args.append("--keep-old-files")
         }
-        args.append(contentsOf: ["-x", "-f", archive, "-C", destination])
+        // -v prints one line per extracted entry (bsdtar is otherwise
+        // silent), which feeds the progress counter.
+        args.append(contentsOf: ["-x", "-v", "-f", archive, "-C", destination])
         return args
     }
 
@@ -218,6 +226,8 @@ public struct ExtractEngine: Sendable {
         let stream = try runner.runStreaming(
             executable: toolPath,
             arguments: arguments,
+            // `tar -v` reports entries on stderr; stdout stays empty.
+            streamStderr: family == .tar,
             onText: { line in
                 Self.observe(line: line, family: family,
                              filesDone: &filesDone,
@@ -324,8 +334,11 @@ public struct ExtractEngine: Sendable {
                 }
             }
         case .tar:
-            // bsdtar is silent on success; nothing to observe.
-            break
+            // `tar -x -v` prints one line per extracted entry.
+            if !line.trimmingCharacters(in: .whitespaces).isEmpty {
+                currentFile = line.trimmingCharacters(in: .whitespaces)
+                filesDone += 1
+            }
         case .unar:
             // Per-entry lines look like:
             //   `  ./a.txt  (6 B)... OK.`   or   `  ./dir/  (dir)... OK.`

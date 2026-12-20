@@ -186,11 +186,15 @@ public struct ProcessRunner: Sendable {
     ///
     /// A non-zero exit is still not an error — inspect the returned
     /// `ProcessResult`.
+    /// When `streamStderr` is true, stderr lines are also split and passed
+    /// to `onText` (interleaved with stdout lines) — `tar -v`, for example,
+    /// reports extracted entries on stderr while stdout stays empty.
     public func runStreaming(executable: String,
                              arguments: [String] = [],
                              currentDirectory: String? = nil,
                              timeout: Duration = .seconds(3600),
-                             onText: (String) -> Void,
+                             streamStderr: Bool = false,
+                             onText: @escaping (String) -> Void,
                              shouldCancel: () -> Bool) throws -> StreamingProcessResult {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
@@ -229,11 +233,50 @@ public struct ProcessRunner: Sendable {
             execute: watchdog)
 
         // Drain stderr concurrently so it can never fill and deadlock.
+        // When streaming stderr lines, serialize `onText` with the stdout
+        // loop (via the sink's lock) so callbacks never run concurrently.
+        let textSink = TextSink(onText)
         let errBox = DataBox()
         let errGroup = DispatchGroup()
         errGroup.enter()
         startDetachedThread {
-            errBox.data = stderr.fileHandleForReading.readDataToEndOfFile()
+            if streamStderr {
+                var buffer = Data()
+                while true {
+                    let chunk = stderr.fileHandleForReading.availableData
+                    if chunk.isEmpty { break }
+                    errBox.data.append(chunk)
+                    buffer.append(chunk)
+                    while true {
+                        let lf = buffer.firstIndex(of: 0x0A)
+                        let cr = buffer.firstIndex(of: 0x0D)
+                        let newline: Data.Index?
+                        switch (lf, cr) {
+                        case let (l?, r?): newline = min(l, r)
+                        case let (l?, nil): newline = l
+                        case let (nil, r?): newline = r
+                        case (nil, nil): newline = nil
+                        }
+                        guard let newline else { break }
+                        let line = buffer.subdata(in: buffer.startIndex..<newline)
+                        buffer.removeSubrange(buffer.startIndex...newline)
+                        let text = String(decoding: line, as: UTF8.self)
+                            .trimmingCharacters(in: .whitespaces)
+                        if !text.isEmpty {
+                            textSink.emit(text)
+                        }
+                    }
+                }
+                if !buffer.isEmpty {
+                    let text = String(decoding: buffer, as: UTF8.self)
+                        .trimmingCharacters(in: .whitespaces)
+                    if !text.isEmpty {
+                        textSink.emit(text)
+                    }
+                }
+            } else {
+                errBox.data = stderr.fileHandleForReading.readDataToEndOfFile()
+            }
             errGroup.leave()
         }
 
@@ -260,7 +303,9 @@ public struct ProcessRunner: Sendable {
                 buffer.removeSubrange(buffer.startIndex...newline)
                 let text = String(decoding: line, as: UTF8.self)
                     .trimmingCharacters(in: .whitespaces)
-                if !text.isEmpty { onText(text) }
+                if !text.isEmpty {
+                    textSink.emit(text)
+                }
             }
             if shouldCancel(), process.isRunning {
                 cancelled = true
@@ -281,7 +326,9 @@ public struct ProcessRunner: Sendable {
         if !buffer.isEmpty {
             let text = String(decoding: buffer, as: UTF8.self)
                 .trimmingCharacters(in: .whitespaces)
-            if !text.isEmpty { onText(text) }
+            if !text.isEmpty {
+                textSink.emit(text)
+            }
         }
 
         _ = errGroup.wait(timeout: .now() + .seconds(10))
@@ -330,6 +377,23 @@ private func startDetachedThread(_ body: @escaping @Sendable () -> Void) {
 }
 
 /// Thread-safe box for captured pipe data.
+/// Serializes line callbacks between the stdout loop and the detached
+/// stderr reader so `onText` is never invoked concurrently.
+private final class TextSink: @unchecked Sendable {
+    private let lock = NSLock()
+    private let callback: (String) -> Void
+
+    init(_ callback: @escaping (String) -> Void) {
+        self.callback = callback
+    }
+
+    func emit(_ text: String) {
+        lock.lock()
+        callback(text)
+        lock.unlock()
+    }
+}
+
 private final class DataBox: @unchecked Sendable {
     private let lock = NSLock()
     private var _data = Data()
