@@ -40,6 +40,8 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.k0nker.zimzip.7z-archive</string>
+				<string>org.7-zip.7-zip-archive</string>
+				<string>dyn.ah62d4rv4ge8xs8xb</string>
 			</array>
 		</dict>
 		<dict>
@@ -58,6 +60,7 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.k0nker.zimzip.rar-archive</string>
+				<string>com.rarlab.rar-archive</string>
 			</array>
 		</dict>
 		<dict>
@@ -95,6 +98,7 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.k0nker.zimzip.tar-gzip-archive</string>
+				<string>org.gnu.gnu-zip-tar-archive</string>
 			</array>
 		</dict>
 		<dict>
@@ -114,6 +118,7 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.k0nker.zimzip.tar-bzip2-archive</string>
+				<string>public.tar-bzip2-archive</string>
 			</array>
 		</dict>
 		<dict>
@@ -133,6 +138,7 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.k0nker.zimzip.tar-xz-archive</string>
+				<string>org.tukaani.tar-xz-archive</string>
 			</array>
 		</dict>
 		<dict>
@@ -170,6 +176,7 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.k0nker.zimzip.gzip-archive</string>
+				<string>org.gnu.gnu-zip-archive</string>
 			</array>
 		</dict>
 		<dict>
@@ -188,6 +195,7 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.k0nker.zimzip.bzip2-archive</string>
+				<string>public.bzip2-archive</string>
 			</array>
 		</dict>
 		<dict>
@@ -206,6 +214,7 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.k0nker.zimzip.xz-archive</string>
+				<string>org.tukaani.xz-archive</string>
 			</array>
 		</dict>
 		<dict>
@@ -224,6 +233,7 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.k0nker.zimzip.zstd-archive</string>
+				<string>dyn.ah62d4rv4ge81y65y</string>
 			</array>
 		</dict>
 		<dict>
@@ -242,6 +252,7 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.k0nker.zimzip.lzma-archive</string>
+				<string>org.tukaani.lzma-archive</string>
 			</array>
 		</dict>
 		<dict>
@@ -260,6 +271,7 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.k0nker.zimzip.brotli-archive</string>
+				<string>dyn.ah62d4rv4ge80e6u</string>
 			</array>
 		</dict>
 		<dict>
@@ -278,6 +290,7 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.k0nker.zimzip.cab-archive</string>
+				<string>com.microsoft.cab</string>
 			</array>
 		</dict>
 		<dict>
@@ -296,6 +309,7 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>public.disk-image</string>
+				<string>public.iso-image</string>
 			</array>
 		</dict>
 		<dict>
@@ -524,6 +538,12 @@
 					<string>7za</string>
 				</array>
 			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.7z</string>
+				<string>.7za</string>
+				<string>.7z.001</string>
+			</array>
 		</dict>
 		<dict>
 			<key>UTTypeConformsTo</key>
@@ -541,6 +561,10 @@
 					<string>rar</string>
 				</array>
 			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.rar</string>
+			</array>
 		</dict>
 		<dict>
 			<key>UTTypeConformsTo</key>
@@ -559,6 +583,11 @@
 					<string>tgz</string>
 				</array>
 			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.tar.gz</string>
+				<string>.tgz</string>
+			</array>
 		</dict>
 		<dict>
 			<key>UTTypeConformsTo</key>
@@ -577,6 +606,11 @@
 					<string>tbz2</string>
 				</array>
 			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.tar.bz2</string>
+				<string>.tbz2</string>
+			</array>
 		</dict>
 		<dict>
 			<key>UTTypeConformsTo</key>
@@ -595,6 +629,11 @@
 					<string>txz</string>
 				</array>
 			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.tar.xz</string>
+				<string>.txz</string>
+			</array>
 		</dict>
 		<dict>
 			<key>UTTypeConformsTo</key>
@@ -613,6 +652,11 @@
 					<string>tzst</string>
 				</array>
 			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.tar.zst</string>
+				<string>.tzst</string>
+			</array>
 		</dict>
 		<dict>
 			<key>UTTypeConformsTo</key>
@@ -630,6 +674,10 @@
 					<string>gz</string>
 				</array>
 			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.gz</string>
+			</array>
 		</dict>
 		<dict>
 			<key>UTTypeConformsTo</key>
@@ -647,6 +695,10 @@
 					<string>bz2</string>
 				</array>
 			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.bz2</string>
+			</array>
 		</dict>
 		<dict>
 			<key>UTTypeConformsTo</key>
@@ -664,6 +716,10 @@
 					<string>xz</string>
 				</array>
 			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.xz</string>
+			</array>
 		</dict>
 		<dict>
 			<key>UTTypeConformsTo</key>
@@ -681,6 +737,10 @@
 					<string>zst</string>
 				</array>
 			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.zst</string>
+			</array>
 		</dict>
 		<dict>
 			<key>UTTypeConformsTo</key>
@@ -698,6 +758,10 @@
 					<string>lzma</string>
 				</array>
 			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.lzma</string>
+			</array>
 		</dict>
 		<dict>
 			<key>UTTypeConformsTo</key>
@@ -715,6 +779,10 @@
 					<string>br</string>
 				</array>
 			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.br</string>
+			</array>
 		</dict>
 		<dict>
 			<key>UTTypeConformsTo</key>
@@ -732,6 +800,10 @@
 					<string>cab</string>
 				</array>
 			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.cab</string>
+			</array>
 		</dict>
 		<dict>
 			<key>UTTypeConformsTo</key>
@@ -749,6 +821,10 @@
 					<string>zimpkg</string>
 				</array>
 			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.zimpkg</string>
+			</array>
 		</dict>
 	</array>
 </dict>
