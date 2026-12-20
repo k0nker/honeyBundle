@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import SharedSettings
 
 // Hosts jobs handed over from the Quick Action extension via the
@@ -8,38 +9,83 @@ import SharedSettings
 final class QuickActionJobRouter {
     static let shared = QuickActionJobRouter()
 
-    private let launchedAt = Date()
+    // Kernel-reported process start time — NOT the router's init time. The
+    // router is created lazily, so on an already-running instance the first
+    // service job is what initializes it; capturing Date() there made every
+    // warm extract look "cold-launched" and quit the app when it finished.
+    private let launchedAt = QuickActionJobRouter.processStartDate()
     private var pendingTransientQuit = false
 
     private init() {}
 
+    private static func processStartDate() -> Date {
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0,
+              size >= MemoryLayout<kinfo_proc>.stride else {
+            return Date()
+        }
+        // p_starttime is seconds since the Unix epoch (1970), not the
+        // 2001 reference date Date defaults to.
+        let start = info.kp_proc.p_starttime
+        return Date(timeIntervalSince1970:
+            Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000)
+    }
+
     /// A cold launch is one that happened within a few seconds of process
     /// start; a job arriving in that window was the reason the app launched.
+    /// A warm instance keeps running after transient jobs complete.
+    ///
+    /// The window must stay tight: LaunchServices delivers a service/URL job
+    /// to a freshly launched app in well under two seconds, but a user who
+    /// opens zimZip manually can invoke a Finder service seconds later. A
+    /// generous window (the old 10 s) quit an app the user had deliberately
+    /// opened; a tight one risks the opposite miss only on pathologically
+    /// slow launches, which merely leaves the app open afterwards.
+    private static let coldLaunchWindow: TimeInterval = 3
+
     private var wasColdLaunched: Bool {
-        Date().timeIntervalSince(launchedAt) < 5
+        Date().timeIntervalSince(launchedAt) < Self.coldLaunchWindow
+    }
+
+    // §1.7 also requires "no pre-existing windows". The welcome window
+    // opens at launch by default, so it doesn't count; an explore window
+    // means the user was actively working in zimZip and the job must not
+    // close the app under them.
+    private var hasPreExistingWorkWindows: Bool {
+        NSApp.windows.contains {
+            $0.isVisible && $0.identifier?.rawValue == "zimzip.explore"
+        }
     }
 
     func handle(url: URL) {
         guard let job = QuickActionJob.parse(url) else {
-            present(title: "zimZip",
-                    message: "Received an unrecognized quick-action request.")
+            // Plain file URLs (Finder double-click, "Open With…") open the
+            // explore window; everything else is unrecognized.
+            if url.isFileURL {
+                openExplore(files: [url])
+            } else {
+                present(title: "zimZip",
+                        message: "Received an unrecognized quick-action request.")
+            }
             return
         }
 
         let names = job.files.map(\.lastPathComponent).joined(separator: ", ")
         switch job.kind {
         case .extractHere:
-            present(title: "Quick action received",
-                    message: "Extract Here for: \(names). The extract pipeline arrives in Milestone 2.")
+            extractHere(files: job.files, transient: job.transient)
+            return
         case .extractTo:
-            present(title: "Quick action received",
-                    message: "Extract to… for: \(names). The extract dialog arrives in Milestone 2.")
+            openExtractDialog(files: job.files)
+            return
         case .addToArchive:
             present(title: "Quick action received",
-                    message: "Add to Archive for: \(names). The add-to-archive pipeline arrives in Milestone 2.")
+                    message: "Add to Archive for: \(names). The add-to-archive pipeline arrives in Milestone 3.")
         case .openArchive:
-            present(title: "Explore Archive",
-                    message: "Open \(names). The explorer window arrives in Milestone 2.")
+            openExplore(files: job.files)
+            return
         case .inspectPackage:
             present(title: "Inspect Package",
                     message: "Inspect \(names). The package browser arrives in Milestone 3.")
@@ -53,6 +99,48 @@ final class QuickActionJobRouter {
         if job.transient && wasColdLaunched {
             pendingTransientQuit = true
         }
+    }
+
+    // §1.6: "Extract Here" batch-extracts into the destination resolved from
+    // the §1.5 settings (location + layout), which the session seeds itself.
+    private func extractHere(files: [URL], transient: Bool) {
+        let session = ExtractSession(archives: files, autoStart: true)
+        // Cancelled the destination-collision question (or nothing left to
+        // do): stay put instead of opening a window for a job that never
+        // started.
+        guard session.phase == .running else { return }
+        ExtractWindowManager.shared.open(session: session, title: "Extracting")
+        // §1.7: auto-quit only when zimZip was cold-launched to perform a
+        // transient job AND the user has no explore windows of their own.
+        // Re-checked at finish time so a window opened mid-extract counts.
+        if transient && wasColdLaunched {
+            session.onFinished = { _ in
+                if !self.hasPreExistingWorkWindows {
+                    NSApp.terminate(nil)
+                }
+            }
+        }
+    }
+
+    // §1.3: "Extract to…" opens the extract dialog configured for the
+    // selected archives; the user picks destination and options.
+    private func openExtractDialog(files: [URL]) {
+        NSApp.activate(ignoringOtherApps: true)
+        let session = ExtractSession(archives: files)
+        let title = files.count == 1
+            ? "Extract — \(files[0].lastPathComponent)"
+            : "Extract \(files.count) archives"
+        ExtractWindowManager.shared.open(session: session, title: title)
+    }
+
+    // The explorer window (§1.2) keeps one window per archive; re-opening
+    // an already-open archive focuses its existing window.
+    private func openExplore(files: [URL]) {
+        guard let url = files.first else {
+            present(title: "Explore Archive", message: "No archive was selected to open.")
+            return
+        }
+        ExploreWindowManager.shared.open(url: url)
     }
 
     // §1.9: cloning always asks where the .zimpkg project folder is stored,

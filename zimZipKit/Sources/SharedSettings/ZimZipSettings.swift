@@ -1,4 +1,5 @@
 import Foundation
+import ArchiveKit
 
 /// What happens when the user double-clicks an archive that zimZip handles.
 public enum DoubleClickBehavior: String, Sendable, CaseIterable, Codable {
@@ -9,7 +10,7 @@ public enum DoubleClickBehavior: String, Sendable, CaseIterable, Codable {
 }
 
 /// Where extractions land by default.
-public enum ExtractLocationMode: String, Sendable, CaseIterable, Codable {
+public enum ExtractLocationMode: String, Sendable, CaseIterable, Codable, Hashable {
     /// Next to the archive itself (default).
     case sameAsArchive
     /// A user-chosen folder, stored as a security-scoped bookmark.
@@ -22,6 +23,14 @@ public enum ExtractLayout: String, Sendable, CaseIterable, Codable {
     case namedFolder
     /// Extract directly into the destination folder.
     case asIs
+}
+
+/// App-wide color appearance chosen by the user.
+public enum AppTheme: String, Sendable, CaseIterable, Codable {
+    /// Follow the system appearance (default).
+    case system
+    case light
+    case dark
 }
 
 /// UserDefaults-backed settings shared between the app and the Quick Action
@@ -39,6 +48,56 @@ public struct ZimZipSettings: @unchecked Sendable {
         static let extractLayout = "settings.extractLayout"
         static let extractFolderBookmark = "settings.extractFolderBookmark"
         static let extraSearchDirectories = "settings.extraSearchDirectories"
+        static let exploreWindowWidth = "settings.exploreWindowWidth"
+        static let exploreWindowHeight = "settings.exploreWindowHeight"
+        static let theme = "settings.theme"
+    }
+
+    // MARK: - Appearance
+
+    /// App-wide color appearance; defaults to following the system.
+    public var theme: AppTheme {
+        get {
+            guard let raw = defaults.string(forKey: Keys.theme),
+                  let value = AppTheme(rawValue: raw) else {
+                return .system
+            }
+            return value
+        }
+        set { defaults.set(newValue.rawValue, forKey: Keys.theme) }
+    }
+
+    // MARK: - Explore window default size
+
+    /// Factory defaults for the explore window content size.
+    public static let defaultExploreWindowWidth: CGFloat = 1120
+    public static let defaultExploreWindowHeight: CGFloat = 700
+    /// Hard bounds accepted from the settings UI.
+    public static let minExploreWindowWidth: CGFloat = 720
+    public static let minExploreWindowHeight: CGFloat = 420
+    public static let maxExploreWindowWidth: CGFloat = 4000
+    public static let maxExploreWindowHeight: CGFloat = 3000
+
+    /// Default content width of explore windows for newly opened archives.
+    /// Raw stored value; callers that create windows should clamp between
+    /// `minExploreWindowWidth` and `maxExploreWindowWidth`.
+    public var exploreWindowWidth: CGFloat {
+        get {
+            let stored = defaults.double(forKey: Keys.exploreWindowWidth)
+            return stored > 0 ? stored : Self.defaultExploreWindowWidth
+        }
+        set { defaults.set(newValue, forKey: Keys.exploreWindowWidth) }
+    }
+
+    /// Default content height of explore windows for newly opened archives.
+    /// Raw stored value; callers that create windows should clamp between
+    /// `minExploreWindowHeight` and `maxExploreWindowHeight`.
+    public var exploreWindowHeight: CGFloat {
+        get {
+            let stored = defaults.double(forKey: Keys.exploreWindowHeight)
+            return stored > 0 ? stored : Self.defaultExploreWindowHeight
+        }
+        set { defaults.set(newValue, forKey: Keys.exploreWindowHeight) }
     }
 
     private let defaults: UserDefaults
@@ -133,6 +192,37 @@ public struct ZimZipSettings: @unchecked Sendable {
         set { defaults.set(newValue.rawValue, forKey: Keys.extractLayout) }
     }
 
+    // MARK: - Extract destination resolution
+
+    /// Resolves the destination folder for extracting `archiveURL` from the
+    /// stored settings (location mode + layout), seeding the Extract
+    /// dialog's defaults and driving batch "Extract Here"/service extractions.
+    ///
+    /// Returns nil when the location is a custom folder that has not been
+    /// chosen yet (or whose bookmark no longer resolves).
+    ///
+    /// Note: when the result points inside the bookmarked folder, callers
+    /// must `startAccessingSecurityScopedResource()` on it before use.
+    public func resolveExtractDestination(for archiveURL: URL) -> URL? {
+        let base: URL
+        switch extractLocationMode {
+        case .sameAsArchive:
+            base = archiveURL.deletingLastPathComponent()
+        case .customFolder:
+            guard let folder = extractFolder else { return nil }
+            base = folder
+        }
+        switch extractLayout {
+        case .namedFolder:
+            return base.appendingPathComponent(
+                ArchiveFormat.subfolderName(forPath: archiveURL.lastPathComponent))
+        case .asIs:
+            // deletingLastPathComponent can leave a trailing slash;
+            // normalize so callers get a canonical directory URL.
+            return URL(fileURLWithPath: base.path)
+        }
+    }
+
     // MARK: - Tool search
 
     /// User-configured extra directories searched for tool binaries before
@@ -152,5 +242,8 @@ public struct ZimZipSettings: @unchecked Sendable {
         defaults.removeObject(forKey: Keys.extractLayout)
         defaults.removeObject(forKey: Keys.extractFolderBookmark)
         defaults.removeObject(forKey: Keys.extraSearchDirectories)
+        defaults.removeObject(forKey: Keys.exploreWindowWidth)
+        defaults.removeObject(forKey: Keys.exploreWindowHeight)
+        defaults.removeObject(forKey: Keys.theme)
     }
 }

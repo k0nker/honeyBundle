@@ -18,7 +18,49 @@ struct zimZipApp: App {
             SettingsView()
         }
         .commands {
+            ZimMainMenuCommands()
             UpdateCommands()
+        }
+    }
+}
+
+// Menu-bar mirror of the welcome window's actions (§1.1): with an archive or
+// package window open the welcome window stays closed, so everything it
+// offers must also be reachable from here.
+struct ZimMainMenuCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("Open Archive…") {
+                WelcomeModel.shared.openArchive()
+            }
+            .keyboardShortcut("o", modifiers: .command)
+
+            Button("New Archive…") {
+                let model = WelcomeModel.shared
+                model.prepareCreate()
+                // The format picker is a sheet on the welcome window; bring it
+                // forward when the action is invoked while the window is closed.
+                openWindow(id: "welcome")
+                model.showCreateSheet = true
+            }
+            .keyboardShortcut("n", modifiers: .command)
+        }
+
+        CommandMenu("Packages") {
+            Button("Open Package Project…") {
+                WelcomeModel.shared.openPackageProject()
+            }
+            Button("New Package Project…") {
+                WelcomeModel.shared.newPackageProject()
+            }
+            Button("Explore Package…") {
+                WelcomeModel.shared.explorePackage()
+            }
+            Button("Clone Package…") {
+                WelcomeModel.shared.clonePackage()
+            }
         }
     }
 }
@@ -36,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // message. Without this, dispatch fails with "never opened its Services
         // port before the timeout" (this is what Hammerspoon/BBEdit do too).
         NSApp.servicesProvider = self
+        AppThemeManager.applyStored()
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {

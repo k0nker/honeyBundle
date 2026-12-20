@@ -45,7 +45,7 @@
 			<key>CFBundleTypeName</key>
 			<string>ZIP Archive</string>
 			<key>CFBundleTypeRole</key>
-			<string>None</string>
+			<string>Editor</string>
 			<key>LSHandlerRank</key>
 			<string>Alternate</string>
 			<key>LSItemContentTypes</key>
@@ -57,40 +57,46 @@
 			<key>CFBundleTypeName</key>
 			<string>7-Zip Archive</string>
 			<key>CFBundleTypeRole</key>
-			<string>None</string>
+			<string>Editor</string>
 			<key>LSHandlerRank</key>
 			<string>Alternate</string>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>7z</string>
 				<string>7za</string>
-				<string>7za</string>
 				<string>7z.001</string>
 			</array>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>public.archive</string>
 				<string>com.k0nker.zimzip.7z-archive</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>RAR Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>rar</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.rar-archive</string>
 			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
 			<string>Tar Archive</string>
 			<key>CFBundleTypeRole</key>
-			<string>None</string>
+			<string>Editor</string>
 			<key>LSHandlerRank</key>
 			<string>Alternate</string>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>tar</string>
-				<string>tar.gz</string>
-				<string>tgz</string>
-				<string>tar.bz2</string>
-				<string>tbz2</string>
-				<string>tar.xz</string>
-				<string>txz</string>
-				<string>tar.zst</string>
-				<string>tzst</string>
 			</array>
 			<key>LSItemContentTypes</key>
 			<array>
@@ -99,32 +105,195 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>Compressed File</string>
+			<string>Gzip-compressed Tar Archive</string>
 			<key>CFBundleTypeRole</key>
-			<string>None</string>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>tar.gz</string>
+				<string>tgz</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.tar-gzip-archive</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Bzip2-compressed Tar Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>tar.bz2</string>
+				<string>tbz2</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.tar-bzip2-archive</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>XZ-compressed Tar Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>tar.xz</string>
+				<string>txz</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.tar-xz-archive</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Zstd-compressed Tar Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>tar.zst</string>
+				<string>tzst</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.tar-zstd-archive</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Gzip File</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
 			<key>LSHandlerRank</key>
 			<string>Alternate</string>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>gz</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.gzip-archive</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Bzip2 File</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
 				<string>bz2</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.bzip2-archive</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>XZ File</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
 				<string>xz</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.xz-archive</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Zstd File</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
 				<string>zst</string>
 			</array>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>public.gnu-tar-archive</string>
-				<string>org.7-zip.xz</string>
-				<string>org.zstd.zst</string>
+				<string>com.k0nker.zimzip.zstd-archive</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>LZMA File</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>lzma</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.lzma-archive</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Brotli File</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>br</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.brotli-archive</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Windows Cabinet</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>cab</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.cab-archive</string>
 			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
 			<string>Disk Image</string>
 			<key>CFBundleTypeRole</key>
-			<string>None</string>
+			<string>Viewer</string>
 			<key>LSHandlerRank</key>
 			<string>Alternate</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>iso</string>
+			</array>
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>public.disk-image</string>
@@ -177,6 +346,214 @@
 				<array>
 					<string>7z</string>
 					<string>7za</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.rar-archive</string>
+			<key>UTTypeDescription</key>
+			<string>RAR Archive</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>rar</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.tar-gzip-archive</string>
+			<key>UTTypeDescription</key>
+			<string>Gzip-compressed Tar Archive</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.tar-archive</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>tar.gz</string>
+					<string>tgz</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.tar-bzip2-archive</string>
+			<key>UTTypeDescription</key>
+			<string>Bzip2-compressed Tar Archive</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.tar-archive</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>tar.bz2</string>
+					<string>tbz2</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.tar-xz-archive</string>
+			<key>UTTypeDescription</key>
+			<string>XZ-compressed Tar Archive</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.tar-archive</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>tar.xz</string>
+					<string>txz</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.tar-zstd-archive</string>
+			<key>UTTypeDescription</key>
+			<string>Zstd-compressed Tar Archive</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.tar-archive</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>tar.zst</string>
+					<string>tzst</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.gzip-archive</string>
+			<key>UTTypeDescription</key>
+			<string>Gzip File</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>gz</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.bzip2-archive</string>
+			<key>UTTypeDescription</key>
+			<string>Bzip2 File</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>bz2</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.xz-archive</string>
+			<key>UTTypeDescription</key>
+			<string>XZ File</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>xz</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.zstd-archive</string>
+			<key>UTTypeDescription</key>
+			<string>Zstandard File</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>zst</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.lzma-archive</string>
+			<key>UTTypeDescription</key>
+			<string>LZMA File</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>lzma</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.brotli-archive</string>
+			<key>UTTypeDescription</key>
+			<string>Brotli File</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>br</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.cab-archive</string>
+			<key>UTTypeDescription</key>
+			<string>Windows Cabinet Archive</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>cab</string>
 				</array>
 			</dict>
 		</dict>

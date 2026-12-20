@@ -46,9 +46,14 @@ public struct QuickActionJob: Sendable, Hashable {
     }
 
     public static func parse(_ url: URL) -> QuickActionJob? {
+        // URL hosts are case-insensitive (RFC 3986 §3.2.2), and the host
+        // may pass through components that lowercase it, so match kinds
+        // case-insensitively.
         guard url.scheme == urlScheme,
               let host = url.host,
-              let kind = QuickActionKind(rawValue: host),
+              let kind = QuickActionKind.allCases.first(where: {
+                  $0.rawValue.caseInsensitiveCompare(host) == .orderedSame
+              }),
               let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         else { return nil }
         let files = (components.queryItems ?? [])

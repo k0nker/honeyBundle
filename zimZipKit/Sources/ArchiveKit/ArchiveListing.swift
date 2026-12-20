@@ -1,0 +1,101 @@
+import Foundation
+
+/// One entry inside an archive listing.
+public struct ArchiveEntry: Sendable, Hashable, Identifiable {
+    /// Slash-separated relative path as reported by the listing tool.
+    public let path: String
+    /// Uncompressed size in bytes; -1 when unknown (e.g. `unzip -l`).
+    public let uncompressedSize: Int64
+    /// Compressed (packed) size in bytes; -1 when unknown or not applicable.
+    public let compressedSize: Int64
+    /// Last-modified timestamp when the tool reported one.
+    public let modified: Date?
+    public let isDirectory: Bool
+
+    /// True when the entry is stored encrypted (7-Zip reporting).
+    public let isEncrypted: Bool
+
+    public init(path: String,
+                uncompressedSize: Int64 = -1,
+                compressedSize: Int64 = -1,
+                modified: Date? = nil,
+                isDirectory: Bool = false,
+                isEncrypted: Bool = false) {
+        self.path = path
+        self.uncompressedSize = uncompressedSize
+        self.compressedSize = compressedSize
+        self.modified = modified
+        self.isDirectory = isDirectory
+        self.isEncrypted = isEncrypted
+    }
+
+    public var id: String { path }
+
+    /// Final path component.
+    public var name: String {
+        (path as NSString).lastPathComponent
+    }
+
+    /// Number of path components minus one (0 = archive root).
+    public var depth: Int {
+        max(path.split(separator: "/", omittingEmptySubsequences: true).count - 1, 0)
+    }
+}
+
+/// A parsed listing of an archive's contents.
+public struct ArchiveListing: Sendable, Equatable {
+    public let format: ArchiveFormat
+    public let entries: [ArchiveEntry]
+    /// True when the tool reported any encrypted entry or an encrypted header.
+    public let hasEncryptedContent: Bool
+    /// Absolute path of the tool that produced the listing.
+    public let toolPath: String
+
+    public init(format: ArchiveFormat,
+                entries: [ArchiveEntry],
+                hasEncryptedContent: Bool = false,
+                toolPath: String) {
+        self.format = format
+        self.entries = entries
+        self.hasEncryptedContent = hasEncryptedContent
+        self.toolPath = toolPath
+    }
+
+    public var totalUncompressedSize: Int64 {
+        entries.filter { !$0.isDirectory }
+            .map { max($0.uncompressedSize, 0) }
+            .reduce(0, +)
+    }
+}
+
+/// Errors from listing an archive.
+public enum ArchiveListError: Error, LocalizedError, Equatable {
+    /// The format was not recognized.
+    case unsupportedFormat(String)
+    /// No installed tool can list this format.
+    case missingTool(String)
+    /// The listing tool exited non-zero.
+    case toolFailed(tool: String, exitCode: Int32, message: String)
+    /// The file could not be read.
+    case unreadable(String)
+    /// A multi-volume set is incomplete — sibling volumes are missing.
+    case incompleteVolumeSet(archive: String, missing: [String])
+
+    public var errorDescription: String? {
+        switch self {
+        case .unsupportedFormat(let name):
+            return "Unsupported archive format: \(name)"
+        case .missingTool(let format):
+            return "No installed tool can read \(format) archives. Install 7-Zip with: brew install sevenzip"
+        case .toolFailed(let tool, let code, let message):
+            let trimmed = message.isEmpty ? "no details" : message
+            return "\(tool) failed (exit \(code)): \(trimmed)"
+        case .unreadable(let path):
+            return "Could not read \(path)"
+        case .incompleteVolumeSet(let archive, let missing):
+            return "“\(archive)” is split across multiple volumes, but "
+                + "these volumes are missing: \(missing.joined(separator: ", ")). "
+                + "Put all the volumes in the same folder and try again."
+        }
+    }
+}

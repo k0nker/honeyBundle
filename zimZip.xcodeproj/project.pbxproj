@@ -7,36 +7,45 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		0015290FF126115A0D8DF712 /* QuickActionJobRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3966E144A17BE2464A1315BB /* QuickActionJobRouter.swift */; };
-		359769740D1B24CA4641C731 /* QuickActionProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3DAE948596FCEB2C8D61205 /* QuickActionProvider.swift */; };
-		44ED05807FAB0B9BC271B552 /* SparkleUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 346071A1B90E52A14D4A6637 /* SparkleUpdater.swift */; };
-		47D264AC33AE5480E910EDA4 /* zimZipQuickAction.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E72F07A359A9342C281D96BA /* zimZipQuickAction.appex */; };
-		5B23EB1FB78348CA626B064A /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 917281F03BD5FD80CC015C9E /* Cocoa.framework */; };
-		65BBA5F03FDB7A7DD1B1B342 /* zimZipApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E58B7D8C895073E06692A95 /* zimZipApp.swift */; };
-		9413300E3585F51C61A7DF65 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 917281F03BD5FD80CC015C9E /* Cocoa.framework */; };
-		A6AECE42ABF667BEA4A85976 /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4BDE0B66BBFFAB218C9F9BC /* WelcomeView.swift */; };
-		AA0000000000000000000002 /* PackageProjectFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000001 /* PackageProjectFlow.swift */; };
-		B471CAB4442F01202BFBEFA8 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2062F75ACBFEEE9ED625B23E /* SettingsView.swift */; };
+		1A2138B915B48E2A433099BA /* zimZipQuickAction.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BBE3F6D1997AED29415E55BC /* zimZipQuickAction.appex */; };
+		2399C489D45BF6ADCEF522E8 /* ExtractDialogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFF1D874FC7F13F36D282187 /* ExtractDialogView.swift */; };
+		2B0E03B83365ECBC2ADA71BD /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14A5AD785970B5191588880B /* SettingsView.swift */; };
+		4F80708DA83B83BC20A7D912 /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE28465EE75F24D24F68511F /* AppTheme.swift */; };
+		61BC711C18E739D918ED9787 /* SparkleUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71F034F2CBF55C175E39475F /* SparkleUpdater.swift */; };
+		6EA89E3C557DAF80987DD716 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7B87AC10419377E731817EE9 /* Cocoa.framework */; };
+		73FD4D2FB3DC3476AA383E07 /* ExtractSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC96C22F1885B31C408259F7 /* ExtractSession.swift */; };
+		88C0D4E7E48C74E45D685F03 /* QuickActionProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2730DC3B7A63F6E92EF6AE64 /* QuickActionProvider.swift */; };
+		A5CC7F92F5FD6DB12ED937DB /* zimZipApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61FD1E6F94C6789F851EC7B9 /* zimZipApp.swift */; };
+		A7ADB2DEF1C1139DF7CE3E3B /* ExploreWindowManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCD445DC237C6268F86046A0 /* ExploreWindowManager.swift */; };
+		AAE23A24E2F682DD96AFFABC /* PackageProjectFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D029A29B4F4C2947AE3EEF /* PackageProjectFlow.swift */; };
+		B0370CBE6C2FB5BCCEE56228 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7B87AC10419377E731817EE9 /* Cocoa.framework */; };
+		B0856AF4BABD52C9F793420B /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89F8429792085B8E292790A7 /* WelcomeView.swift */; };
+		C18C420CD516AE2448409EFD /* ExploreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C367C05D56B15BA28446ED2 /* ExploreView.swift */; };
+		C5461414C6B779536106FB3D /* FileTypeAssociations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88AEC7A5815388EC750A2B6C /* FileTypeAssociations.swift */; };
+		CC5697E6096630718122C8E4 /* QuickActionJobRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CD2B268423CC010E2B4BD75 /* QuickActionJobRouter.swift */; };
+		EE7B01110231D21868DE375F /* ZimDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FF5473DDB4A8A9BF48E0545 /* ZimDesign.swift */; };
+		EF5DE4ADF272CEA1C64FA521 /* ExploreDragSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A92E70236633E80025BAE0C6 /* ExploreDragSupport.swift */; };
+		FC90E304B65947EA80D633A8 /* ExploreModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0E5BB9D8767E5CFAE965F97 /* ExploreModel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
-		84AD532360C32EF919870EB8 /* PBXContainerItemProxy */ = {
+		9123A4C03F676FE01DACDDDC /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
-			containerPortal = 6FEF4339A2B2EF85A3C8BA43 /* Project object */;
+			containerPortal = CA6AE13AA38E215600B331D2 /* Project object */;
 			proxyType = 1;
-			remoteGlobalIDString = 9CA979CA3AFB717B685254EC;
+			remoteGlobalIDString = 37CF3E9E487E7566B6D67A61;
 			remoteInfo = zimZipQuickAction;
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		9AC3BD9041BC7E2D698F050E /* Embed Foundation Extensions */ = {
+		006DA9F3439DF20FB8CFF63D /* Embed Foundation Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				47D264AC33AE5480E910EDA4 /* zimZipQuickAction.appex in Embed Foundation Extensions */,
+				1A2138B915B48E2A433099BA /* zimZipQuickAction.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -44,72 +53,52 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		2062F75ACBFEEE9ED625B23E /* SettingsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SettingsView.swift; path = zimZipApp/Settings/SettingsView.swift; sourceTree = "<group>"; };
-		346071A1B90E52A14D4A6637 /* SparkleUpdater.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SparkleUpdater.swift; path = zimZipApp/App/SparkleUpdater.swift; sourceTree = "<group>"; };
-		3966E144A17BE2464A1315BB /* QuickActionJobRouter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = QuickActionJobRouter.swift; path = zimZipApp/QuickActions/QuickActionJobRouter.swift; sourceTree = "<group>"; };
-		43E3D593C6FFB98DE97B16BC /* zimZipApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = zimZipApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		69D9B10D5DA33258065475F9 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; name = Info.plist; path = zimZipQuickAction/Info.plist; sourceTree = "<group>"; };
-		6E58B7D8C895073E06692A95 /* zimZipApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = zimZipApp.swift; path = zimZipApp/App/zimZipApp.swift; sourceTree = "<group>"; };
-		76A090B0DC094B06499033EA /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; name = Info.plist; path = zimZipApp/Info.plist; sourceTree = "<group>"; };
-		917281F03BD5FD80CC015C9E /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.0.sdk/System/Library/Frameworks/Cocoa.framework; sourceTree = DEVELOPER_DIR; };
-		B22E92753BCA028810833F8C /* zimZipApp.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; name = zimZipApp.entitlements; path = zimZipApp/zimZipApp.entitlements; sourceTree = "<group>"; };
-		B3DAE948596FCEB2C8D61205 /* QuickActionProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = QuickActionProvider.swift; path = zimZipQuickAction/QuickActionProvider.swift; sourceTree = "<group>"; };
-		B8A472C99DFCC30AE94E0147 /* zimZipQuickAction.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; name = zimZipQuickAction.entitlements; path = zimZipQuickAction/zimZipQuickAction.entitlements; sourceTree = "<group>"; };
-		E72F07A359A9342C281D96BA /* zimZipQuickAction.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = zimZipQuickAction.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		F4BDE0B66BBFFAB218C9F9BC /* WelcomeView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WelcomeView.swift; path = zimZipApp/Welcome/WelcomeView.swift; sourceTree = "<group>"; };
-		AA0000000000000000000001 /* PackageProjectFlow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PackageProjectFlow.swift; path = zimZipApp/Package/PackageProjectFlow.swift; sourceTree = "<group>"; };
+		14A5AD785970B5191588880B /* SettingsView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SettingsView.swift; path = zimZipApp/Settings/SettingsView.swift; sourceTree = "<group>"; };
+		1CD2B268423CC010E2B4BD75 /* QuickActionJobRouter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = QuickActionJobRouter.swift; path = zimZipApp/QuickActions/QuickActionJobRouter.swift; sourceTree = "<group>"; };
+		2730DC3B7A63F6E92EF6AE64 /* QuickActionProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = QuickActionProvider.swift; path = zimZipQuickAction/QuickActionProvider.swift; sourceTree = "<group>"; };
+		3B8DFE161213F73F2AF347AA /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; name = Info.plist; path = zimZipApp/Info.plist; sourceTree = "<group>"; };
+		5C367C05D56B15BA28446ED2 /* ExploreView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExploreView.swift; path = zimZipApp/Explore/ExploreView.swift; sourceTree = "<group>"; };
+		61FD1E6F94C6789F851EC7B9 /* zimZipApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = zimZipApp.swift; path = zimZipApp/App/zimZipApp.swift; sourceTree = "<group>"; };
+		6374A51EBA38F1C5DC99E703 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; name = Info.plist; path = zimZipQuickAction/Info.plist; sourceTree = "<group>"; };
+		71F034F2CBF55C175E39475F /* SparkleUpdater.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = SparkleUpdater.swift; path = zimZipApp/App/SparkleUpdater.swift; sourceTree = "<group>"; };
+		7B87AC10419377E731817EE9 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.0.sdk/System/Library/Frameworks/Cocoa.framework; sourceTree = DEVELOPER_DIR; };
+		88AEC7A5815388EC750A2B6C /* FileTypeAssociations.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = FileTypeAssociations.swift; path = zimZipApp/Settings/FileTypeAssociations.swift; sourceTree = "<group>"; };
+		89F8429792085B8E292790A7 /* WelcomeView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WelcomeView.swift; path = zimZipApp/Welcome/WelcomeView.swift; sourceTree = "<group>"; };
+		8C53ACE71B738CC95BAA92CF /* zimZipQuickAction.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; name = zimZipQuickAction.entitlements; path = zimZipQuickAction/zimZipQuickAction.entitlements; sourceTree = "<group>"; };
+		9FF5473DDB4A8A9BF48E0545 /* ZimDesign.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ZimDesign.swift; path = zimZipApp/Design/ZimDesign.swift; sourceTree = "<group>"; };
+		A0E5BB9D8767E5CFAE965F97 /* ExploreModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExploreModel.swift; path = zimZipApp/Explore/ExploreModel.swift; sourceTree = "<group>"; };
+		A1C6FD0056CD223877BCD3C3 /* zimZipApp.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; name = zimZipApp.entitlements; path = zimZipApp/zimZipApp.entitlements; sourceTree = "<group>"; };
+		A92E70236633E80025BAE0C6 /* ExploreDragSupport.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExploreDragSupport.swift; path = zimZipApp/Explore/ExploreDragSupport.swift; sourceTree = "<group>"; };
+		B0D029A29B4F4C2947AE3EEF /* PackageProjectFlow.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PackageProjectFlow.swift; path = zimZipApp/Package/PackageProjectFlow.swift; sourceTree = "<group>"; };
+		BBE3F6D1997AED29415E55BC /* zimZipQuickAction.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = zimZipQuickAction.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		BCD445DC237C6268F86046A0 /* ExploreWindowManager.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExploreWindowManager.swift; path = zimZipApp/Explore/ExploreWindowManager.swift; sourceTree = "<group>"; };
+		CC96C22F1885B31C408259F7 /* ExtractSession.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExtractSession.swift; path = zimZipApp/Extract/ExtractSession.swift; sourceTree = "<group>"; };
+		CE00606C23AC0062B26743EC /* zimZipApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = zimZipApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		CFF1D874FC7F13F36D282187 /* ExtractDialogView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExtractDialogView.swift; path = zimZipApp/Extract/ExtractDialogView.swift; sourceTree = "<group>"; };
+		EE28465EE75F24D24F68511F /* AppTheme.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = AppTheme.swift; path = zimZipApp/App/AppTheme.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		A127F52C46777C5C6777DA2E /* Frameworks */ = {
+		03D3F7ABFB37397B6B0F703F /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				5B23EB1FB78348CA626B064A /* Cocoa.framework in Frameworks */,
+				6EA89E3C557DAF80987DD716 /* Cocoa.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		C4807426D5ABE839883EB048 /* Frameworks */ = {
+		BDC44EB33334B663E169F72C /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				9413300E3585F51C61A7DF65 /* Cocoa.framework in Frameworks */,
+				B0370CBE6C2FB5BCCEE56228 /* Cocoa.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		059A8E1D05783EC4A8BDF20B /* Frameworks */ = {
-			isa = PBXGroup;
-			children = (
-				F01F4D82073C5E56BA45FDC0 /* OS X */,
-			);
-			name = Frameworks;
-			sourceTree = "<group>";
-		};
-		36CACA90285925A02AC624B2 = {
-			isa = PBXGroup;
-			children = (
-				F7E89714E8B99F8CBF43C8D7 /* Products */,
-				059A8E1D05783EC4A8BDF20B /* Frameworks */,
-				CF202B24B64FE3444F7578D4 /* zimZipApp */,
-				639740A5A5B897C983895E2D /* zimZipQuickAction */,
-				9B41609DA339DFB4714D8BED /* zimZipKit */,
-			);
-			sourceTree = "<group>";
-		};
-		639740A5A5B897C983895E2D /* zimZipQuickAction */ = {
-			isa = PBXGroup;
-			children = (
-				B3DAE948596FCEB2C8D61205 /* QuickActionProvider.swift */,
-				69D9B10D5DA33258065475F9 /* Info.plist */,
-				B8A472C99DFCC30AE94E0147 /* zimZipQuickAction.entitlements */,
-			);
-			name = zimZipQuickAction;
-			sourceTree = "<group>";
-		};
-		9B41609DA339DFB4714D8BED /* zimZipKit */ = {
+		168A9DF56E46FE849B8E0BD7 /* zimZipKit */ = {
 			isa = PBXGroup;
 			children = (
 			);
@@ -117,48 +106,111 @@
 			path = zimZipKit;
 			sourceTree = "<group>";
 		};
-		CF202B24B64FE3444F7578D4 /* zimZipApp */ = {
+		347C11AA5322FB3A36FE511C /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
-				346071A1B90E52A14D4A6637 /* SparkleUpdater.swift */,
-				6E58B7D8C895073E06692A95 /* zimZipApp.swift */,
-				3966E144A17BE2464A1315BB /* QuickActionJobRouter.swift */,
-				AA0000000000000000000001 /* PackageProjectFlow.swift */,
-				2062F75ACBFEEE9ED625B23E /* SettingsView.swift */,
-				F4BDE0B66BBFFAB218C9F9BC /* WelcomeView.swift */,
-				76A090B0DC094B06499033EA /* Info.plist */,
-				B22E92753BCA028810833F8C /* zimZipApp.entitlements */,
+				6367DED045932C1D6259CE7F /* OS X */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		5EB772559B97B7C5A80E106A /* zimZipApp */ = {
+			isa = PBXGroup;
+			children = (
+				EE28465EE75F24D24F68511F /* AppTheme.swift */,
+				71F034F2CBF55C175E39475F /* SparkleUpdater.swift */,
+				61FD1E6F94C6789F851EC7B9 /* zimZipApp.swift */,
+				9FF5473DDB4A8A9BF48E0545 /* ZimDesign.swift */,
+				A92E70236633E80025BAE0C6 /* ExploreDragSupport.swift */,
+				A0E5BB9D8767E5CFAE965F97 /* ExploreModel.swift */,
+				5C367C05D56B15BA28446ED2 /* ExploreView.swift */,
+				BCD445DC237C6268F86046A0 /* ExploreWindowManager.swift */,
+				CFF1D874FC7F13F36D282187 /* ExtractDialogView.swift */,
+				CC96C22F1885B31C408259F7 /* ExtractSession.swift */,
+				B0D029A29B4F4C2947AE3EEF /* PackageProjectFlow.swift */,
+				1CD2B268423CC010E2B4BD75 /* QuickActionJobRouter.swift */,
+				88AEC7A5815388EC750A2B6C /* FileTypeAssociations.swift */,
+				14A5AD785970B5191588880B /* SettingsView.swift */,
+				89F8429792085B8E292790A7 /* WelcomeView.swift */,
+				3B8DFE161213F73F2AF347AA /* Info.plist */,
+				A1C6FD0056CD223877BCD3C3 /* zimZipApp.entitlements */,
 			);
 			name = zimZipApp;
 			sourceTree = "<group>";
 		};
-		F01F4D82073C5E56BA45FDC0 /* OS X */ = {
+		6367DED045932C1D6259CE7F /* OS X */ = {
 			isa = PBXGroup;
 			children = (
-				917281F03BD5FD80CC015C9E /* Cocoa.framework */,
+				7B87AC10419377E731817EE9 /* Cocoa.framework */,
 			);
 			name = "OS X";
 			sourceTree = "<group>";
 		};
-		F7E89714E8B99F8CBF43C8D7 /* Products */ = {
+		AD0F4A64604F96A8586D88EE /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				43E3D593C6FFB98DE97B16BC /* zimZipApp.app */,
-				E72F07A359A9342C281D96BA /* zimZipQuickAction.appex */,
+				CE00606C23AC0062B26743EC /* zimZipApp.app */,
+				BBE3F6D1997AED29415E55BC /* zimZipQuickAction.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		B4B17850577BF4EA4E70407B = {
+			isa = PBXGroup;
+			children = (
+				AD0F4A64604F96A8586D88EE /* Products */,
+				347C11AA5322FB3A36FE511C /* Frameworks */,
+				5EB772559B97B7C5A80E106A /* zimZipApp */,
+				BE67A057CD2A9899F71AE883 /* zimZipQuickAction */,
+				168A9DF56E46FE849B8E0BD7 /* zimZipKit */,
+			);
+			sourceTree = "<group>";
+		};
+		BE67A057CD2A9899F71AE883 /* zimZipQuickAction */ = {
+			isa = PBXGroup;
+			children = (
+				2730DC3B7A63F6E92EF6AE64 /* QuickActionProvider.swift */,
+				6374A51EBA38F1C5DC99E703 /* Info.plist */,
+				8C53ACE71B738CC95BAA92CF /* zimZipQuickAction.entitlements */,
+			);
+			name = zimZipQuickAction;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		9CA979CA3AFB717B685254EC /* zimZipQuickAction */ = {
+		308CDCE3282F4298875006F1 /* zimZipApp */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = EDBDCEAB9482C4D806855CE1 /* Build configuration list for PBXNativeTarget "zimZipQuickAction" */;
+			buildConfigurationList = 19FAF8C107062A53725496DB /* Build configuration list for PBXNativeTarget "zimZipApp" */;
 			buildPhases = (
-				8310BBDC6082CEBCACA7F847 /* Sources */,
-				A127F52C46777C5C6777DA2E /* Frameworks */,
-				D5BA16A4B2083921DD227A2B /* Resources */,
+				D18797F325E3AECF720E83BE /* Sources */,
+				03D3F7ABFB37397B6B0F703F /* Frameworks */,
+				0BDCA58991E154BCFC276BCC /* Resources */,
+				006DA9F3439DF20FB8CFF63D /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				88A32FD2596DE73E4FC97066 /* PBXTargetDependency */,
+			);
+			name = zimZipApp;
+			packageProductDependencies = (
+				14DDBAF4CC3B429C3A5968C6 /* ArchiveKit */,
+				8F35BC044A8C553038ECBB81 /* ToolRegistry */,
+				2C0C9433B0EFAC3FBA9DEF41 /* SharedSettings */,
+				F0075D7DA8A329C58A313D8F /* Sparkle */,
+			);
+			productName = zimZipApp;
+			productReference = CE00606C23AC0062B26743EC /* zimZipApp.app */;
+			productType = "com.apple.product-type.application";
+		};
+		37CF3E9E487E7566B6D67A61 /* zimZipQuickAction */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BC85ABA7059889C32580A62E /* Build configuration list for PBXNativeTarget "zimZipQuickAction" */;
+			buildPhases = (
+				BFD864BB7E734EA62A4E9980 /* Sources */,
+				BDC44EB33334B663E169F72C /* Frameworks */,
+				DB6BB6EB475F46D8A2CF31B1 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -166,49 +218,24 @@
 			);
 			name = zimZipQuickAction;
 			packageProductDependencies = (
-				F2D24DAA1CC3A7E928A49D0A /* ArchiveKit */,
-				DAE6C015E1A78FB242FB3076 /* ToolRegistry */,
-				49409CEA79087FBFAEF86713 /* SharedSettings */,
+				0A0433B41DDCDAC0DF25DC56 /* ArchiveKit */,
+				B410D08C437A01774B7D01D3 /* ToolRegistry */,
+				C6687BD150F56368BB6D36BD /* SharedSettings */,
 			);
 			productName = zimZipQuickAction;
-			productReference = E72F07A359A9342C281D96BA /* zimZipQuickAction.appex */;
+			productReference = BBE3F6D1997AED29415E55BC /* zimZipQuickAction.appex */;
 			productType = "com.apple.product-type.app-extension";
-		};
-		E83D047B17F27EF4D7A9865E /* zimZipApp */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 3C15769280B483764C87B9A2 /* Build configuration list for PBXNativeTarget "zimZipApp" */;
-			buildPhases = (
-				7D0EB5387517C5F5A8BD1626 /* Sources */,
-				C4807426D5ABE839883EB048 /* Frameworks */,
-				90AD920C6098DED4986B937C /* Resources */,
-				9AC3BD9041BC7E2D698F050E /* Embed Foundation Extensions */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				354FCB80B25A920B37470935 /* PBXTargetDependency */,
-			);
-			name = zimZipApp;
-			packageProductDependencies = (
-				370F78E7DECF92682466B803 /* ArchiveKit */,
-				A726595862A0935731AB39A4 /* ToolRegistry */,
-				556EC8FA50DA7E36BE8FDCD6 /* SharedSettings */,
-				7DBE92127C84B0E8900F89C6 /* Sparkle */,
-			);
-			productName = zimZipApp;
-			productReference = 43E3D593C6FFB98DE97B16BC /* zimZipApp.app */;
-			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
-		6FEF4339A2B2EF85A3C8BA43 /* Project object */ = {
+		CA6AE13AA38E215600B331D2 /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1600;
 			};
-			buildConfigurationList = 9933BA862D4CD0256E254F75 /* Build configuration list for PBXProject "zimZip" */;
+			buildConfigurationList = 2E6E8BBB4ECBEFC7A4B9B313 /* Build configuration list for PBXProject "zimZip" */;
 			compatibilityVersion = "Xcode 3.2";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -216,32 +243,32 @@
 				en,
 				Base,
 			);
-			mainGroup = 36CACA90285925A02AC624B2;
+			mainGroup = B4B17850577BF4EA4E70407B;
 			minimizedProjectReferenceProxies = 0;
 			packageReferences = (
-				919660BDC584C49C7D612254 /* XCLocalSwiftPackageReference "zimZipKit" */,
-				42D5299584D82F6D0116FE97 /* XCRemoteSwiftPackageReference "Sparkle" */,
+				D3B8E1A9C0B24B56314DBF5E /* XCLocalSwiftPackageReference "zimZipKit" */,
+				491CBF1849B6ABB98DF9E478 /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			preferredProjectObjectVersion = 100;
-			productRefGroup = F7E89714E8B99F8CBF43C8D7 /* Products */;
+			productRefGroup = AD0F4A64604F96A8586D88EE /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				E83D047B17F27EF4D7A9865E /* zimZipApp */,
-				9CA979CA3AFB717B685254EC /* zimZipQuickAction */,
+				308CDCE3282F4298875006F1 /* zimZipApp */,
+				37CF3E9E487E7566B6D67A61 /* zimZipQuickAction */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		90AD920C6098DED4986B937C /* Resources */ = {
+		0BDCA58991E154BCFC276BCC /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		D5BA16A4B2083921DD227A2B /* Resources */ = {
+		DB6BB6EB475F46D8A2CF31B1 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -251,62 +278,73 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		7D0EB5387517C5F5A8BD1626 /* Sources */ = {
+		BFD864BB7E734EA62A4E9980 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				44ED05807FAB0B9BC271B552 /* SparkleUpdater.swift in Sources */,
-				65BBA5F03FDB7A7DD1B1B342 /* zimZipApp.swift in Sources */,
-				0015290FF126115A0D8DF712 /* QuickActionJobRouter.swift in Sources */,
-				B471CAB4442F01202BFBEFA8 /* SettingsView.swift in Sources */,
-				A6AECE42ABF667BEA4A85976 /* WelcomeView.swift in Sources */,
-				AA0000000000000000000002 /* PackageProjectFlow.swift in Sources */,
+				88C0D4E7E48C74E45D685F03 /* QuickActionProvider.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		8310BBDC6082CEBCACA7F847 /* Sources */ = {
+		D18797F325E3AECF720E83BE /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				359769740D1B24CA4641C731 /* QuickActionProvider.swift in Sources */,
+				4F80708DA83B83BC20A7D912 /* AppTheme.swift in Sources */,
+				61BC711C18E739D918ED9787 /* SparkleUpdater.swift in Sources */,
+				A5CC7F92F5FD6DB12ED937DB /* zimZipApp.swift in Sources */,
+				EE7B01110231D21868DE375F /* ZimDesign.swift in Sources */,
+				EF5DE4ADF272CEA1C64FA521 /* ExploreDragSupport.swift in Sources */,
+				FC90E304B65947EA80D633A8 /* ExploreModel.swift in Sources */,
+				C18C420CD516AE2448409EFD /* ExploreView.swift in Sources */,
+				A7ADB2DEF1C1139DF7CE3E3B /* ExploreWindowManager.swift in Sources */,
+				2399C489D45BF6ADCEF522E8 /* ExtractDialogView.swift in Sources */,
+				73FD4D2FB3DC3476AA383E07 /* ExtractSession.swift in Sources */,
+				AAE23A24E2F682DD96AFFABC /* PackageProjectFlow.swift in Sources */,
+				CC5697E6096630718122C8E4 /* QuickActionJobRouter.swift in Sources */,
+				C5461414C6B779536106FB3D /* FileTypeAssociations.swift in Sources */,
+				2B0E03B83365ECBC2ADA71BD /* SettingsView.swift in Sources */,
+				B0856AF4BABD52C9F793420B /* WelcomeView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		354FCB80B25A920B37470935 /* PBXTargetDependency */ = {
+		88A32FD2596DE73E4FC97066 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = zimZipQuickAction;
-			target = 9CA979CA3AFB717B685254EC /* zimZipQuickAction */;
-			targetProxy = 84AD532360C32EF919870EB8 /* PBXContainerItemProxy */;
+			target = 37CF3E9E487E7566B6D67A61 /* zimZipQuickAction */;
+			targetProxy = 9123A4C03F676FE01DACDDDC /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
-		03AE80EB013B311F95CB3A24 /* Debug */ = {
+		0FF74F68F13DFA02199975CA /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				CODE_SIGN_ENTITLEMENTS = zimZipQuickAction/zimZipQuickAction.entitlements;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = zimZipApp/zimZipApp.entitlements;
 				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 69SD3NQCD8;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = zimZipQuickAction/Info.plist;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks";
+				INFOPLIST_FILE = zimZipApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.k0nker.zimzip.quickaction;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.k0nker.zimzip;
+				PRODUCT_NAME = zimZip;
 				SDKROOT = macosx;
-				SKIP_INSTALL = YES;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
-		4FC2902BF63461FCD2FE81C7 /* Release */ = {
+		40B4379F3F1CA39B696773D4 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = zimZipQuickAction/zimZipQuickAction.entitlements;
@@ -327,7 +365,7 @@
 			};
 			name = Release;
 		};
-		708C3A5E00B7C77E7A06C87B /* Debug */ = {
+		42FEAEFE15E96ACB8A0B90DD /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -388,31 +426,29 @@
 			};
 			name = Debug;
 		};
-		C59BBF1D0B9F820027E455A8 /* Debug */ = {
+		489C0095E67A4E6011D091BC /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = zimZipApp/zimZipApp.entitlements;
+				CODE_SIGN_ENTITLEMENTS = zimZipQuickAction/zimZipQuickAction.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 69SD3NQCD8;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = zimZipApp/Info.plist;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				INFOPLIST_FILE = zimZipQuickAction/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.k0nker.zimzip;
-				PRODUCT_NAME = zimZip;
+				PRODUCT_BUNDLE_IDENTIFIER = com.k0nker.zimzip.quickaction;
+				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 6.0;
 			};
 			name = Debug;
 		};
-		D10C82DF5295BCD4E2D8228F /* Release */ = {
+		DD4969267406B3ED51AEE13A /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -466,7 +502,7 @@
 			};
 			name = Release;
 		};
-		E0A2F7F9D981D8346BC060DC /* Release */ = {
+		E014FE16C3F51EC0D6001F61 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -492,29 +528,29 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		3C15769280B483764C87B9A2 /* Build configuration list for PBXNativeTarget "zimZipApp" */ = {
+		19FAF8C107062A53725496DB /* Build configuration list for PBXNativeTarget "zimZipApp" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				E0A2F7F9D981D8346BC060DC /* Release */,
-				C59BBF1D0B9F820027E455A8 /* Debug */,
+				E014FE16C3F51EC0D6001F61 /* Release */,
+				0FF74F68F13DFA02199975CA /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		9933BA862D4CD0256E254F75 /* Build configuration list for PBXProject "zimZip" */ = {
+		2E6E8BBB4ECBEFC7A4B9B313 /* Build configuration list for PBXProject "zimZip" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				708C3A5E00B7C77E7A06C87B /* Debug */,
-				D10C82DF5295BCD4E2D8228F /* Release */,
+				42FEAEFE15E96ACB8A0B90DD /* Debug */,
+				DD4969267406B3ED51AEE13A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		EDBDCEAB9482C4D806855CE1 /* Build configuration list for PBXNativeTarget "zimZipQuickAction" */ = {
+		BC85ABA7059889C32580A62E /* Build configuration list for PBXNativeTarget "zimZipQuickAction" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				4FC2902BF63461FCD2FE81C7 /* Release */,
-				03AE80EB013B311F95CB3A24 /* Debug */,
+				40B4379F3F1CA39B696773D4 /* Release */,
+				489C0095E67A4E6011D091BC /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -522,14 +558,14 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		919660BDC584C49C7D612254 /* XCLocalSwiftPackageReference "zimZipKit" */ = {
+		D3B8E1A9C0B24B56314DBF5E /* XCLocalSwiftPackageReference "zimZipKit" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = zimZipKit;
 		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		42D5299584D82F6D0116FE97 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+		491CBF1849B6ABB98DF9E478 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/sparkle-project/Sparkle";
 			requirement = {
@@ -540,42 +576,42 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		370F78E7DECF92682466B803 /* ArchiveKit */ = {
+		0A0433B41DDCDAC0DF25DC56 /* ArchiveKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 919660BDC584C49C7D612254 /* XCLocalSwiftPackageReference "zimZipKit" */;
+			package = D3B8E1A9C0B24B56314DBF5E /* XCLocalSwiftPackageReference "zimZipKit" */;
 			productName = ArchiveKit;
 		};
-		49409CEA79087FBFAEF86713 /* SharedSettings */ = {
+		14DDBAF4CC3B429C3A5968C6 /* ArchiveKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 919660BDC584C49C7D612254 /* XCLocalSwiftPackageReference "zimZipKit" */;
+			package = D3B8E1A9C0B24B56314DBF5E /* XCLocalSwiftPackageReference "zimZipKit" */;
+			productName = ArchiveKit;
+		};
+		2C0C9433B0EFAC3FBA9DEF41 /* SharedSettings */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D3B8E1A9C0B24B56314DBF5E /* XCLocalSwiftPackageReference "zimZipKit" */;
 			productName = SharedSettings;
 		};
-		556EC8FA50DA7E36BE8FDCD6 /* SharedSettings */ = {
+		8F35BC044A8C553038ECBB81 /* ToolRegistry */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 919660BDC584C49C7D612254 /* XCLocalSwiftPackageReference "zimZipKit" */;
+			package = D3B8E1A9C0B24B56314DBF5E /* XCLocalSwiftPackageReference "zimZipKit" */;
+			productName = ToolRegistry;
+		};
+		B410D08C437A01774B7D01D3 /* ToolRegistry */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D3B8E1A9C0B24B56314DBF5E /* XCLocalSwiftPackageReference "zimZipKit" */;
+			productName = ToolRegistry;
+		};
+		C6687BD150F56368BB6D36BD /* SharedSettings */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D3B8E1A9C0B24B56314DBF5E /* XCLocalSwiftPackageReference "zimZipKit" */;
 			productName = SharedSettings;
 		};
-		7DBE92127C84B0E8900F89C6 /* Sparkle */ = {
+		F0075D7DA8A329C58A313D8F /* Sparkle */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 42D5299584D82F6D0116FE97 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			package = 491CBF1849B6ABB98DF9E478 /* XCRemoteSwiftPackageReference "Sparkle" */;
 			productName = Sparkle;
-		};
-		A726595862A0935731AB39A4 /* ToolRegistry */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 919660BDC584C49C7D612254 /* XCLocalSwiftPackageReference "zimZipKit" */;
-			productName = ToolRegistry;
-		};
-		DAE6C015E1A78FB242FB3076 /* ToolRegistry */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 919660BDC584C49C7D612254 /* XCLocalSwiftPackageReference "zimZipKit" */;
-			productName = ToolRegistry;
-		};
-		F2D24DAA1CC3A7E928A49D0A /* ArchiveKit */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 919660BDC584C49C7D612254 /* XCLocalSwiftPackageReference "zimZipKit" */;
-			productName = ArchiveKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
-	rootObject = 6FEF4339A2B2EF85A3C8BA43 /* Project object */;
+	rootObject = CA6AE13AA38E215600B331D2 /* Project object */;
 }

@@ -1,0 +1,252 @@
+import Foundation
+
+/// The archive/compression formats zimZip understands.
+public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable {
+    case sevenZip = "7z"
+    case zip
+    case tar
+    case tarGz = "tar.gz"
+    case tarBz2 = "tar.bz2"
+    case tarXz = "tar.xz"
+    case tarZst = "tar.zst"
+    case cab
+    case iso
+    /// RAR — extraction only, handled exclusively by The Unarchiver
+    /// (`unar`/`lsar`). zimZip never creates RAR archives and never routes
+    /// RAR through 7-Zip.
+    case rar
+    /// Single-file streams (no container listing — one pseudo entry).
+    case gzip
+    case bzip2
+    case xz
+    case zstd
+    case lzma
+    case brotli
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .sevenZip: return "7-Zip"
+        case .zip: return "ZIP"
+        case .tar: return "tar"
+        case .tarGz: return "tar.gz"
+        case .tarBz2: return "tar.bz2"
+        case .tarXz: return "tar.xz"
+        case .tarZst: return "tar.zst"
+        case .cab: return "Cab"
+        case .iso: return "ISO"
+        case .rar: return "RAR"
+        case .gzip: return "gzip"
+        case .bzip2: return "bzip2"
+        case .xz: return "xz"
+        case .zstd: return "zstd"
+        case .lzma: return "LZMA"
+        case .brotli: return "Brotli"
+        }
+    }
+
+    /// True for formats that contain multiple entries (containers).
+    public var isContainer: Bool {
+        switch self {
+        case .sevenZip, .zip, .tar, .tarGz, .tarBz2, .tarXz, .tarZst,
+             .cab, .iso, .rar:
+            return true
+        case .gzip, .bzip2, .xz, .zstd, .lzma, .brotli:
+            return false
+        }
+    }
+
+    /// True when zimZip can create archives of this format. RAR is
+    /// extraction-only (proprietary creator; no supported tooling path).
+    public var isCreatable: Bool {
+        self != .rar
+    }
+
+    public var isTarVariant: Bool {
+        switch self {
+        case .tar, .tarGz, .tarBz2, .tarXz, .tarZst: return true
+        default: return false
+        }
+    }
+
+    /// Extensions (lowercase, without dot) commonly used for this format.
+    public var fileExtensions: [String] {
+        switch self {
+        case .sevenZip: return ["7z"]
+        case .zip: return ["zip"]
+        case .tar: return ["tar"]
+        case .tarGz: return ["tar.gz", "tgz"]
+        case .tarBz2: return ["tar.bz2", "tbz", "tbz2"]
+        case .tarXz: return ["tar.xz", "txz"]
+        case .tarZst: return ["tar.zst", "tzst"]
+        case .cab: return ["cab"]
+        case .iso: return ["iso"]
+        case .rar: return ["rar"]
+        case .gzip: return ["gz"]
+        case .bzip2: return ["bz2"]
+        case .xz: return ["xz"]
+        case .zstd: return ["zst"]
+        case .lzma: return ["lzma"]
+        case .brotli: return ["br"]
+        }
+    }
+
+    /// Detect a format from the file name's extension(s).
+    /// Handles compound extensions like `tar.gz` by trying longest first.
+    public static func format(forFileName fileName: String) -> ArchiveFormat? {
+        let lower = fileName.lowercased()
+        // Multi-part extensions first (tar.gz before gz).
+        if let dot = lower.firstIndex(of: ".") {
+            let tail = String(lower[dot...])
+            let compounds: [(String, ArchiveFormat)] = [
+                (".tar.gz", .tarGz), (".tar.bz2", .tarBz2),
+                (".tar.xz", .tarXz), (".tar.zst", .tarZst),
+            ]
+            for (suffix, format) in compounds where tail == suffix {
+                return format
+            }
+            // Single extension aliases.
+            let aliases: [(String, ArchiveFormat)] = [
+                (".tgz", .tarGz), (".tbz", .tarBz2), (".tbz2", .tarBz2),
+                (".txz", .tarXz), (".tzst", .tarZst),
+            ]
+            for (suffix, format) in aliases where tail == suffix {
+                return format
+            }
+        }
+        let ext = (fileName as NSString).pathExtension.lowercased()
+        guard !ext.isEmpty else { return nil }
+        return ArchiveFormat.allCases.first { $0.fileExtensions.contains(ext) }
+    }
+
+    /// Name the decompressed output produces when the compression layer is
+    /// stripped: `notes.txt.gz` → `notes.txt`, `x.tar.gz` → `x.tar`.
+    /// For tar variants only the compression suffix is removed, never the
+    /// `tar` part.
+    public static func standaloneOutputName(forPath path: String) -> String {
+        let name = (path as NSString).lastPathComponent
+        guard let format = format(forFileName: name) else { return name }
+        let lower = name.lowercased()
+
+        // Short aliases collapse a full tar archive into a single extension;
+        // the standalone result is the tar archive itself.
+        for alias in [".tgz", ".tbz2", ".tbz", ".txz", ".tzst"]
+        where lower.hasSuffix(alias) {
+            let stripped = String(name.dropLast(alias.count))
+            return stripped.isEmpty ? name : stripped + ".tar"
+        }
+
+        let suffix: String
+        switch format {
+        case .gzip, .tarGz: suffix = ".gz"
+        case .bzip2, .tarBz2: suffix = ".bz2"
+        case .xz, .tarXz: suffix = ".xz"
+        case .zstd, .tarZst: suffix = ".zst"
+        case .lzma: suffix = ".lzma"
+        case .brotli: suffix = ".br"
+        case .sevenZip, .zip, .tar, .cab, .iso, .rar: return name
+        }
+        if lower.hasSuffix(suffix) {
+            let stripped = String(name.dropLast(suffix.count))
+            return stripped.isEmpty ? name : stripped
+        }
+        return name
+    }
+
+    /// Name for the "extract to `<name>`" subfolder 7-Zip-style: every
+    /// archive extension is stripped, so `bundle.tar.gz` → `bundle` but
+    /// `notes.txt.gz` → `notes.txt` (`.txt` is not an archive extension).
+    public static func subfolderName(forPath path: String) -> String {
+        var name = (path as NSString).lastPathComponent
+        // Multi-volume names collapse to the volume-set base:
+        // `bundle.part2.rar` → `bundle`, `bundle.7z.002` → `bundle`,
+        // `bundle.z03` → `bundle`.
+        if let base = ArchiveVolume.baseName(ofFile: name) {
+            return base
+        }
+        let extensions = [
+            ".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst",
+            ".tgz", ".tbz2", ".tbz", ".txz", ".tzst",
+            ".7z", ".zip", ".rar", ".tar", ".gz", ".bz2", ".xz", ".zst",
+            ".cab", ".iso", ".lzma", ".br",
+        ]
+        var changed = true
+        while changed {
+            changed = false
+            let lower = name.lowercased()
+            // Longest match first so ".tar.gz" beats ".gz".
+            for ext in extensions.sorted(by: { $0.count > $1.count })
+            where lower.hasSuffix(ext) {
+                let stripped = String(name.dropLast(ext.count))
+                if !stripped.isEmpty {
+                    name = stripped
+                    changed = true
+                    break
+                }
+            }
+        }
+        return name.isEmpty ? (path as NSString).lastPathComponent : name
+    }
+}
+
+/// Magic-byte sniffing for archive formats.
+///
+/// Containers (7z/zip/tar) are identified directly; compression streams
+/// (gz/bz2/xz/zstd) are identified by their magic, with the caller expected
+/// to reconcile against the file extension (a `.tar.gz` whose content is
+/// gzip is a tar variant, not a bare gzip file).
+public enum ArchiveProbe {
+
+    /// Read up to the first bytes of `url` and return the format the
+    /// magic bytes indicate, or nil when unrecognized.
+    public static func sniff(contentsOf url: URL, maxBytes: Int = 512) -> ArchiveFormat? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        let data = (try? handle.read(upToCount: maxBytes)) ?? Data()
+        guard !data.isEmpty else { return nil }
+        return sniff(data: data)
+    }
+
+    /// Identify a format from a buffer holding the file's first bytes.
+    public static func sniff(data: Data) -> ArchiveFormat? {
+        func prefix(_ bytes: [UInt8]) -> Bool {
+            guard data.count >= bytes.count else { return false }
+            return data.prefix(bytes.count) == Data(bytes)
+        }
+        if prefix([0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]) { return .sevenZip }
+        if prefix([0x50, 0x4B, 0x03, 0x04]) { return .zip }
+        if prefix([0x1F, 0x8B]) { return .gzip }
+        if prefix(Array("BZh".utf8)) { return .bzip2 }
+        if prefix([0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00]) { return .xz }
+        if prefix([0x28, 0xB5, 0x2F, 0xFD]) { return .zstd }
+        // RAR 4 (`Rar!\x1a\x07\x00`) and RAR 5 (`Rar!\x1a\x07\x01\x00`)
+        // share the "Rar!\x1a\x07" signature.
+        if prefix(Array("Rar!\u{1A}\u{07}".utf8)) { return .rar }
+        // NB: raw LZMA has no magic number; it is detected by extension only.
+        if prefix(Array("MSCF".utf8)) { return .cab }
+        // tar: "ustar" magic at offset 257 (POSIX/GNU).
+        if data.count >= 262 {
+            let ustar = data.subdata(in: 257..<262)
+            if ustar == Data("ustar".utf8) { return .tar }
+        }
+        return nil
+    }
+
+    /// Combine extension and magic-byte evidence into the best answer.
+    ///
+    /// Rules:
+    /// - Extension wins for tar variants (a gzip body inside `x.tar.gz`
+    ///   means tar.gz, not bare gz).
+    /// - Otherwise magic bytes win (extension may lie).
+    /// - Fall back to whichever evidence exists.
+    public static func detect(url: URL) -> ArchiveFormat? {
+        let byExtension = ArchiveFormat.format(
+            forFileName: url.lastPathComponent)
+        let byMagic = sniff(contentsOf: url)
+        if let byExtension, byExtension.isTarVariant {
+            return byExtension
+        }
+        return byMagic ?? byExtension
+    }
+}

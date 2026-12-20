@@ -12,7 +12,7 @@ public struct ToolDescriptor: Sendable, Hashable, Identifiable {
     public let brewFormula: String?
     /// Arguments that make the tool print its version info; first line is parsed.
     public let versionProbeArgs: [String]
-    /// Whether absence of this tool degrades a core feature (7z) vs. a niche one (rar).
+    /// Whether absence of this tool degrades a core feature (7z) vs. a niche one (brotli).
     public let isCritical: Bool
 
     public init(id: String,
@@ -100,15 +100,40 @@ public enum ToolCatalog {
         brewFormula: nil,
         versionProbeArgs: [], isCritical: false)
 
-    public static let rar = ToolDescriptor(
-        id: "rar", displayName: "RAR",
-        candidateNames: ["rar"],
-        brewFormula: "rar",
+    public static let unar = ToolDescriptor(
+        id: "unar", displayName: "The Unarchiver (unar/lsar)",
+        candidateNames: ["lsar", "unar"],
+        brewFormula: "unar",
+        versionProbeArgs: [], isCritical: false)
+
+    public static let cabextract = ToolDescriptor(
+        id: "cabextract", displayName: "CABextract",
+        candidateNames: ["cabextract"],
+        brewFormula: "cabextract",
+        versionProbeArgs: [], isCritical: false)
+
+    public static let zpaq = ToolDescriptor(
+        id: "zpaq", displayName: "Zpaq",
+        candidateNames: ["zpaq"],
+        brewFormula: "zpaq",
+        versionProbeArgs: [], isCritical: false)
+
+    public static let lrzip = ToolDescriptor(
+        id: "lrzip", displayName: "LRZip",
+        candidateNames: ["lrzip"],
+        brewFormula: "lrzip",
+        versionProbeArgs: [], isCritical: false)
+
+    public static let brotli = ToolDescriptor(
+        id: "brotli", displayName: "Brotli",
+        candidateNames: ["brotli"],
+        brewFormula: "brotli",
         versionProbeArgs: [], isCritical: false)
 
     /// All known tools, in display order.
     public static let all: [ToolDescriptor] = [
-        sevenZip, zip, unzip, tar, gzip, bzip2, xz, zstd, ditto, rar
+        sevenZip, zip, unzip, tar, gzip, bzip2, xz, zstd,
+        ditto, unar, cabextract, zpaq, lrzip, brotli,
     ]
 }
 

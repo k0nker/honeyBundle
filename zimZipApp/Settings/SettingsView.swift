@@ -4,91 +4,336 @@ import SharedSettings
 import ToolRegistry
 
 // MARK: - Settings window
+//
+// Built entirely with SwiftUI's native settings API: the `Settings` scene
+// renders a `TabView` whose `.tabItem` labels become the preferences-style
+// top toolbar (icon + label), per the Apple HIG for settings windows. The
+// window title mirrors the active pane, the window resizes to fit each
+// pane, and the last-viewed pane is restored when the window reopens.
+// Settings take effect immediately; there is no Apply button.
 
 struct SettingsView: View {
-    var body: some View {
-        TabView {
-            GeneralSettingsPane()
-                .tabItem { Label("General", systemImage: "gearshape") }
+    enum Pane: String, CaseIterable, Identifiable {
+        case general
+        case fileTypes
+        case tools
+        case updates
 
-            ToolsSettingsPane()
-                .tabItem { Label("Tools", systemImage: "wrench.and.screwdriver") }
+        var id: String { rawValue }
 
-            UpdatesSettingsPane()
-                .tabItem { Label("Updates", systemImage: "arrow.triangle.2.circlepath") }
+        var title: String {
+            switch self {
+            case .general: "General"
+            case .fileTypes: "File Types"
+            case .tools: "Tools"
+            case .updates: "Updates"
+            }
         }
-        .frame(width: 560, height: 460)
+
+        var systemImage: String {
+            switch self {
+            case .general: "gearshape"
+            case .fileTypes: "doc.zipper"
+            case .tools: "wrench.and.screwdriver"
+            case .updates: "arrow.triangle.2.circlepath"
+            }
+        }
+
+        /// Size the window adopts while this pane is shown.
+        var contentSize: CGSize {
+            switch self {
+            case .general: CGSize(width: 480, height: 490)
+            case .fileTypes: CGSize(width: 480, height: 270)
+            case .tools: CGSize(width: 660, height: 440)
+            case .updates: CGSize(width: 480, height: 200)
+            }
+        }
+
+        @MainActor
+        @ViewBuilder
+        var content: some View {
+            switch self {
+            case .general: GeneralSettingsPane()
+            case .fileTypes: FileTypesSettingsPane()
+            case .tools: ToolsSettingsPane()
+            case .updates: UpdatesSettingsPane()
+            }
+        }
+    }
+
+    // Restore the last-viewed pane when the window reopens (HIG).
+    @AppStorage("settings.selectedPane") private var selectedPaneRaw: String = Pane.general.rawValue
+
+    private var selection: Binding<Pane> {
+        Binding(
+            get: { Pane(rawValue: selectedPaneRaw) ?? .general },
+            set: { selectedPaneRaw = $0.rawValue }
+        )
+    }
+
+    var body: some View {
+        TabView(selection: selection) {
+            ForEach(Pane.allCases) { pane in
+                pane.content
+                    .frame(width: pane.contentSize.width,
+                           height: pane.contentSize.height)
+                    .tabItem {
+                        Label(pane.title, systemImage: pane.systemImage)
+                    }
+                    .tag(pane)
+            }
+        }
     }
 }
 
-// MARK: - General pane (double-click behavior & extract defaults, §1.5)
 
-struct GeneralSettingsPane: View {
-    @State private var settings = ZimZipSettings()
-    @State private var extractFolderName: String?
-    @State private var showDefaultHandlerHelp = false
+// MARK: - Settings model
+//
+// ZimZipSettings is a struct of computed UserDefaults accessors. Binding
+// views directly at its properties (`$settings.someProp` on a `@State`
+// struct copy) writes through to UserDefaults but never invalidates the
+// view, so radio pickers and text fields appear frozen. This observable
+// mirror holds the live values in @Published storage and pushes every
+// change back into ZimZipSettings.
+
+@MainActor
+final class SettingsModel: ObservableObject {
+    @Published var theme: AppTheme {
+        didSet {
+            settings.theme = theme
+            AppThemeManager.apply(theme)
+        }
+    }
+    @Published var doubleClickBehavior: DoubleClickBehavior {
+        didSet { settings.doubleClickBehavior = doubleClickBehavior }
+    }
+    @Published var extractLocationMode: ExtractLocationMode {
+        didSet { settings.extractLocationMode = extractLocationMode }
+    }
+    @Published var extractLayout: ExtractLayout {
+        didSet { settings.extractLayout = extractLayout }
+    }
+    @Published var exploreWindowWidth: Double {
+        didSet {
+            let clamped = min(max(exploreWindowWidth,
+                                   Double(ZimZipSettings.minExploreWindowWidth)),
+                              Double(ZimZipSettings.maxExploreWindowWidth))
+            settings.exploreWindowWidth = CGFloat(clamped)
+            if clamped != exploreWindowWidth { exploreWindowWidth = clamped }
+        }
+    }
+    @Published var exploreWindowHeight: Double {
+        didSet {
+            let clamped = min(max(exploreWindowHeight,
+                                   Double(ZimZipSettings.minExploreWindowHeight)),
+                              Double(ZimZipSettings.maxExploreWindowHeight))
+            settings.exploreWindowHeight = CGFloat(clamped)
+            if clamped != exploreWindowHeight { exploreWindowHeight = clamped }
+        }
+    }
+    @Published var extraSearchDirectories: [String] {
+        didSet { settings.extraSearchDirectories = extraSearchDirectories }
+    }
+
+    private var settings = ZimZipSettings()
+
+    init() {
+        theme = settings.theme
+        doubleClickBehavior = settings.doubleClickBehavior
+        extractLocationMode = settings.extractLocationMode
+        extractLayout = settings.extractLayout
+        exploreWindowWidth = Double(settings.exploreWindowWidth)
+        exploreWindowHeight = Double(settings.exploreWindowHeight)
+        extraSearchDirectories = settings.extraSearchDirectories
+    }
+
+    func saveExtractFolder(url: URL) -> Bool {
+        settings.saveExtractFolder(url: url)
+    }
+
+    func clearExtractFolder() {
+        settings.clearExtractFolder()
+    }
+
+    var extractFolder: URL? { settings.extractFolder }
+}
+
+// MARK: - Settings layout helpers
+//
+// Classic settings-window rows (à la SketchUp/Safari): the option name sits
+// right-aligned on the left followed by a colon, the control sits to its
+// right, optional secondary notes are indented under the control, and a
+// faint divider spanning ~90% of the window width separates groups. No
+// grouped-form backgrounds or alternating colors.
+
+private enum SettingsLayout {
+    static let labelWidth: CGFloat = 150
+    static let spacing: CGFloat = 12
+    static let groupSpacing: CGFloat = 12
+    static let dividerSpacing: CGFloat = 16
+}
+
+private struct SettingsRow<Control: View>: View {
+    let label: String
+    @ViewBuilder let control: Control
 
     var body: some View {
-        Form {
-            Section("When I double-click an archive") {
-                Picker("", selection: $settings.doubleClickBehavior) {
-                    Text("Open in zimZip").tag(DoubleClickBehavior.openInZimZip)
-                    Text("Extract to preferred location").tag(DoubleClickBehavior.extract)
-                }
-                .pickerStyle(.radioGroup)
-                .labelsHidden()
+        HStack(alignment: .firstTextBaseline, spacing: SettingsLayout.spacing) {
+            Text("\(label):")
+                .frame(width: SettingsLayout.labelWidth, alignment: .trailing)
+            control
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
 
-                if settings.doubleClickBehavior == .openInZimZip {
-                    Button("Make zimZip the default handler…") {
-                        showDefaultHandlerHelp = true
+/// Secondary helper text, indented to line up under a row's control.
+private struct SettingsNote: View {
+    let text: String
+    var color: Color = .secondary
+
+    var body: some View {
+        Text(text)
+            .font(.callout)
+            .foregroundStyle(color)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, SettingsLayout.labelWidth + SettingsLayout.spacing)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Faint divider spanning ~90% of the window width between option groups.
+private struct SettingsDivider: View {
+    var body: some View {
+        Divider()
+            .padding(.horizontal, 24)
+            .padding(.vertical, SettingsLayout.dividerSpacing)
+    }
+}
+
+private struct SettingsGroup<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: SettingsLayout.groupSpacing) {
+            content
+        }
+    }
+}
+
+// MARK: - General pane (appearance, double-click behavior & extract defaults, §1.5)
+
+struct GeneralSettingsPane: View {
+    @StateObject private var model = SettingsModel()
+    @State private var extractFolderName: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsGroup {
+                SettingsRow(label: "Appearance") {
+                    Picker("", selection: $model.theme) {
+                        Text("System").tag(AppTheme.system)
+                        Text("Light").tag(AppTheme.light)
+                        Text("Dark").tag(AppTheme.dark)
                     }
-                    .sheet(isPresented: $showDefaultHandlerHelp) {
-                        DefaultHandlerHelpSheet()
-                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
                 }
             }
 
-            Section("Preferred extract location") {
-                Picker("", selection: $settings.extractLocationMode) {
-                    Text("Where the archive is").tag(ExtractLocationMode.sameAsArchive)
-                    Text("Specific folder").tag(ExtractLocationMode.customFolder)
-                }
-                .pickerStyle(.radioGroup)
-                .labelsHidden()
+            SettingsDivider()
 
-                if settings.extractLocationMode == .customFolder {
-                    HStack {
-                        if let name = extractFolderName {
-                            Text(name)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Button("Change…") { pickExtractFolder() }
-                            Button("Clear", role: .destructive) {
-                                settings.clearExtractFolder()
-                                extractFolderName = nil
+            SettingsGroup {
+                SettingsRow(label: "Double-click") {
+                    Picker("", selection: $model.doubleClickBehavior) {
+                        Text("Open in zimZip").tag(DoubleClickBehavior.openInZimZip)
+                        Text("Extract to preferred location")
+                            .tag(DoubleClickBehavior.extract)
+                    }
+                    .pickerStyle(.radioGroup)
+                    .labelsHidden()
+                }
+
+                SettingsRow(label: "Extract to") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Picker("", selection: $model.extractLocationMode) {
+                            Text("Where the archive is")
+                                .tag(ExtractLocationMode.sameAsArchive)
+                            Text("Specific folder")
+                                .tag(ExtractLocationMode.customFolder)
+                        }
+                        .pickerStyle(.radioGroup)
+                        .labelsHidden()
+
+                        if model.extractLocationMode == .customFolder {
+                            HStack(spacing: 8) {
+                                if let name = extractFolderName {
+                                    Text(name)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                    Button("Change…") { pickExtractFolder() }
+                                    Button("Clear", role: .destructive) {
+                                        model.clearExtractFolder()
+                                        extractFolderName = nil
+                                    }
+                                } else {
+                                    Button("Choose folder…") { pickExtractFolder() }
+                                }
                             }
-                        } else {
-                            Button("Choose folder…") { pickExtractFolder() }
+                            .onAppear(perform: refreshExtractFolderName)
                         }
                     }
-                    .onAppear(perform: refreshExtractFolderName)
+                }
+
+                SettingsRow(label: "Layout") {
+                    Picker("", selection: $model.extractLayout) {
+                        Text("Create a folder named after the archive")
+                            .tag(ExtractLayout.namedFolder)
+                        Text("Extract as-is into the selected folder")
+                            .tag(ExtractLayout.asIs)
+                    }
+                    .pickerStyle(.radioGroup)
+                    .labelsHidden()
                 }
             }
 
-            Section("Extract layout") {
-                Picker("", selection: $settings.extractLayout) {
-                    Text("Create a folder named after the archive").tag(ExtractLayout.namedFolder)
-                    Text("Extract as-is into the selected folder").tag(ExtractLayout.asIs)
+            SettingsDivider()
+
+            SettingsGroup {
+                SettingsRow(label: "Window size") {
+                    HStack(spacing: 8) {
+                        TextField("Width", value: $model.exploreWindowWidth,
+                                  format: .number.grouping(.never)
+                                      .precision(.fractionLength(0)))
+                            .frame(width: 70)
+                            .monospacedDigit()
+                            .onSubmit { model.exploreWindowWidth = model.exploreWindowWidth }
+                        Text("x")
+                            .foregroundStyle(.secondary)
+                        TextField("Height", value: $model.exploreWindowHeight,
+                                  format: .number.grouping(.never)
+                                      .precision(.fractionLength(0)))
+                            .frame(width: 70)
+                            .monospacedDigit()
+                            .onSubmit { model.exploreWindowHeight = model.exploreWindowHeight }
+                    }
+                    .fixedSize()
                 }
-                .pickerStyle(.radioGroup)
-                .labelsHidden()
+
+                SettingsNote(text: """
+                Default explore window size, from \(Int(ZimZipSettings.minExploreWindowWidth))×\(Int(ZimZipSettings.minExploreWindowHeight)) up to \(Int(ZimZipSettings.maxExploreWindowWidth))×\(Int(ZimZipSettings.maxExploreWindowHeight)). Applies to windows opened from now on. Archives you have already opened keep the size zimZip last remembered for them.
+                """)
+
+                Spacer(minLength: 0)
             }
         }
-        .formStyle(.grouped)
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func refreshExtractFolderName() {
-        extractFolderName = settings.extractFolder?.path
+        extractFolderName = model.extractFolder?.path
     }
 
     private func pickExtractFolder() {
@@ -96,12 +341,96 @@ struct GeneralSettingsPane: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
         panel.prompt = "Choose"
         panel.message = "Choose the folder where zimZip extracts archives."
         if panel.runModal() == .OK, let url = panel.url {
-            if settings.saveExtractFolder(url: url) {
+            if model.saveExtractFolder(url: url) {
                 extractFolderName = url.path
             }
+        }
+    }
+}
+
+// MARK: - File Types pane (default handler, §1.5)
+//
+// Always present as its own pane: previously the association controls were
+// buried inside the General pane and only visible when the double-click
+// behavior was "Open in zimZip".
+
+struct FileTypesSettingsPane: View {
+    @State private var isSettingDefault = false
+    @State private var associationStatus: AssociationStatus?
+    @State private var showDefaultHandlerHelp = false
+
+    private struct AssociationStatus {
+        let success: Bool
+        let message: String?
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsGroup {
+                SettingsRow(label: "Default handler") {
+                    HStack(spacing: 8) {
+                        Button {
+                            makeDefault()
+                        } label: {
+                            Label("Make zimZip the Default App",
+                                  systemImage: "app.badge.checkmark")
+                        }
+                        .disabled(isSettingDefault)
+
+                        if isSettingDefault {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("Waiting for the macOS confirmation dialog…")
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .fixedSize()
+                }
+
+                if let status = associationStatus {
+                    SettingsNote(text: status.success
+                                ? "zimZip is now the default for supported archive types."
+                                : (status.message ?? "The change did not complete."),
+                                 color: status.success ? Color.green : .secondary)
+                }
+
+                SettingsNote(text: """
+                macOS opens an archive with whichever app is the default for its type. zimZip asks the system to claim every supported type at once; the system shows its own confirmation. Supported types: zip, 7z, tar and tarballs (.gz, .bz2, .xz, .zst), plain compression streams (gz, bz2, xz, zst, lzma, brotli), cab, iso, and rar (read-only via The Unarchiver — zimZip never creates RAR files).
+                """)
+            }
+
+            SettingsDivider()
+
+            SettingsGroup {
+                SettingsRow(label: "Manual setup") {
+                    Button("Set types manually…") {
+                        showDefaultHandlerHelp = true
+                    }
+                }
+
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .sheet(isPresented: $showDefaultHandlerHelp) {
+            DefaultHandlerHelpSheet()
+        }
+    }
+
+    private func makeDefault() {
+        isSettingDefault = true
+        associationStatus = nil
+        Task {
+            let result = await FileTypeAssociations.makeDefault()
+            isSettingDefault = false
+            associationStatus = AssociationStatus(success: result.success,
+                                                  message: result.message)
         }
     }
 }
@@ -114,13 +443,13 @@ struct DefaultHandlerHelpSheet: View {
             Text("Make zimZip the default handler")
                 .font(.headline)
             Text("""
-            Finder routes double-clicks to whichever app is the default for an archive type. To make zimZip the default:
+            Finder routes double-clicks to whichever app is the default for an archive type. The “Make zimZip the default” button asks macOS to claim every supported type at once — use these manual steps only for individual types:
 
             1. In Finder, right-click an archive (e.g. a .zip file).
             2. Choose Open With → Other…
             3. Select zimZip and check “Always Open With”.
 
-            zimZip declares support for zip, 7z, tar and companions, disk images, and installer packages.
+            zimZip declares support for zip, 7z, tar and companions, Cab/ISO, plain compression streams, disk images, and installer packages. RAR archives open read-only via The Unarchiver (brew install unar); zimZip never creates them.
             """)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -157,7 +486,7 @@ final class ToolsModel: ObservableObject {
 
 struct ToolsSettingsPane: View {
     @StateObject private var model = ToolsModel()
-    @State private var settings = ZimZipSettings()
+    @StateObject private var settingsModel = SettingsModel()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -206,7 +535,7 @@ struct ToolsSettingsPane: View {
 
             HStack {
                 Button {
-                    model.rescan(extraDirectories: settings.extraSearchDirectories)
+                    model.rescan(extraDirectories: settingsModel.extraSearchDirectories)
                 } label: {
                     Label("Re-scan", systemImage: "arrow.clockwise")
                 }
@@ -214,9 +543,9 @@ struct ToolsSettingsPane: View {
 
                 Spacer()
 
-                if !settings.extraSearchDirectories.isEmpty {
+                if !settingsModel.extraSearchDirectories.isEmpty {
                     Menu {
-                        ForEach(settings.extraSearchDirectories, id: \.self) { dir in
+                        ForEach(settingsModel.extraSearchDirectories, id: \.self) { dir in
                             Button {
                                 removeSearchDirectory(dir)
                             } label: {
@@ -224,7 +553,7 @@ struct ToolsSettingsPane: View {
                             }
                         }
                     } label: {
-                        Label("Custom paths (\(settings.extraSearchDirectories.count))",
+                        Label("Custom paths (\(settingsModel.extraSearchDirectories.count))",
                               systemImage: "folder.badge.gearshape")
                     }
                 }
@@ -235,7 +564,7 @@ struct ToolsSettingsPane: View {
         }
         .onAppear {
             if model.installed.isEmpty {
-                model.rescan(extraDirectories: settings.extraSearchDirectories)
+                model.rescan(extraDirectories: settingsModel.extraSearchDirectories)
             }
         }
     }
@@ -245,22 +574,23 @@ struct ToolsSettingsPane: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
+        panel.canCreateDirectories = true
         panel.prompt = "Add"
         panel.message = "Choose folders zimZip should search first for tool binaries."
         if panel.runModal() == .OK {
-            var updated = settings.extraSearchDirectories
+            var updated = settingsModel.extraSearchDirectories
             for url in panel.urls where !updated.contains(url.path) {
                 updated.append(url.path)
             }
-            settings.extraSearchDirectories = updated
+            settingsModel.extraSearchDirectories = updated
             model.rescan(extraDirectories: updated)
         }
     }
 
     private func removeSearchDirectory(_ dir: String) {
-        var updated = settings.extraSearchDirectories
+        var updated = settingsModel.extraSearchDirectories
         updated.removeAll { $0 == dir }
-        settings.extraSearchDirectories = updated
+        settingsModel.extraSearchDirectories = updated
         model.rescan(extraDirectories: updated)
     }
 }
@@ -271,25 +601,28 @@ struct UpdatesSettingsPane: View {
     @ObservedObject private var updater = SparkleUpdaterViewModel.shared
 
     var body: some View {
-        Form {
-            Section {
-                Toggle("Automatically check for updates", isOn: Binding(
-                    get: { updater.automaticallyChecksForUpdates },
-                    set: { updater.setAutomaticallyChecksForUpdates($0) }
-                ))
-                HStack {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsGroup {
+                SettingsRow(label: "Updates") {
+                    Toggle("Automatically check for updates", isOn: Binding(
+                        get: { updater.automaticallyChecksForUpdates },
+                        set: { updater.setAutomaticallyChecksForUpdates($0) }
+                    ))
+                }
+
+                SettingsRow(label: "Check now") {
                     Button("Check for Updates…") {
                         updater.checkForUpdates()
                     }
                     .disabled(!updater.canCheckForUpdates)
-                    Spacer()
                 }
-            } footer: {
-                Text("zimZip checks GitHub Releases for updates, signed with Ed25519 (Sparkle).")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+
+                SettingsNote(text: "zimZip checks GitHub Releases for updates, signed with Ed25519 (Sparkle).")
+
+                Spacer(minLength: 0)
             }
         }
-        .formStyle(.grouped)
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }

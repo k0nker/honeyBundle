@@ -7,7 +7,8 @@ import ToolRegistry
 // MARK: - Welcome window (§1.1 entry point 2, §1.8 design notes)
 
 struct WelcomeView: View {
-    @State private var model = WelcomeModel()
+    // Shared with the menu-bar commands so both entry points drive one model.
+    @ObservedObject private var model = WelcomeModel.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -36,6 +37,9 @@ struct WelcomeView: View {
                 Label("Archives", systemImage: "archivebox")
                     .font(.headline)
                 HStack(spacing: 16) {
+                    // ⌘O / ⌘N live on the menu-bar commands (File menu), not
+                    // here, so the shortcuts keep working while this window
+                    // is closed.
                     Button {
                         model.openArchive()
                     } label: {
@@ -43,7 +47,6 @@ struct WelcomeView: View {
                             .frame(maxWidth: .infinity)
                     }
                     .controlSize(.large)
-                    .keyboardShortcut("o", modifiers: .command)
 
                     Button {
                         model.prepareCreate()
@@ -53,7 +56,6 @@ struct WelcomeView: View {
                             .frame(maxWidth: .infinity)
                     }
                     .controlSize(.large)
-                    .keyboardShortcut("n", modifiers: .command)
                 }
             }
 
@@ -149,6 +151,9 @@ struct SevenZipMissingBanner: View {
 
 @MainActor
 final class WelcomeModel: ObservableObject {
+    /// Shared instance used by both the welcome window and the menu commands.
+    static let shared = WelcomeModel()
+
     @Published var showSevenZipBanner = false
     @Published var showCreateSheet = false
     @Published var statusMessage: String?
@@ -184,7 +189,7 @@ final class WelcomeModel: ObservableObject {
         panel.allowedContentTypes = CreateFormatOption.openableContentTypes
         panel.message = "Choose an archive to open in zimZip."
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        statusMessage = "Opening \(url.lastPathComponent) — the explore window arrives in Milestone 2."
+        ExploreWindowManager.shared.open(url: url)
     }
 
     func prepareCreate() {
@@ -204,9 +209,10 @@ final class WelcomeModel: ObservableObject {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [PackageProjectFlow.projectType]
+        panel.canCreateDirectories = true
         panel.message = "Choose a .zimpkg project to open."
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        statusMessage = "Opening \(url.lastPathComponent) — the project editor arrives in Milestone 3."
+        reportStatus("Opening \(url.lastPathComponent) — the project editor arrives in Milestone 3.")
     }
 
     func newPackageProject() {
@@ -215,13 +221,13 @@ final class WelcomeModel: ObservableObject {
         panel.message = "Choose where to create the new package project."
         panel.prompt = "Create"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        statusMessage = "Creating \(url.lastPathComponent) — package project creation arrives in Milestone 3."
+        reportStatus("Creating \(url.lastPathComponent) — package project creation arrives in Milestone 3.")
     }
 
     func explorePackage() {
         guard let url = PackageProjectFlow.pickPackage(
                 prompt: "Choose a package to inspect.") else { return }
-        statusMessage = "Inspecting \(url.lastPathComponent) — the package browser arrives in Milestone 3."
+        reportStatus("Inspecting \(url.lastPathComponent) — the package browser arrives in Milestone 3.")
     }
 
     func clonePackage() {
@@ -229,7 +235,7 @@ final class WelcomeModel: ObservableObject {
                 prompt: "Choose a package to clone into a project.") else { return }
         // §1.9: cloning always asks where the .zimpkg project folder is stored.
         guard let destination = PackageProjectFlow.askCloneDestination(for: pkg) else { return }
-        statusMessage = "Cloning \(pkg.lastPathComponent) into \(destination.path) — package cloning arrives in Milestone 3."
+        reportStatus("Cloning \(pkg.lastPathComponent) into \(destination.path) — package cloning arrives in Milestone 3.")
     }
 
     func createArchive() {
@@ -239,8 +245,29 @@ final class WelcomeModel: ObservableObject {
         panel.allowedContentTypes = [format.contentType]
         panel.message = "Choose where to create the \(format.displayName) archive."
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        statusMessage = "Creating \(url.lastPathComponent) — archive creation arrives in Milestone 2."
+        reportStatus("Creating \(url.lastPathComponent) — archive creation arrives in Milestone 2.")
         showCreateSheet = false
+    }
+
+    /// Shows a status update on the welcome window when it is visible, or as
+    /// an alert when the window is closed (e.g. an archive window is open and
+    /// the action was triggered from the menu bar).
+    private func reportStatus(_ message: String) {
+        statusMessage = message
+        guard !Self.isWelcomeWindowVisible else { return }
+        let alert = NSAlert()
+        alert.messageText = "zimZip"
+        alert.informativeText = message
+        alert.runModal()
+    }
+
+    /// True when the welcome window is on screen. The window scene is titled
+    /// "zimZip"; explore windows are titled with the archive's file name.
+    static var isWelcomeWindowVisible: Bool {
+        NSApp.windows.contains { window in
+            window.isVisible
+                && (window.identifier?.rawValue == "welcome" || window.title == "zimZip")
+        }
     }
 }
 
@@ -297,7 +324,8 @@ struct CreateFormatOption: Identifiable, Hashable {
                 types.append(type)
             }
         }
-        for ext in ["7z", "gz", "bz2", "xz", "zst", "tgz", "tbz2", "txz", "tzst"] {
+        for ext in ["7z", "gz", "bz2", "xz", "zst", "tgz", "tbz2", "txz", "tzst",
+                    "rar"] {
             if let type = UTType(filenameExtension: ext) {
                 types.append(type)
             }
