@@ -19,6 +19,13 @@ struct zimZipApp: App {
             WelcomeView()
         }
         .defaultLaunchBehavior(.suppressed)
+        // The welcome window is coordinated entirely by the launch policy
+        // (§1.1), so window state restoration must not resurrect it: a
+        // state-restored welcome window would flash on screen during a
+        // quick-action launch only to be closed again by the router's
+        // safety net — and closing the last window would terminate the
+        // app out from under an in-flight job.
+        .restorationBehavior(.disabled)
 
         Settings {
             SettingsView()
@@ -118,6 +125,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for url in urls {
             QuickActionJobRouter.shared.handle(url: url)
         }
+    }
+
+    // AppKit's default is to terminate when the last window closes. A
+    // cold double-click extraction can legitimately run with zero windows
+    // (the router closes any welcome window as a launch-policy safety net),
+    // and terminating there would kill the app — and the in-flight
+    // extraction — before it finished. Hold off until the session is done;
+    // the router then quits explicitly via its own deferred termination.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        !QuickActionJobRouter.shared.hasActiveSession
     }
 
     // MARK: - NSServices handlers

@@ -22,6 +22,14 @@ final class QuickActionJobRouter {
     /// and therefore should show the welcome window after its grace period.
     private(set) var hasHandledJob = false
 
+    /// True while an auto-started extraction session is in flight. A
+    /// cold double-click can legitimately have zero on-screen windows
+    /// (the restored welcome window is closed as a job safety net), and
+    /// AppKit's default "last window closed → terminate" heuristic would
+    /// kill the app — and the in-flight extraction with it. The AppDelegate
+    /// consults this to hold termination until the session finishes.
+    private(set) var hasActiveSession = false
+
     private init() {}
 
     private static func processStartDate() -> Date {
@@ -128,15 +136,15 @@ final class QuickActionJobRouter {
         // do): stay put instead of opening a window for a job that never
         // started.
         guard session.phase == .running else { return }
+        hasActiveSession = true
         ExtractWindowManager.shared.open(session: session, title: "Extracting")
         // §1.7: auto-quit only when zimZip was cold-launched to perform a
         // transient job AND the user has no explore windows of their own.
         // Re-checked at finish time so a window opened mid-extract counts.
-        if transient && wasColdLaunched {
-            session.onFinished = { _ in
-                if !self.hasPreExistingWorkWindows {
-                    NSApp.terminate(nil)
-                }
+        session.onFinished = { _ in
+            self.hasActiveSession = false
+            if transient && self.wasColdLaunched && !self.hasPreExistingWorkWindows {
+                self.terminateSoon()
             }
         }
     }
@@ -153,8 +161,9 @@ final class QuickActionJobRouter {
     }
 
     // §1.5: double-click with "Extract to preferred location" extracts to
-    // the settings-resolved destination (location + layout), then reveals
-    // the result in Finder. No explore window is opened.
+    // the settings-resolved destination (location + layout). The session
+    // brings the result to the front in Finder on success. No explore
+    // window is opened.
     private func extractOnDoubleClick(files: [URL]) {
         NSApp.activate(ignoringOtherApps: true)
         let session = ExtractSession(archives: files, autoStart: true)
@@ -164,18 +173,10 @@ final class QuickActionJobRouter {
             if wasColdLaunched { NSApp.terminate(nil) }
             return
         }
-        let destinations = files.map { session.resolveDestination(for: $0) }
+        hasActiveSession = true
         session.onFinished = { success in
-            if success {
-                // Reveal the extracted folders (scoped access granted
-                // around the reveal for security-scoped bookmarks).
-                for destination in destinations {
-                    if destination.startAccessingSecurityScopedResource() {
-                        defer { destination.stopAccessingSecurityScopedResource() }
-                    }
-                }
-                NSWorkspace.shared.activateFileViewerSelecting(destinations)
-            } else {
+            self.hasActiveSession = false
+            if !success {
                 if case let .failed(message) = session.phase {
                     self.present(title: "Extract", message: message)
                 } else if let summary = session.resultSummary, !summary.isEmpty {
@@ -184,9 +185,11 @@ final class QuickActionJobRouter {
             }
             // §1.7 lifecycle: a cold launch that exists only to perform this
             // extraction quits once it is done, provided the user has not
-            // opened windows of their own in the meantime.
+            // opened windows of their own in the meantime. The quit is
+            // deferred slightly so the session's Finder reveal request is
+            // delivered before the process goes away.
             if self.wasColdLaunched && !self.hasPreExistingWorkWindows {
-                NSApp.terminate(nil)
+                self.terminateSoon()
             }
         }
     }
@@ -212,6 +215,17 @@ final class QuickActionJobRouter {
         guard let destination = PackageProjectFlow.askCloneDestination(for: pkg) else { return }
         present(title: "Clone Package",
                 message: "Clone \(pkg.lastPathComponent) into \(destination.path). Package cloning arrives in Milestone 3.")
+    }
+
+    // Defers auto-quit so in-flight handoffs started just before the quit
+    // are delivered to their destination processes first. Must outlast the
+    // session's delayed Finder reveal (ExtractSession waits one second
+    // before handing the destination folders to Finder).
+    private func terminateSoon() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            NSApp.terminate(nil)
+        }
     }
 
     // NSAlert (rather than a SwiftUI .alert) so the confirmation shows

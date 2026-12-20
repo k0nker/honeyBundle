@@ -177,6 +177,16 @@ final class ExtractSession: ObservableObject {
                     let destinationPath = lastDestination?.path ?? ""
                     self.resultSummary =
                         "Extracted \(totalFiles) \(noun) to \(destinationPath)"
+                    // Every successful extract, however it was triggered,
+                    // brings its destination folders to the front in Finder.
+                    // The hand-off is delayed a beat: opening the folder the
+                    // instant extraction ends races the window manager and
+                    // the reveal can land on the parent folder instead.
+                    let destinations = jobs.map(\.destination)
+                    Task { @MainActor [weak self] in
+                        try? await Task.sleep(for: .seconds(1))
+                        self?.revealDestinations(destinations)
+                    }
                     self.onFinished?(true)
                 }
             }
@@ -248,6 +258,19 @@ final class ExtractSession: ObservableObject {
     }
 
     // MARK: - Internals
+
+    /// Brings each destination folder to the front in Finder. Finder
+    /// reuses (and front-mosts) an already-open window for the same
+    /// folder rather than stacking duplicates. Security-scoped access is
+    /// granted around the reveal for bookmarked custom folders.
+    private func revealDestinations(_ destinations: [URL]) {
+        var seen = Set<String>()
+        for destination in destinations where seen.insert(destination.path).inserted {
+            let scoped = destination.startAccessingSecurityScopedResource()
+            NSWorkspace.shared.open(destination)
+            if scoped { destination.stopAccessingSecurityScopedResource() }
+        }
+    }
 
     private func record(_ update: ExtractProgress) {
         progress = update
