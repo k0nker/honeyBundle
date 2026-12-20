@@ -54,18 +54,23 @@ struct WelcomeView: View {
                         // ⌘O / ⌘N live on the menu-bar commands (File menu),
                         // not here, so the shortcuts keep working while this
                         // window is closed.
-                        HStack(spacing: 16) {
+                        HStack(spacing: 20) {
+                            Spacer()
                             WelcomeTileButton(
                                 title: "Open Archive",
-                                systemImage: "folder.badge.plus",
+                                baseSymbol: "archivebox",
+                                cornerBadge: "magnifyingglass",
                                 action: model.openArchive)
                             WelcomeTileButton(
                                 title: "New Archive",
-                                systemImage: "plus.circle.fill") {
+                                baseSymbol: "archivebox",
+                                cornerBadge: "plus") {
                                 model.prepareCreate()
                                 model.showCreateSheet = true
                             }
+                            Spacer()
                         }
+                        .frame(maxWidth: .infinity)
                     }
 
                     // The only divider on the window: a faint line between the
@@ -76,30 +81,41 @@ struct WelcomeView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Label("Packages", systemImage: "shippingbox")
                             .font(.headline)
-                        HStack(spacing: 16) {
+                        HStack(spacing: 20) {
+                            Spacer()
                             WelcomeTileButton(
                                 title: "Open zimPkg Project",
-                                systemImage: "doc.badge.plus",
+                                baseSymbol: "shippingbox",
+                                showsZ: true,
+                                cornerBadge: "magnifyingglass",
                                 action: model.openPackageProject)
                             WelcomeTileButton(
                                 title: "New zimPkg Project",
-                                systemImage: "plus.square.on.square",
+                                baseSymbol: "shippingbox",
+                                cornerBadge: "plus",
                                 action: model.newPackageProject)
+                            Spacer()
                         }
+                        .frame(maxWidth: .infinity)
 
                         // Gap between the project actions and the package actions.
                         Color.clear.frame(height: 16)
 
-                        HStack(spacing: 16) {
+                        HStack(spacing: 20) {
+                            Spacer()
                             WelcomeTileButton(
                                 title: "Explore .PKG",
-                                systemImage: "doc.text.magnifyingglass",
+                                baseSymbol: "shippingbox",
+                                cornerBadge: "magnifyingglass",
                                 action: model.explorePackage)
                             WelcomeTileButton(
                                 title: "Clone .PKG",
-                                systemImage: "doc.on.doc",
+                                baseSymbol: "shippingbox",
+                                cornerBadge: "doc.on.doc",
                                 action: model.clonePackage)
+                            Spacer()
                         }
+                        .frame(maxWidth: .infinity)
                     }
                 }
 
@@ -130,10 +146,15 @@ struct WelcomeView: View {
 
 struct WelcomeTileButton: View {
     let title: String
-    let systemImage: String
+    let baseSymbol: String
+    var showsZ = false
+    var cornerBadge: String?
     let action: () -> Void
 
     @State private var isHovered = false
+
+    /// Fixed square footprint so every tile on the window matches.
+    private static let side: CGFloat = 150
 
     /// Light purple accent from the zimZip logo palette (#D8B4FE).
     private static let accent = Color(red: 0.847, green: 0.706, blue: 0.996)
@@ -141,15 +162,18 @@ struct WelcomeTileButton: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 12) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 30, weight: .medium))
+                WelcomeTileGlyph(
+                    baseSymbol: baseSymbol,
+                    showsZ: showsZ,
+                    cornerBadge: cornerBadge)
                 Text(title)
                     .font(.body.weight(.medium))
                     .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(12)
-            .frame(maxWidth: .infinity)
-            .aspectRatio(1, contentMode: .fit)
+            .frame(width: Self.side, height: Self.side)
             .contentShape(.rect)
             .background(
                 RoundedRectangle(cornerRadius: 14)
@@ -164,6 +188,39 @@ struct WelcomeTileButton: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
+    }
+}
+
+// MARK: - Tile glyph (base symbol with optional Z and corner badge)
+
+struct WelcomeTileGlyph: View {
+    let baseSymbol: String
+    var showsZ = false
+    var cornerBadge: String?
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            ZStack {
+                Image(systemName: baseSymbol)
+                    .font(.system(size: 34, weight: .regular))
+                if showsZ {
+                    Text("Z")
+                        .font(.system(size: 13, weight: .black, design: .rounded))
+                        .foregroundStyle(.white)
+                        .frame(width: 18, height: 18)
+                        .background(
+                            Circle().fill(Color(red: 0.427, green: 0.188, blue: 0.796))
+                        )
+                        .offset(y: 2)
+                }
+            }
+            if let cornerBadge {
+                Image(systemName: cornerBadge)
+                    .font(.system(size: 13, weight: .bold))
+                    .offset(x: 8, y: 8)
+            }
+        }
+        .frame(height: 46)
     }
 }
 
