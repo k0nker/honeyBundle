@@ -92,6 +92,7 @@ struct WelcomeView: View {
                             WelcomeTileButton(
                                 title: "New zimPkg Project",
                                 baseSymbol: "shippingbox",
+                                showsZ: true,
                                 cornerBadge: "plus",
                                 action: model.newPackageProject)
                             Spacer()
@@ -121,8 +122,9 @@ struct WelcomeView: View {
 
                 Spacer(minLength: 0)
             }
+            .frame(maxHeight: .infinity)
 
-            Spacer()
+            Spacer(minLength: 0)
 
             if let status = model.statusMessage {
                 Text(status)
@@ -132,7 +134,7 @@ struct WelcomeView: View {
             }
         }
         .padding(32)
-        .frame(minWidth: 700, minHeight: 480)
+        .frame(minWidth: 700, minHeight: 640)
         .sheet(isPresented: $model.showCreateSheet) {
             CreateArchiveSheet(model: model)
         }
@@ -199,28 +201,26 @@ struct WelcomeTileGlyph: View {
     var cornerBadge: String?
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            ZStack {
-                Image(systemName: baseSymbol)
-                    .font(.system(size: 34, weight: .regular))
+        ZStack {
+            Image(systemName: baseSymbol)
+                .font(.system(size: 34, weight: .regular))
+            HStack(alignment: .bottom) {
                 if showsZ {
                     Text("Z")
-                        .font(.system(size: 13, weight: .black, design: .rounded))
+                        .font(.system(size: 11, weight: .black, design: .rounded))
                         .foregroundStyle(.white)
-                        .frame(width: 18, height: 18)
+                        .frame(width: 16, height: 16)
                         .background(
                             Circle().fill(Color(red: 0.427, green: 0.188, blue: 0.796))
                         )
-                        .offset(y: 2)
+                }
+                Spacer(minLength: 0)
+                if let cornerBadge {
+                    Image(systemName: cornerBadge)
+                        .font(.system(size: 13, weight: .bold))
                 }
             }
-            if let cornerBadge {
-                Image(systemName: cornerBadge)
-                    .font(.system(size: 13, weight: .bold))
-                    .offset(x: 8, y: 8)
-            }
         }
-        .frame(height: 46)
     }
 }
 
