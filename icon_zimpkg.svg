@@ -20,11 +20,6 @@
       <stop offset="100%" stop-color="#1D4ED8" stop-opacity="0.3" />
     </linearGradient>
 
-    <!-- Drop Shadow for the Document Sheet -->
-    <filter id="docShadow" x="-15%" y="-10%" width="130%" height="130%">
-      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#0F172A" flood-opacity="0.28" />
-    </filter>
-
     <!-- Cast Shadow Under the Folded Dog-Ear onto the Page -->
     <filter id="foldDropShadow" x="-30%" y="-20%" width="160%" height="160%">
       <feDropShadow dx="-8" dy="12" stdDeviation="10" flood-color="#071936" flood-opacity="0.45" />
@@ -32,7 +27,7 @@
   </defs>
 
   <!-- 1. Blue Xcode-Style Document Sheet with True 45° Folded Corner -->
-  <g filter="url(#docShadow)">
+  <g>
     <path d="M 244 96 
              L 612 96 
              L 812 296 
