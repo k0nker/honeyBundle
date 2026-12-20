@@ -201,7 +201,6 @@ final class ExploreTableNSView: NSTableView,
             .data(using: .utf8)!
         let item = NSPasteboardItem()
         item.setData(data, forType: .zimzipEntry)
-        ZimDragLog.write("[zimdrag] dragStart archive=\(model.url.path) paths=\(paths)")
         return item
     }
 
@@ -299,7 +298,6 @@ final class ExploreTableNSView: NSTableView,
                 .map(String.init)
             guard parts.count >= 2 else { return false }
             let paths = Array(parts.dropFirst())
-            ZimDragLog.write("[zimdrag] internalDrop folder=\(folder) paths=\(paths)")
             var conflicts: [String] = []
             MainActor.assumeIsolated {
                 conflicts = model.internalMoveConflicts(paths: paths, intoFolder: folder)
@@ -328,7 +326,6 @@ final class ExploreTableNSView: NSTableView,
         if let urls = pasteboard.readObjects(forClasses: [NSURL.self],
                                              options: [.urlReadingFileURLsOnly: true])
             as? [URL], !urls.isEmpty {
-            ZimDragLog.write("[zimdrag] finderDrop folder=\(folder) count=\(urls.count)")
             var conflicts: [String] = []
             MainActor.assumeIsolated {
                 conflicts = model.droppedFileConflicts(urls: urls, intoFolder: folder)
@@ -430,7 +427,6 @@ final class ExploreTableNSView: NSTableView,
             lineY = bounds.height - 1
         }
         dragTargetFolder = folder
-        ZimDragLog.write("[zimdrag] dropUpdate row=\(rowIndex) folder=\(folder)")
 
         // Insertion line, indented so it starts exactly where entry names
         // render (indent + chevron gutter + icon + gap), with a small

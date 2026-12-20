@@ -29,11 +29,9 @@ struct ArchiveItemDrag: Transferable {
         // path so an internal drop can move the entry. No process is spawned.
         ProxyRepresentation(
             exporting: { item in
-                ZimDragLog.write("[zimdrag] proxyExport \(item.debugSummary)")
                 return item.archivePath + Self.fieldSeparator + item.entryPath
             },
             importing: { text in
-                ZimDragLog.write("[zimdrag] proxyImport \(text)")
                 let parts = text.split(separator: Character(Self.fieldSeparator),
                                        maxSplits: 1,
                                        omittingEmptySubsequences: false)
