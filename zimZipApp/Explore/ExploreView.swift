@@ -15,26 +15,24 @@ struct ExploreView: View {
     }
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
-            sidebar
-                .navigationSplitViewColumnWidth(min: 200, ideal: 240)
-        } detail: {
-            // The status-bar inset belongs on the detail pane: attached to the
-            // outer split view it never reserved space inside the Table, so
-            // the last row scrolled underneath the bar.
+        HStack(spacing: 0) {
+            if columnVisibility != .detailOnly {
+                sidebar
+                    .frame(minWidth: 200, idealWidth: 240, maxWidth: 300)
+                    .frame(maxHeight: .infinity)
+
+                Rectangle()
+                    .fill(Color.primary.opacity(0.22))
+                    .frame(width: 1)
+                    .allowsHitTesting(false)
+            }
+
+            // Reserve status-bar height inside the detail pane so the final
+            // table row can scroll above it.
             detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .safeAreaInset(edge: .bottom) {
                     statusBar
-                }
-                // The split view draws no visible divider on this OS version,
-                // so paint a seam along the detail pane's leading edge. A
-                // bare Divider() would orient horizontally inside the overlay,
-                // so draw an explicit vertical hairline instead.
-                .overlay(alignment: .leading) {
-                    Rectangle()
-                        .fill(Color.primary.opacity(0.22))
-                        .frame(width: 1)
-                        .allowsHitTesting(false)
                 }
         }
         // The title stays the same length whether or not there are pending
@@ -95,16 +93,14 @@ struct ExploreView: View {
               : "Add existing files or folders to the archive")
 
         Button {
-            if let node = model.node(forPath: model.selectedFolderPath) {
-                presentExport(for: node)
-            }
+            presentExport(paths: model.selectedEntryIDs.sorted())
         } label: {
             Label("Export", systemImage: "square.and.arrow.up")
         }
-        .disabled(model.state != .loaded || model.selectedFolderPath.isEmpty)
-        .help(model.selectedFolderPath.isEmpty
-              ? "Select a folder to export it"
-              : "Export the current folder to a folder on disk")
+        .disabled(model.state != .loaded || model.selectedEntryIDs.isEmpty)
+        .help(model.selectedEntryIDs.isEmpty
+              ? "Select a file or folder in the explorer to export it"
+              : "Export the selected file or folder to a folder on disk")
     }
 
     ToolbarSpacer(.fixed)
@@ -132,7 +128,6 @@ struct ExploreView: View {
               : "Reload the archive listing")
     }
 }
-.toolbar(removing: .sidebarToggle)
         .task { await model.load() }
     }
 
@@ -330,7 +325,7 @@ struct ExploreView: View {
                              currentFolder: model.selectedFolderPath,
                              onRename: { presentRename(for: $0) },
                              onDelete: { presentDelete(for: $0) },
-                             onExport: { presentExport(for: $0) })
+                             onExport: { presentExport(paths: [$0.path]) })
             if rows.isEmpty {
                 Text("This folder is empty.")
                     .foregroundStyle(.secondary)
@@ -339,41 +334,49 @@ struct ExploreView: View {
         }
     }
 
-    /// Writes one entry out to a folder chosen by the user (the replacement
-    /// for dragging entries out to Finder, which a proxy-only drag payload
-    /// cannot serve). Pending renames resolve to the on-disk path and the
-    /// result is relabeled; unsaved additions copy their source file.
+    /// Writes the selected entries out to a folder chosen by the user.
+    /// Pending renames resolve to the on-disk path and the result is
+    /// relabeled; unsaved additions copy their source file.
     @MainActor
-    private func presentExport(for node: ArchiveTreeNode) {
+    private func presentExport(paths: [String]) {
+        guard !paths.isEmpty else { return }
+        let names = paths.map { ($0 as NSString).lastPathComponent }
+        let subject = names.count == 1 ? "“\(names[0])”"
+                                       : "\(names.count) items"
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.prompt = "Export"
-        panel.message = "Choose a folder to export “\(node.name)” into"
+        panel.message = "Choose a folder to export \(subject) into"
         guard panel.runModal() == .OK, let destination = panel.url else { return }
 
-        let entryPath = node.path
-        let onDiskPath = model.onDiskPath(for: entryPath)
-        let unsavedSource = model.unsavedSourceURL(for: entryPath)
-        let newFolder = model.isUnsavedNewFolder(entryPath)
+        let specs = paths.map { path in
+            (entryPath: path,
+             onDiskPath: model.onDiskPath(for: path),
+             unsavedSource: model.unsavedSourceURL(for: path),
+             newFolder: model.isUnsavedNewFolder(path))
+        }
         let archivePath = model.url.path
 
         Task {
             do {
-                let produced = try await EntryExporter.export(
-                    entryPath: entryPath,
-                    onDiskEntryPath: onDiskPath,
-                    unsavedSourceURL: unsavedSource,
-                    stagesEmptyFolder: newFolder,
-                    archivePath: archivePath,
-                    to: destination)
+                var produced: [URL] = []
+                for spec in specs {
+                    produced.append(try await EntryExporter.export(
+                        entryPath: spec.entryPath,
+                        onDiskEntryPath: spec.onDiskPath,
+                        unsavedSourceURL: spec.unsavedSource,
+                        stagesEmptyFolder: spec.newFolder,
+                        archivePath: archivePath,
+                        to: destination))
+                }
                 await MainActor.run {
-                    NSWorkspace.shared.activateFileViewerSelecting([produced])
+                    NSWorkspace.shared.activateFileViewerSelecting(produced)
                 }
             } catch {
                 let alert = NSAlert()
-                alert.messageText = "Could not export “\(node.name)”"
+                alert.messageText = "Could not export \(subject)"
                 alert.informativeText = error.localizedDescription
                 alert.alertStyle = .warning
                 alert.addButton(withTitle: "OK")

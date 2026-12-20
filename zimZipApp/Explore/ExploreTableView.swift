@@ -376,9 +376,11 @@ final class ExploreTableNSView: NSTableView,
     }
 
     private func hasDropPayload(_ pasteboard: NSPasteboard) -> Bool {
-        pasteboard.canReadObject(forClasses: [NSURL.self],
-                                 options: [.urlReadingFileURLsOnly: true])
-            || pasteboard.availableType(from: [.zimzipEntry]) != nil
+        // The internal type is checked first because it is plain data;
+        // file URLs are checked after it for Finder drops.
+        if pasteboard.availableType(from: [.zimzipEntry]) != nil { return true }
+        return pasteboard.canReadObject(forClasses: [NSURL.self],
+                                        options: [.urlReadingFileURLsOnly: true])
     }
 
     private func operation(for pasteboard: NSPasteboard) -> NSDragOperation {

@@ -99,15 +99,7 @@ final class ExploreWindowManager {
         enforceDefaultSize()
         DispatchQueue.main.async(execute: enforceDefaultSize)
 
-        // SwiftUI's `.toolbar(removing: .sidebarToggle)` is a no-op in this
-        // AppKit-hosted window, so strip the system-provided toggle (and its
-        // separator) ourselves — the ExploreView supplies its own toggle.
-        // SwiftUI populates the bridged toolbar asynchronously and may
-        // re-add the item whenever the split view updates, so the strip also
-        // runs on every window update (see ExploreWindowCloseDelegate).
-        stripSystemSidebarToggle(from: window)
         delegate.onWindowUpdate = {
-            stripSystemSidebarToggle(from: window)
             enforceDefaultSize()
         }
     }
@@ -132,23 +124,6 @@ final class ExploreWindowManager {
 /// One-shot boolean flag safe to capture in a `@Sendable` closure.
 private final class OneShotFlag: @unchecked Sendable {
     var isSet = false
-}
-
-/// Removes SwiftUI's system sidebar-toggle item (and the split-view
-/// separator that follows it) from the window's bridged NSToolbar.
-@MainActor
-private func stripSystemSidebarToggle(from window: NSWindow) {
-    guard let toolbar = window.toolbar else { return }
-    let unwanted: Set<String> = [
-        "com.apple.SwiftUI.navigationSplitView.toggleSidebar",
-    ]
-    for item in toolbar.items.reversed() {
-        let id = item.itemIdentifier.rawValue
-        let isSeparator = id.hasPrefix("com.apple.SwiftUI.splitViewSeparator")
-        if unwanted.contains(id) || isSeparator {
-            toolbar.removeItem(at: toolbar.items.firstIndex(of: item)!)
-        }
-    }
 }
 
 /// Removes the window from the manager's registry when it closes.

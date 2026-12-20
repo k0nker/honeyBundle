@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import AppKit
 import ArchiveKit
 import ToolRegistry
 
@@ -11,9 +12,8 @@ import ToolRegistry
 /// closures run when the drag session *starts*, so a `FileRepresentation`
 /// here would block every internal drag on a 7z/bsdtar extraction process —
 /// that was the cause of drag stalls, selection rubber-band races, and CPU
-/// spikes. Files dragged in from Finder arrive through a separate
-/// `dropDestination(for: URL.self)` on the window, and writing an entry back
-/// out to disk is the explicit "Export…" action (see `EntryExporter`).
+/// spikes. Files dragged in from Finder arrive through the table's drop
+/// handling. The "Export…" action is how entries leave the app.
 struct ArchiveItemDrag: Transferable {
     let archivePath: String
     let entryPath: String
@@ -61,6 +61,23 @@ enum EntryExporter {
                        stagesEmptyFolder: Bool,
                        archivePath: String,
                        to destination: URL) async throws -> URL {
+        try await Task.detached(priority: .userInitiated) {
+            try exportSync(entryPath: entryPath,
+                           onDiskEntryPath: onDiskEntryPath,
+                           unsavedSourceURL: unsavedSourceURL,
+                           stagesEmptyFolder: stagesEmptyFolder,
+                           archivePath: archivePath,
+                           to: destination)
+        }.value
+    }
+
+    /// Synchronous core of `export`.
+    static func exportSync(entryPath: String,
+                           onDiskEntryPath: String?,
+                           unsavedSourceURL: URL?,
+                           stagesEmptyFolder: Bool,
+                           archivePath: String,
+                           to destination: URL) throws -> URL {
         let finalURL = destination.appendingPathComponent(entryPath)
 
         // Entries that exist only as pending mutations are not on disk in the
@@ -90,14 +107,11 @@ enum EntryExporter {
                 throw ArchiveWriteError.failed(
                     "Install The Unarchiver to export RAR entries: brew install unar")
             }
-            let result = try await Task.detached(priority: .userInitiated) {
-                let runner = ProcessRunner()
-                return try runner.run(executable: unarPath,
-                                      arguments: ["-o", destination.path,
-                                                  "-D", "-f", archivePath,
-                                                  sourcePath],
-                                      timeout: .seconds(300))
-            }.value
+            let result = try ProcessRunner().run(executable: unarPath,
+                                                 arguments: ["-o", destination.path,
+                                                             "-D", "-f", archivePath,
+                                                             sourcePath],
+                                                 timeout: .seconds(300))
             guard result.succeeded else {
                 throw ArchiveWriteError.failed(
                     "Could not export '\(entryPath)': \(result.errorText)")
@@ -112,26 +126,20 @@ enum EntryExporter {
 
         let result: ProcessResult
         if format?.isTarVariant == true, let tar = registry.locate(ToolCatalog.tar) {
-            result = try await Task.detached(priority: .userInitiated) {
-                let runner = ProcessRunner()
-                return try runner.run(executable: tar.path,
-                                      arguments: ["-xf", archivePath,
-                                                  "-C", destination.path,
-                                                  sourcePath],
-                                      timeout: .seconds(300))
-            }.value
+            result = try ProcessRunner().run(executable: tar.path,
+                                             arguments: ["-xf", archivePath,
+                                                         "-C", destination.path,
+                                                         sourcePath],
+                                             timeout: .seconds(300))
         } else {
             guard let sevenZip = registry.locate(ToolCatalog.sevenZip) else {
                 throw ArchiveWriteError.missingSevenZip
             }
-            result = try await Task.detached(priority: .userInitiated) {
-                let runner = ProcessRunner()
-                return try runner.run(executable: sevenZip.path,
-                                      arguments: ["x", "-y",
-                                                  "-o" + destination.path,
-                                                  archivePath, sourcePath],
-                                      timeout: .seconds(300))
-            }.value
+            result = try ProcessRunner().run(executable: sevenZip.path,
+                                             arguments: ["x", "-y",
+                                                         "-o" + destination.path,
+                                                         archivePath, sourcePath],
+                                             timeout: .seconds(300))
         }
         guard result.succeeded else {
             throw ArchiveWriteError.failed(
@@ -164,3 +172,4 @@ enum EntryExporter {
             ? sibling : nil
     }
 }
+

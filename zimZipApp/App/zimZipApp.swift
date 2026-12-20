@@ -80,6 +80,12 @@ struct ZimMainMenuCommands: Commands {
                 WelcomeModel.shared.clonePackage()
             }
         }
+
+        CommandGroup(after: .windowArrangement) {
+            Button("Show Welcome Screen") {
+                WelcomeWindowManager.open()
+            }
+        }
     }
 }
 
