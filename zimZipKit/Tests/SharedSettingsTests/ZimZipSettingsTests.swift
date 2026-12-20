@@ -86,4 +86,39 @@ struct ZimZipSettingsTests {
         settings.resetToDefaults()
         #expect(settings.extraSearchDirectories == [])
     }
+
+    @Test func themeRoundTripAndReset() {
+        let defaults = makeDefaults()
+        var settings = ZimZipSettings(defaults: defaults)
+        #expect(settings.theme == .system)
+        settings.theme = .dark
+        var reopened = ZimZipSettings(defaults: defaults)
+        #expect(reopened.theme == .dark)
+        reopened.theme = .light
+        #expect(ZimZipSettings(defaults: defaults).theme == .light)
+        reopened.resetToDefaults()
+        #expect(reopened.theme == .system)
+    }
+
+    @Test func invalidThemeFallsBackToSystem() {
+        let defaults = makeDefaults()
+        defaults.set("sepia", forKey: "settings.theme")
+        let settings = ZimZipSettings(defaults: defaults)
+        #expect(settings.theme == .system)
+    }
+
+    @Test func exploreWindowDefaultSizeRoundTrip() {
+        let defaults = makeDefaults()
+        var settings = ZimZipSettings(defaults: defaults)
+        #expect(settings.exploreWindowWidth == ZimZipSettings.defaultExploreWindowWidth)
+        #expect(settings.exploreWindowHeight == ZimZipSettings.defaultExploreWindowHeight)
+        settings.exploreWindowWidth = 1300
+        settings.exploreWindowHeight = 820
+        let reopened = ZimZipSettings(defaults: defaults)
+        #expect(reopened.exploreWindowWidth == 1300)
+        #expect(reopened.exploreWindowHeight == 820)
+        reopened.resetToDefaults()
+        #expect(reopened.exploreWindowWidth == ZimZipSettings.defaultExploreWindowWidth)
+        #expect(reopened.exploreWindowHeight == ZimZipSettings.defaultExploreWindowHeight)
+    }
 }

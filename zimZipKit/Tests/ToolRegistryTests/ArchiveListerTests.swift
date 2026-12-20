@@ -1,0 +1,165 @@
+import Testing
+import Foundation
+@testable import ToolRegistry
+
+struct ArchiveListParserTests {
+
+    // MARK: 7z -slt
+
+    static let sevenZipOutput = """
+    Listing archive: sample.7z
+
+    Path = sample.7z
+    Properties = ....
+
+    ----------------
+    Path = readme.txt
+    Flags = R...
+    Size = 12
+    Packed Size = 8
+    Modified = 2026-12-18 10:30:00
+    Attributes = ....A
+    Encrypted = -
+
+    Path = docs/
+    Flags = D....
+    Size = 0
+    Packed Size = 0
+    Modified = 2026-12-17 08:00:00
+    Attributes = D.......
+    Encrypted = -
+
+    Path = docs/notes.md
+    Size = 34
+    Packed Size = 20
+    Modified = 2026-12-16 06:15:30
+    Attributes = ....A
+    Encrypted = -
+
+    Path = secret.bin
+    Size = 100
+    Packed Size = 100
+    Encrypted = +
+
+    ----------------
+    4 files, 0 directories
+
+    """
+
+    @Test func parseSevenZipBasic() {
+        let parsed = ArchiveLister.parseSevenZipList(Self.sevenZipOutput)
+        #expect(parsed.entries.count == 4)
+        #expect(parsed.encryptedHeader == true)
+
+        let readme = parsed.entries.first { $0.path == "readme.txt" }
+        #expect(readme != nil)
+        #expect(readme?.uncompressedSize == 12)
+        #expect(readme?.compressedSize == 8)
+        #expect(readme?.isDirectory == false)
+        #expect(readme?.isEncrypted == false)
+        #expect(readme?.depth == 0)
+
+        let docs = parsed.entries.first { $0.path == "docs/" }
+        #expect(docs?.isDirectory == true)
+
+        let notes = parsed.entries.first { $0.path == "docs/notes.md" }
+        #expect(notes?.depth == 1)
+        #expect(notes?.modified == ArchiveLister.parseSevenZipDate("2026-12-16 06:15:30"))
+
+        let secret = parsed.entries.first { $0.path == "secret.bin" }
+        #expect(secret?.isEncrypted == true)
+    }
+
+    @Test func parseSevenZipDateIsUTC() {
+        let date = ArchiveLister.parseSevenZipDate("2026-12-18 10:30:00")
+        #expect(date != nil)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        #expect(formatter.string(from: date!) == "2026-12-18 10:30:00")
+    }
+
+    // MARK: unzip -l
+
+    static let unzipOutput = """
+    Archive:  sample.zip
+      Length      Date    Time    Name
+    ---------  ---------- -----   ----
+           12  2026-12-18 10:30   readme.txt
+            0  2026-12-17 08:00   docs/
+           34  2026-12-16 06:15   docs/notes.md
+         1234  2026-12-15 09:45   a file with spaces.txt
+    ---------                     -------
+         1280                     4 files
+
+    """
+
+    @Test func parseUnzipBasic() {
+        let entries = ArchiveLister.parseUnzipList(Self.unzipOutput)
+        #expect(entries.count == 4)
+
+        #expect(entries[0].path == "readme.txt")
+        #expect(entries[0].uncompressedSize == 12)
+        #expect(entries[0].compressedSize == -1)
+        #expect(entries[0].modified != nil)
+
+        #expect(entries[1].path == "docs")
+        #expect(entries[1].isDirectory == true)
+
+        #expect(entries[3].path == "a file with spaces.txt")
+        #expect(entries[3].uncompressedSize == 1234)
+    }
+
+    @Test func parseUnzipIgnoresNoise() {
+        let entries = ArchiveLister.parseUnzipList("""
+        Archive:  empty.zip
+        Archive:  not an entry line
+          Length      Date    Time    Name
+        ---------  ---------- -----   ----
+        ---------                     -------
+             0                     0 files
+        """)
+        #expect(entries.isEmpty)
+    }
+
+    // MARK: tar tvf
+
+    @Test func parseTarBasic() {
+        let now = Date()
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MMM d HH:mm"
+        let stamp = formatter.string(from: now) // e.g. "Dec 19 04:00"
+        let parts = stamp.split(separator: " ")
+        let line = "drwxr-xr-x  0 blake  staff  1024 \(parts[0]) \(parts[1]) \(parts[2]) docs/"
+        let fileLine = "-rw-r--r--  1 blake  staff   12 \(parts[0]) \(parts[1]) \(parts[2]) readme.txt"
+        let spaced = "-rw-r--r--  1 blake  staff   12 \(parts[0]) \(parts[1]) \(parts[2]) a file with spaces.txt"
+
+        let entries = ArchiveLister.parseTarList(line + "\n" + fileLine + "\n" + spaced)
+        #expect(entries.count == 3)
+        #expect(entries[0].path == "docs")
+        #expect(entries[0].isDirectory == true)
+        #expect(entries[0].uncompressedSize == 1024)
+        #expect(entries[1].path == "readme.txt")
+        #expect(entries[1].isDirectory == false)
+        #expect(entries[1].uncompressedSize == 12)
+        #expect(entries[2].path == "a file with spaces.txt")
+    }
+
+    @Test func parseTarOldFileShowsYear() {
+        let line = "-rw-r--r--  1 blake  staff   5 Dec 25  1998 old.txt"
+        let entries = ArchiveLister.parseTarList(line)
+        #expect(entries.count == 1)
+        #expect(entries[0].path == "old.txt")
+        #expect(entries[0].modified != nil)
+        let year = Calendar(identifier: .gregorian).component(
+            .year, from: entries[0].modified!)
+        #expect(year == 1998)
+    }
+
+    @Test func parseTarSkipsGarbage() {
+        #expect(ArchiveLister.parseTarList("not a tar line").isEmpty)
+        #expect(ArchiveLister.parseTarList("").isEmpty)
+        #expect(ArchiveLister.parseTarList("??? ??? ?? ?? ?? ?? ?? ?? x").isEmpty)
+    }
+}

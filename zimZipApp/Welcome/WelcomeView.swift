@@ -134,7 +134,7 @@ struct WelcomeView: View {
             }
         }
         .padding(32)
-        .frame(minWidth: 600, minHeight: 600)
+        .frame(minWidth: 450, minHeight: 600)
         .sheet(isPresented: $model.showCreateSheet) {
             CreateArchiveSheet(model: model)
         }

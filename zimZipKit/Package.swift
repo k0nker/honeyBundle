@@ -14,7 +14,7 @@ let package = Package(
     targets: [
         .target(name: "ArchiveKit"),
         .target(name: "ToolRegistry", dependencies: ["ArchiveKit"]),
-        .target(name: "SharedSettings"),
+        .target(name: "SharedSettings", dependencies: ["ArchiveKit"]),
         .testTarget(name: "ArchiveKitTests", dependencies: ["ArchiveKit"]),
         .testTarget(name: "ToolRegistryTests", dependencies: ["ToolRegistry"]),
         .testTarget(name: "SharedSettingsTests", dependencies: ["SharedSettings"]),

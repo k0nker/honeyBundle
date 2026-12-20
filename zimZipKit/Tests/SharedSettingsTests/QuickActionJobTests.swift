@@ -65,4 +65,14 @@ struct QuickActionJobTests {
         #expect(QuickActionJob.parse(URL(string: "https://example.com")!) == nil)
         #expect(QuickActionJob.parse(URL(string: "zimzip-quickaction://bogus")!) == nil)
     }
+
+    @Test func hostMatchingIsCaseInsensitive() throws {
+        // URL hosts are case-insensitive (RFC 3986 §3.2.2); a delivered
+        // URL may arrive with a lowercased host.
+        let url = try #require(
+            URL(string: "zimzip-quickaction://openarchive?file=%2Ftmp%2Fmy.7z"))
+        let parsed = try #require(QuickActionJob.parse(url))
+        #expect(parsed.kind == .openArchive)
+        #expect(parsed.files.first?.path == "/tmp/my.7z")
+    }
 }

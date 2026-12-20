@@ -20,8 +20,7 @@ final class QuickActionProvider: NSObject, NSExtensionRequestHandling {
             return
         }
 
-        var collected: [URL] = []
-        let lock = NSLock()
+        let collector = URLCollector()
         let group = DispatchGroup()
 
         for item in items {
@@ -29,17 +28,16 @@ final class QuickActionProvider: NSObject, NSExtensionRequestHandling {
                 continue
             }
             group.enter()
-            item.loadObject(ofClass: URL.self) { url, _ in
+            _ = item.loadObject(ofClass: URL.self) { url, _ in
                 if let url {
-                    lock.lock()
-                    collected.append(url)
-                    lock.unlock()
+                    collector.add(url)
                 }
                 group.leave()
             }
         }
 
         group.notify(queue: .main) {
+            let collected = collector.allURLs
             guard !collected.isEmpty else {
                 context.completeRequest(returningItems: nil)
                 return
@@ -52,5 +50,25 @@ final class QuickActionProvider: NSObject, NSExtensionRequestHandling {
             }
             context.completeRequest(returningItems: nil)
         }
+    }
+}
+
+/// Lock-protected URL collector. The loadObject completion handlers run on
+/// arbitrary queues, so a plain captured `var` is not safe (and not
+/// concurrency-check-clean); the class box keeps mutation centralized.
+private final class URLCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var urls: [URL] = []
+
+    func add(_ url: URL) {
+        lock.lock()
+        urls.append(url)
+        lock.unlock()
+    }
+
+    var allURLs: [URL] {
+        lock.lock()
+        defer { lock.unlock() }
+        return urls
     }
 }
