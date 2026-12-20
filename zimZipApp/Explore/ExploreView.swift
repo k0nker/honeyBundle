@@ -616,7 +616,9 @@ struct ExploreView: View {
                 Divider().frame(height: 12)
                 Text("\(listing.entries.count) entries")
                 Divider().frame(height: 12)
-                Text(Self.formatBytes(listing.totalUncompressedSize))
+                Text("Compressed: \(Self.formatBytes(listing.totalCompressedSize))")
+                Divider().frame(height: 12)
+                Text("Uncompressed: \(Self.formatBytes(listing.totalUncompressedSize))")
                 Divider().frame(height: 12)
                 Text("via \(URL(fileURLWithPath: listing.toolPath).lastPathComponent)")
                 if listing.hasEncryptedContent {

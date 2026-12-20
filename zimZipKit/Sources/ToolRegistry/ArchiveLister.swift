@@ -50,7 +50,8 @@ public struct ArchiveLister: Sendable {
                 forPath: archiveURL.lastPathComponent)
             let entry = ArchiveEntry(path: outName)
             return ArchiveListing(format: format, entries: [entry],
-                                  toolPath: "")
+                                  toolPath: "",
+                                  archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
         }
 
         let path = targetURL.path
@@ -69,7 +70,8 @@ public struct ArchiveLister: Sendable {
             return ArchiveListing(format: format,
                                   entries: parsed.entries,
                                   hasEncryptedContent: parsed.hasEncrypted,
-                                  toolPath: lsarPath)
+                                  toolPath: lsarPath,
+                                  archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
         }
 
         // Tar variants go to bsdtar FIRST: it sees through the compression
@@ -80,18 +82,21 @@ public struct ArchiveLister: Sendable {
             let output = try run(tar.path, ["tvf", path], tool: "tar")
             return ArchiveListing(format: format,
                                   entries: Self.parseTarList(output),
-                                  toolPath: tar.path)
+                                  toolPath: tar.path,
+                                  archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
         }
         // 7z handles everything else — uniform output across formats.
         if let sevenZip = installed[ToolCatalog.sevenZip] {
-            return try listWithSevenZip(sevenZip.path, archive: path, format: format)
+            return try listWithSevenZip(sevenZip.path, archive: path, format: format,
+                                        archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
         }
         // Fallbacks per container family.
         if format == .zip, let unzip = installed[ToolCatalog.unzip] {
             let output = try run(unzip.path, ["-l", path], tool: "unzip")
             return ArchiveListing(format: format,
                                   entries: Self.parseUnzipList(output),
-                                  toolPath: unzip.path)
+                                  toolPath: unzip.path,
+                                  archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
         }
         throw ArchiveListError.missingTool(format.displayName)
     }
@@ -100,14 +105,23 @@ public struct ArchiveLister: Sendable {
 
     private func listWithSevenZip(_ toolPath: String,
                                   archive: String,
-                                  format: ArchiveFormat) throws -> ArchiveListing {
+                                  format: ArchiveFormat,
+                                  archiveSizeOnDisk: Int64) throws -> ArchiveListing {
         // -slt = technical (machine-readable) listing format.
         let output = try run(toolPath, ["l", "-slt", archive], tool: "7z")
         let parsed = Self.parseSevenZipList(output)
         return ArchiveListing(format: format,
                               entries: parsed.entries,
                               hasEncryptedContent: parsed.encryptedHeader,
-                              toolPath: toolPath)
+                              toolPath: toolPath,
+                              archiveSizeOnDisk: archiveSizeOnDisk)
+    }
+
+    /// Size of a file on disk in bytes; -1 when it cannot be determined.
+    static func onDiskSize(of url: URL) -> Int64 {
+        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
+              let size = values.fileSize else { return -1 }
+        return Int64(size)
     }
 
     private func run(_ toolPath: String,

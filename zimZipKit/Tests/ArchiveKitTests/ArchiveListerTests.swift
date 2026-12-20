@@ -68,3 +68,44 @@ struct ArchiveFormatTests {
     }
 }
 
+
+struct ArchiveListingSizeTests {
+
+    @Test func compressedTotalSumsPackedSizes() {
+        let listing = ArchiveListing(
+            format: .zip,
+            entries: [
+                ArchiveEntry(path: "a.txt", uncompressedSize: 1000, compressedSize: 400),
+                ArchiveEntry(path: "b.txt", uncompressedSize: 2000, compressedSize: 600),
+                ArchiveEntry(path: "dir/", isDirectory: true),
+                ArchiveEntry(path: "c.bin", uncompressedSize: 500, compressedSize: -1)
+            ],
+            toolPath: "/bin/7z",
+            archiveSizeOnDisk: 5000)
+        #expect(listing.totalCompressedSize == 1000)
+        #expect(listing.totalUncompressedSize == 3500)
+    }
+
+    @Test func compressedTotalFallsBackToArchiveSizeForTarballs() {
+        // tar listing: no per-entry packed sizes; the whole file's size is
+        // the compressed figure (tar + gzip/xz/zstd wrapper).
+        let listing = ArchiveListing(
+            format: .tarGz,
+            entries: [
+                ArchiveEntry(path: "a.txt", uncompressedSize: 10_240),
+                ArchiveEntry(path: "b.txt", uncompressedSize: 20_480)
+            ],
+            toolPath: "/usr/bin/tar",
+            archiveSizeOnDisk: 8192)
+        #expect(listing.totalCompressedSize == 8192)
+        #expect(listing.totalUncompressedSize == 30_720)
+    }
+
+    @Test func compressedTotalUnknownWhenNothingReported() {
+        let listing = ArchiveListing(
+            format: .tar,
+            entries: [ArchiveEntry(path: "a.txt", uncompressedSize: 10)],
+            toolPath: "/usr/bin/tar")
+        #expect(listing.totalCompressedSize == -1)
+    }
+}

@@ -50,21 +50,43 @@ public struct ArchiveListing: Sendable, Equatable {
     public let hasEncryptedContent: Bool
     /// Absolute path of the tool that produced the listing.
     public let toolPath: String
+    /// Size of the archive file(s) on disk; -1 when unknown. Used as the
+    /// compressed total for formats whose tools report no per-entry packed
+    /// size (tarballs, RAR via lsar, standalone compression streams).
+    public let archiveSizeOnDisk: Int64
 
     public init(format: ArchiveFormat,
                 entries: [ArchiveEntry],
                 hasEncryptedContent: Bool = false,
-                toolPath: String) {
+                toolPath: String,
+                archiveSizeOnDisk: Int64 = -1) {
         self.format = format
         self.entries = entries
         self.hasEncryptedContent = hasEncryptedContent
         self.toolPath = toolPath
+        self.archiveSizeOnDisk = archiveSizeOnDisk
     }
 
     public var totalUncompressedSize: Int64 {
         entries.filter { !$0.isDirectory }
             .map { max($0.uncompressedSize, 0) }
             .reduce(0, +)
+    }
+
+    /// Total compressed size.
+    ///
+    /// Per-file containers (zip, 7z) report a packed size per entry, so the
+    /// sum of those is the most informative figure. Formats that cannot
+    /// attribute compression per file (tar + xz/gzip/zstd wrappers, RAR)
+    /// fall back to the archive's size on disk, which is exactly what the
+    /// whole-file compression layer produced. -1 when neither is known.
+    public var totalCompressedSize: Int64 {
+        let packedSizes = entries.filter { !$0.isDirectory && $0.compressedSize >= 0 }
+            .map(\.compressedSize)
+        if !packedSizes.isEmpty {
+            return packedSizes.reduce(0, +)
+        }
+        return archiveSizeOnDisk
     }
 }
 
