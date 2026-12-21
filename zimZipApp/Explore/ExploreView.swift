@@ -211,9 +211,12 @@ struct ExploreView: View {
 
     // MARK: - Save / reload flows
 
-    /// Offers Replace-current vs Save-As when there are pending changes.
-    /// A format change (D3) skips the Replace option entirely: the result
-    /// is always a new file with the new format's extension.
+    /// Offers Save-As plus an atomic Replace-current whenever there are
+    /// pending changes. When the format/tool pair can edit natively, an
+    /// extra "Modify In Place" option mutates the original file directly
+    /// (no working copy, no swap). A format change (D3) skips the Replace
+    /// options entirely: the result is always a new file with the new
+    /// format's extension.
     @MainActor
     private func presentSave() async {
         guard model.hasChanges else { return }
@@ -247,27 +250,37 @@ struct ExploreView: View {
         }
         let alert = NSAlert()
         alert.messageText = "Save changes to “\(model.url.lastPathComponent)”"
-        if model.canModifyInPlace {
+        // Captured once so the modal's button layout and its handling
+        // below can never disagree.
+        let canModifyInPlace = model.canModifyInPlace
+        if canModifyInPlace {
             alert.informativeText = model.pendingMutations.isEmpty
                 ? "The archive can be modified in place."
-                : "Modify the original archive directly, or write the result to a new file?"
+                : "Edit the archive in place, replace the original atomically, or write the result to a new file?"
             alert.addButton(withTitle: "Save As…")
-            alert.addButton(withTitle: "Modify Original")
+            alert.addButton(withTitle: "Modify In Place")
+            alert.addButton(withTitle: "Replace Original")
         } else {
             alert.informativeText = "The current changes require rebuilding the archive. zimZip will atomically replace the original, or you can Save As a separate file."
             alert.addButton(withTitle: "Save As…")
             alert.addButton(withTitle: "Replace Original")
-        }
-        let cancel = alert.addButton(withTitle: "Cancel")
-        if !model.canModifyInPlace {
             alert.buttons[1].hasDestructiveAction = true
         }
+        let cancel = alert.addButton(withTitle: "Cancel")
         cancel.hasDestructiveAction = false
 
         switch alert.runModal() {
         case .alertFirstButtonReturn:
             await saveAsNewFile()
         case .alertSecondButtonReturn:
+            if canModifyInPlace {
+                await model.save(destination: nil, inPlace: true)
+            } else {
+                await model.save(destination: nil)
+            }
+            reportSaveFailureIfNeeded()
+        case .alertThirdButtonReturn where canModifyInPlace:
+            // Atomic replace: copy, mutate, rollback-safe swap.
             await model.save(destination: nil)
             reportSaveFailureIfNeeded()
         default:

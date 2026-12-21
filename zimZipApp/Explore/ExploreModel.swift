@@ -986,12 +986,17 @@ final class ExploreModel {
     /// original archive; otherwise the result is written to `destination`
     /// ("Save As") and the returned URL is the new file to keep editing.
     ///
+    /// `inPlace` asks for the original file to be modified directly
+    /// (no working copy, no atomic swap). It is only honored when the
+    /// save can natively modify in place — anything else (rebuild, Save
+    /// As) degrades to the normal paths.
+    ///
     /// When the options pane drifted from the loaded baseline, the save
     /// rebuilds the archive (extract → re-create with the chosen tool and
     /// options) instead of editing in place — settings baked into an
     /// archive cannot be changed retroactively (W9).
     @discardableResult
-    func save(destination: URL?) async -> URL? {
+    func save(destination: URL?, inPlace: Bool = false) async -> URL? {
         guard !isReadOnly, hasChanges else { return nil }
         savePhase = .saving
         let mutations = pendingMutations
@@ -1038,7 +1043,10 @@ final class ExploreModel {
                                               to: archiveURL,
                                               destinationURL: target,
                                               rebuildPlan: rebuildPlan,
-                                              sourcePassword: attemptPassword)
+                                              sourcePassword: attemptPassword,
+                                              inPlace: inPlace
+                                                  && rebuildPlan == nil
+                                                  && target == nil)
                 }
             }.value
             switch result {

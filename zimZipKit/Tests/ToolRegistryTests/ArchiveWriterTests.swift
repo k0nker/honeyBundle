@@ -589,6 +589,107 @@ struct ArchiveWriterTests {
         #expect(!paths.contains("beta.txt"))
     }
 
+    // MARK: - True in-place editing
+
+    /// `inPlace: true` mutates the original file directly: every mutation
+    /// lands at the original path.
+    @Test func inPlaceEditMutatesOriginalDirectly() throws {
+        guard let sevenZip = sevenZipPath() else { return }
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let archive = try makeBaseArchive(in: dir, sevenZip: sevenZip)
+
+        let extra = dir.appendingPathComponent("delta.txt")
+        try "delta contents".write(to: extra, atomically: true, encoding: .utf8)
+
+        let saved = try ArchiveWriter().apply(
+            mutations: [
+                .add(sourceURL: extra, targetPath: "delta.txt"),
+                .rename(fromPath: "beta.txt", toPath: "renamed-beta.txt"),
+                .remove(targetPath: "sub/gamma.txt"),
+            ],
+            to: archive,
+            inPlace: true)
+
+        #expect(saved == archive)
+        let paths = try listedPaths(archive)
+        #expect(paths.contains("alpha.txt"))
+        #expect(paths.contains("delta.txt"))
+        #expect(paths.contains("renamed-beta.txt"))
+        #expect(!paths.contains("beta.txt"))
+        #expect(!paths.contains("sub/gamma.txt"))
+    }
+
+    /// 7z replaces the file while updating it, which would reset the
+    /// creation date to "now". The in-place path must restore the date
+    /// the archive had before the save.
+    @Test func inPlaceEditRestoresCreationDate() throws {
+        guard let sevenZip = sevenZipPath() else { return }
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let archive = try makeBaseArchive(in: dir, sevenZip: sevenZip)
+
+        // Backdate the archive to 1993, like a file with history.
+        let old = Date(timeIntervalSince1970: 725818000)
+        try FileManager.default.setAttributes([.creationDate: old],
+                                              ofItemAtPath: archive.path)
+
+        let extra = dir.appendingPathComponent("delta.txt")
+        try "delta contents".write(to: extra, atomically: true, encoding: .utf8)
+        _ = try ArchiveWriter().apply(
+            mutations: [.add(sourceURL: extra, targetPath: "delta.txt")],
+            to: archive,
+            inPlace: true)
+
+        let after = try FileManager.default
+            .attributesOfItem(atPath: archive.path)[.creationDate] as? Date
+        #expect(after != nil)
+        if let after {
+            #expect(abs(after.timeIntervalSince(old)) < 2)
+        }
+    }
+
+    /// A "Save As" destination wins over `inPlace`: the original stays
+    /// untouched and the mutated result lands at the destination.
+    @Test func inPlaceWithDestinationWritesToDestination() throws {
+        guard let sevenZip = sevenZipPath() else { return }
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let archive = try makeBaseArchive(in: dir, sevenZip: sevenZip)
+
+        let destination = dir.appendingPathComponent("saved.7z")
+        let saved = try ArchiveWriter().apply(
+            mutations: [.remove(targetPath: "alpha.txt")],
+            to: archive,
+            destinationURL: destination,
+            inPlace: true)
+
+        #expect(saved == destination)
+        let destPaths = try listedPaths(destination)
+        #expect(!destPaths.contains("alpha.txt"))
+        // The original is untouched.
+        let originalPaths = try listedPaths(archive)
+        #expect(originalPaths.contains("alpha.txt"))
+    }
+
+    /// tar variants are a single compressed stream — 7z cannot edit them
+    /// in place, so `inPlace: true` must throw instead of no-oping.
+    @Test func inPlaceEditRejectsTarVariant() throws {
+        guard sevenZipPath() != nil else { return }
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let archive = try makeTarXzArchive(in: dir)
+
+        #expect(throws: ArchiveWriteError.self) {
+            _ = try ArchiveWriter().apply(
+                mutations: [.remove(targetPath: "alpha.txt")],
+                to: archive,
+                inPlace: true)
+        }
+        // The archive is untouched after the rejection.
+        #expect(try listedPaths(archive).contains("alpha.txt"))
+    }
+
     private func makeJunkArchive(in dir: URL, sevenZip: String) throws -> URL {
         try "alpha contents".write(to: dir.appendingPathComponent("alpha.txt"),
                                    atomically: true, encoding: .utf8)

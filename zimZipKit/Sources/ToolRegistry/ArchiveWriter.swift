@@ -52,10 +52,15 @@ public enum ArchiveWriteError: Error, LocalizedError, Equatable {
 
 /// Applies add / remove / rename mutations to an archive through 7-Zip.
 ///
-/// Strategy: copy the original to a working file, mutate the working copy
+/// Default strategy: copy the original to a working file, mutate the copy
 /// with `7z a` / `7z d` / `7z rn`, verify the result still lists, then
 /// place it — either replacing the original (with a rollback-safe backup)
-/// or at a "Save As" destination. The original is never mutated in place.
+/// or at a "Save As" destination. With `apply(inPlace: true)` and no
+/// destination, the mutations run directly against the original instead,
+/// skipping zimZip's full copy of it — the win matters for large archives,
+/// where the copy would double the disk writes. 7z still rewrites the file
+/// internally (new inode), so the original creation date is captured
+/// first and restored afterwards.
 public struct ArchiveWriter: Sendable {
 
     /// Formats whose binaries cannot mutate an existing archive in place
@@ -156,13 +161,19 @@ public struct ArchiveWriter: Sendable {
     ///   - sourcePassword: the password of an already-encrypted original
     ///     archive, needed to unpack or edit it. New passwords for the
     ///     result belong in `rebuildPlan.options.password`.
+    ///   - inPlace: when true and `destinationURL` is nil, mutate the
+    ///     original file directly instead of copy-mutate-swap. Only
+    ///     honored for formats 7z can edit in place (see
+    ///     `canModifyInPlace`); a "Save As" destination or a rebuild plan
+    ///     takes precedence, and tar variants throw.
     /// - Returns: the URL of the saved archive.
     @discardableResult
     public func apply(mutations: [ArchiveMutation],
                       to archiveURL: URL,
                       destinationURL: URL? = nil,
                       rebuildPlan: ArchiveRebuildPlan? = nil,
-                      sourcePassword: String? = nil) throws -> URL {
+                      sourcePassword: String? = nil,
+                      inPlace: Bool = false) throws -> URL {
         guard !mutations.isEmpty || rebuildPlan != nil else {
             throw ArchiveWriteError.emptyMutations
         }
@@ -202,6 +213,16 @@ public struct ArchiveWriter: Sendable {
                                    destinationURL: destinationURL)
         }
 
+        // True in-place path: mutate the user's file directly, skipping
+        // the working copy and the atomic swap. A "Save As" destination
+        // always wins — inPlace only applies to replaces.
+        if inPlace, destinationURL == nil {
+            return try applyInPlace(mutations: mutations,
+                                    archiveURL: archiveURL,
+                                    workDir: workDir,
+                                    sourcePassword: sourcePassword)
+        }
+
         let workingCopy = workDir.appendingPathComponent(archiveURL.lastPathComponent)
         try fileManager.copyItem(at: archiveURL, to: workingCopy)
 
@@ -234,45 +255,102 @@ public struct ArchiveWriter: Sendable {
             guard let sevenZip = registry.locate(ToolCatalog.sevenZip) else {
                 throw ArchiveWriteError.missingSevenZip
             }
-            if stripMacOSFiles {
-                try stripJunkEntries(sevenZipPath: sevenZip.path,
-                                     workDir: workDir,
-                                     workingCopy: workingCopy,
-                                     password: sourcePassword)
-            }
-            let before = (try? ArchiveLister().list(workingCopy,
-                                                    password: sourcePassword).entries) ?? []
-            for mutation in mutations {
-                try runMutation(sevenZipPath: sevenZip.path,
-                                workDir: workDir,
-                                workingCopy: workingCopy,
-                                mutation: mutation,
-                                password: sourcePassword)
-            }
-            // Some containers accept `7z a/d/rn` with exit 0 yet leave the
-            // archive untouched; verify each mutation actually landed.
-            try verifyMutations(mutations: mutations,
-                                before: before,
-                                workingCopy: workingCopy,
-                                password: sourcePassword)
-
-            // Verify the mutated archive still lists before placing it.
-            let verify = try runner.run(executable: sevenZip.path,
-                                        arguments: ["l"]
-                                            + Self.sevenZipPasswordArgs(sourcePassword)
-                                            + [workingCopy.path],
-                                        timeout: .seconds(120))
-            guard verify.succeeded else {
-                throw ArchiveWriteError.failed(
-                    "The modified archive could not be read back: "
-                    + verify.errorText.trimmedTail)
-            }
+            try mutateWithSevenZip(sevenZipPath: sevenZip.path,
+                                   workDir: workDir,
+                                   target: workingCopy,
+                                   mutations: mutations,
+                                   password: sourcePassword)
             resultArchive = workingCopy
         }
 
         return try placeResult(workingCopy: resultArchive,
                                originalURL: archiveURL,
                                destinationURL: destinationURL)
+    }
+
+    // MARK: - In-place editing
+
+    /// Mutates `archiveURL` directly: no working copy, no swap. This is
+    /// the cheap path for large archives — skipping zimZip's own copy of
+    /// the original halves the total disk writes, since 7z rewrites the
+    /// archive internally either way.
+    ///
+    /// 7z replaces the file during its internal update (new inode), which
+    /// resets the creation date to "now", so the original creation date
+    /// is captured up front and restored once the mutations land.
+    private func applyInPlace(mutations: [ArchiveMutation],
+                              archiveURL: URL,
+                              workDir: URL,
+                              sourcePassword: String?) throws -> URL {
+        let format = ArchiveFormat.format(forFileName: archiveURL.lastPathComponent)
+        if let format, format.isTarVariant {
+            // A tar.* is one compressed stream: 7z cannot see inside it,
+            // so in-place editing is not possible (the copy path rebuilds).
+            throw ArchiveWriteError.failed(
+                "'\(format.displayName)' archives cannot be edited in "
+                + "place — 7z cannot see inside a single compressed stream.")
+        }
+        guard let sevenZip = registry.locate(ToolCatalog.sevenZip) else {
+            throw ArchiveWriteError.missingSevenZip
+        }
+        let originalCreation = try FileManager.default
+            .attributesOfItem(atPath: archiveURL.path)[.creationDate] as? Date
+        try mutateWithSevenZip(sevenZipPath: sevenZip.path,
+                               workDir: workDir,
+                               target: archiveURL,
+                               mutations: mutations,
+                               password: sourcePassword)
+        // Best effort: a failed metadata restore must not fail a save
+        // whose mutations already landed.
+        if let originalCreation {
+            try? FileManager.default.setAttributes([.creationDate: originalCreation],
+                                                   ofItemAtPath: archiveURL.path)
+        }
+        return archiveURL
+    }
+
+    /// The shared 7z edit pipeline: strip junk → snapshot the listing →
+    /// apply each mutation → verify each landed → confirm the result
+    /// still lists. `target` is either the working copy or the original
+    /// file itself.
+    private func mutateWithSevenZip(sevenZipPath: String,
+                                    workDir: URL,
+                                    target: URL,
+                                    mutations: [ArchiveMutation],
+                                    password: String?) throws {
+        if stripMacOSFiles {
+            try stripJunkEntries(sevenZipPath: sevenZipPath,
+                                 workDir: workDir,
+                                 archive: target,
+                                 password: password)
+        }
+        let before = (try? ArchiveLister().list(target,
+                                                password: password).entries) ?? []
+        for mutation in mutations {
+            try runMutation(sevenZipPath: sevenZipPath,
+                            workDir: workDir,
+                            archive: target,
+                            mutation: mutation,
+                            password: password)
+        }
+        // Some containers accept `7z a/d/rn` with exit 0 yet leave the
+        // archive untouched; verify each mutation actually landed.
+        try verifyMutations(mutations: mutations,
+                            before: before,
+                            archive: target,
+                            password: password)
+
+        // Verify the mutated archive still lists before it is placed.
+        let verify = try runner.run(executable: sevenZipPath,
+                                    arguments: ["l"]
+                                        + Self.sevenZipPasswordArgs(password)
+                                        + [target.path],
+                                    timeout: .seconds(120))
+        guard verify.succeeded else {
+            throw ArchiveWriteError.failed(
+                "The modified archive could not be read back: "
+                + verify.errorText.trimmedTail)
+        }
     }
 
     // MARK: - Rebuild (extract → re-create)
@@ -748,9 +826,9 @@ public struct ArchiveWriter: Sendable {
     /// containers where 7z exits 0 but leaves the archive untouched.
     private func verifyMutations(mutations: [ArchiveMutation],
                                  before: [ArchiveEntry],
-                                 workingCopy: URL,
+                                 archive: URL,
                                  password: String?) throws {
-        guard let after = try? ArchiveLister().list(workingCopy,
+        guard let after = try? ArchiveLister().list(archive,
                                                     password: password).entries else {
             return
         }
@@ -791,15 +869,15 @@ public struct ArchiveWriter: Sendable {
         }
     }
 
-    /// Removes pre-existing macOS metadata entries from the working copy
+    /// Removes pre-existing macOS metadata entries from the archive
     /// (Settings → Behavior → "Strip macOS Files"). Paths holding
     /// 7z wildcard characters are left alone — `7z d` would treat them as
     /// patterns and could delete unrelated entries.
     private func stripJunkEntries(sevenZipPath: String,
                                   workDir: URL,
-                                  workingCopy: URL,
+                                  archive: URL,
                                   password: String?) throws {
-        let entries = (try? ArchiveLister().list(workingCopy,
+        let entries = (try? ArchiveLister().list(archive,
                                                  password: password).entries) ?? []
         let junk = entries.map(\.path).filter { path in
             guard Self.isMacOSMetadata(name: (path as NSString).lastPathComponent)
@@ -809,7 +887,7 @@ public struct ArchiveWriter: Sendable {
         guard !junk.isEmpty else { return }
         try runSevenZip(sevenZipPath,
                         ["d"] + Self.sevenZipPasswordArgs(password)
-                            + [workingCopy.path] + junk,
+                            + [archive.path] + junk,
                         currentDirectory: workDir,
                         action: "strip macOS metadata")
     }
@@ -818,36 +896,36 @@ public struct ArchiveWriter: Sendable {
 
     private func runMutation(sevenZipPath: String,
                              workDir: URL,
-                             workingCopy: URL,
+                             archive: URL,
                              mutation: ArchiveMutation,
                              password: String?) throws {
-        // Always reference the working copy by absolute path: mutations run
+        // Always reference the archive by absolute path: mutations run
         // with varied working directories (e.g. the add stage root) and a
         // relative name would silently operate on a fresh empty archive.
-        let archive = workingCopy.path
+        let archivePath = archive.path
         let pwd = Self.sevenZipPasswordArgs(password)
         switch mutation {
         case .add(let sourceURL, let targetPath):
             try runAdd(sevenZipPath: sevenZipPath,
                        workDir: workDir,
-                       archive: archive,
+                       archive: archivePath,
                        sourceURL: sourceURL,
                        targetPath: targetPath,
                        password: password)
         case .remove(let targetPath):
             try runSevenZip(sevenZipPath,
-                            ["d"] + pwd + [archive, targetPath],
+                            ["d"] + pwd + [archivePath, targetPath],
                             currentDirectory: workDir,
                             action: "remove '\(targetPath)'")
         case .rename(let fromPath, let toPath):
             try runSevenZip(sevenZipPath,
-                            ["rn"] + pwd + [archive, fromPath, toPath],
+                            ["rn"] + pwd + [archivePath, fromPath, toPath],
                             currentDirectory: workDir,
                             action: "rename '\(fromPath)' → '\(toPath)'")
         case .createFolder(let targetPath):
             try runCreateFolder(sevenZipPath: sevenZipPath,
                                 workDir: workDir,
-                                archive: archive,
+                                archive: archivePath,
                                 targetPath: targetPath,
                                 password: password)
         }
