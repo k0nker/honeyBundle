@@ -83,7 +83,7 @@ struct SettingsView: View {
                 // new pane's height (macOS 26 animates content-driven
                 // resizes), then fade the content in at its settled
                 // position. Opacity doesn't affect layout, so the window
-                // still sizes from the pane's fixed frame.
+                // still sizes from the new pane's natural frame.
                 // Both writes must share one animation transaction — an
                 // un-animated write batched into the same update kills the
                 // window's resize animation and the window snaps.
@@ -104,10 +104,24 @@ struct SettingsView: View {
     var body: some View {
         TabView(selection: selection) {
             ForEach(Pane.allCases) { pane in
-                pane.content
-                    .frame(width: Pane.windowWidth,
-                           height: pane.contentHeight)
-                    .opacity(contentVisible ? 1 : 0)
+                ZStack(alignment: .top) {
+                    pane.content
+                    // Min-height floor via a hidden sizer instead of
+                    // .frame(minHeight:): a minHeight frame latches onto the
+                    // concrete height TabView proposes (the window's current
+                    // content height), so the pane's natural height never
+                    // propagates and the window sticks at the floor. The
+                    // ZStack reports the max of the content's natural height
+                    // and the sizer's, which TabView then passes to the
+                    // window — the glide between pane heights keeps working.
+                    Color.clear
+                        .frame(width: 1, height: Pane.minContentHeight)
+                        .fixedSize()
+                        .allowsHitTesting(false)
+                }
+                .frame(width: Pane.windowWidth)
+                .padding(.bottom, Pane.bottomPadding)
+                .opacity(contentVisible ? 1 : 0)
                     .tabItem {
                         Label(pane.title, systemImage: pane.systemImage)
                     }
@@ -380,12 +394,9 @@ struct GeneralSettingsPane: View {
                 SettingsNote(text: """
                 Default explore window size, from \(Int(ZimZipSettings.minExploreWindowWidth))×\(Int(ZimZipSettings.minExploreWindowHeight)) up to \(Int(ZimZipSettings.maxExploreWindowWidth))×\(Int(ZimZipSettings.maxExploreWindowHeight)). Applies to windows opened from now on. Archives you have already opened keep the size zimZip last remembered for them.
                 """)
-
-                Spacer(minLength: 0)
             }
         }
         .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .sheet(isPresented: $showDefaultHandlerHelp) {
             DefaultHandlerHelpSheet()
         }
@@ -483,12 +494,9 @@ struct BehaviorSettingsPane: View {
                     .pickerStyle(.radioGroup)
                     .labelsHidden()
                 }
-
-                Spacer(minLength: 0)
             }
         }
         .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func refreshExtractFolderName() {
@@ -564,49 +572,36 @@ struct ToolsSettingsPane: View {
     @StateObject private var model = ToolsModel()
     @StateObject private var settingsModel = SettingsModel()
 
+    /// Width of the left "Tool" column in the status list.
+    static let toolColumnWidth: CGFloat = 130
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Table(of: ToolDescriptor.self) {
-                TableColumn("Tool") { descriptor in
-                    HStack(spacing: 6) {
-                        Text(descriptor.displayName)
-                        if descriptor.isCritical {
-                            Text("core")
-                                .font(.caption2)
-                                .padding(.horizontal, 4)
-                                .background(.quaternary, in: .capsule)
-                        }
-                    }
+            // Column headers.
+            HStack(spacing: SettingsLayout.spacing) {
+                Text("Tool")
+                    .frame(width: Self.toolColumnWidth, alignment: .leading)
+                Text("Status")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .font(.subheadline.weight(.semibold))
+            .padding(.horizontal, 4)
+            .padding(.bottom, 6)
+
+            Divider()
+
+            // Tool rows. A plain VStack (instead of Table) so the pane has a
+            // real intrinsic height: Table is scroll-view backed and never
+            // reports a natural height, which pinned the window at the
+            // min-height floor and forced an internal scroll (the title bar
+            // flicker during pane transitions). With intrinsic rows the
+            // window always fits every tool without scrolling.
+            ForEach(Array(ToolCatalog.all.enumerated()), id: \.element.id) { index, descriptor in
+                if index > 0 {
+                    Divider()
                 }
-                TableColumn("Status") { descriptor in
-                    if let tool = model.installed[descriptor] {
-                        VStack(alignment: .leading) {
-                            Text(tool.path)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            if let version = tool.versionLine {
-                                Text(version)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                        }
-                    } else {
-                        VStack(alignment: .leading) {
-                            Text("Not found")
-                                .foregroundStyle(.secondary)
-                            if let formula = descriptor.brewFormula {
-                                Text("brew install \(formula)")
-                                    .font(.caption)
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
-                    }
-                }
-            } rows: {
-                ForEach(ToolCatalog.all) { descriptor in
-                    TableRow(descriptor)
-                }
+                ToolStatusRow(descriptor: descriptor,
+                              tool: model.installed[descriptor])
             }
 
             HStack {
@@ -638,6 +633,7 @@ struct ToolsSettingsPane: View {
             }
             .padding(8)
         }
+        .padding(20)
         .onAppear {
             if model.installed.isEmpty {
                 model.rescan(extraDirectories: settingsModel.extraSearchDirectories)
@@ -671,6 +667,59 @@ struct ToolsSettingsPane: View {
     }
 }
 
+/// One row of the Tools status list: tool name (left column) and its
+/// install status (right column). Plain stacked views so the row — and
+/// therefore the whole pane — has a natural intrinsic height.
+private struct ToolStatusRow: View {
+    let descriptor: ToolDescriptor
+    let tool: InstalledTool?
+
+    var body: some View {
+        HStack(alignment: .top, spacing: SettingsLayout.spacing) {
+            HStack(spacing: 6) {
+                Text(descriptor.displayName)
+                if descriptor.isCritical {
+                    Text("core")
+                        .font(.caption2)
+                        .padding(.horizontal, 4)
+                        .background(.quaternary, in: .capsule)
+                }
+            }
+            .frame(width: ToolsSettingsPane.toolColumnWidth,
+                   alignment: .leading)
+
+            Group {
+                if let tool {
+                    VStack(alignment: .leading) {
+                        Text(tool.path)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        if let version = tool.versionLine {
+                            Text(version)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                } else {
+                    VStack(alignment: .leading) {
+                        Text("Not found")
+                            .foregroundStyle(.secondary)
+                        if let formula = descriptor.brewFormula {
+                            Text("brew install \(formula)")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 6)
+    }
+}
+
 // MARK: - Updates pane (Sparkle, §6.1)
 
 struct UpdatesSettingsPane: View {
@@ -693,10 +742,8 @@ struct UpdatesSettingsPane: View {
                     .disabled(!updater.canCheckForUpdates)
                 }
 
-                Spacer(minLength: 0)
             }
         }
         .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }
