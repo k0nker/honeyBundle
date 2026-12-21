@@ -211,6 +211,9 @@ final class SettingsModel: ObservableObject {
     @Published var stripMacOSFiles: Bool {
         didSet { settings.stripMacOSFiles = stripMacOSFiles }
     }
+    @Published var showArchiveOptions: Bool {
+        didSet { settings.showArchiveOptions = showArchiveOptions }
+    }
     /// Per-format tool choices (`ArchiveFormat.rawValue → tool id`).
     @Published var preferredTools: [String: String] {
         didSet { settings.preferredTools = preferredTools }
@@ -229,6 +232,7 @@ final class SettingsModel: ObservableObject {
         hideWelcomeOnArchiveOpen = settings.hideWelcomeOnArchiveOpen
         showExtractionDetails = settings.showExtractionDetails
         stripMacOSFiles = settings.stripMacOSFiles
+        showArchiveOptions = settings.showArchiveOptions
         preferredTools = settings.preferredTools
     }
 
@@ -405,6 +409,14 @@ struct GeneralSettingsPane: View {
             SettingsDivider()
 
             SettingsGroup {
+                SettingsRow(label: "Show Archive Options") {
+                    Toggle("", isOn: $model.showArchiveOptions)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .fixedSize()
+                        .help("Automatically open the Archive Options shelf when an archive is opened in Explore.")
+                }
+
                 SettingsRow(label: "Window size") {
                     HStack(spacing: 8) {
                         TextField("Width", value: $model.exploreWindowWidth,

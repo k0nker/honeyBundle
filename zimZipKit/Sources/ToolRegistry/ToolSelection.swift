@@ -70,29 +70,29 @@ public enum FormatToolSupport {
     public static func tools(for format: ArchiveFormat) -> [ToolDescriptor] {
         switch format {
         case .sevenZip:
-            return [ToolCatalog.sevenZip]
+            return [ToolCatalog.sevenZip, ToolCatalog.libarchive]
         case .zip:
             // D11: 7zz is the preferred creator; the macOS built-in
             // Info-ZIP zip is the fallback, then ditto/unzip.
             return [ToolCatalog.sevenZip, ToolCatalog.zip,
-                    ToolCatalog.ditto, ToolCatalog.unzip]
+                    ToolCatalog.libarchive, ToolCatalog.ditto, ToolCatalog.unzip]
         case .tar, .tarGz, .tarBz2, .tarXz, .tarZst:
             return [ToolCatalog.tar, ToolCatalog.sevenZip]
         case .cab:
-            return [ToolCatalog.cabextract, ToolCatalog.sevenZip]
+            return [ToolCatalog.cabextract, ToolCatalog.libarchive, ToolCatalog.sevenZip]
         case .iso:
             return [ToolCatalog.xorriso, ToolCatalog.sevenZip]
         case .rar:
-            return [ToolCatalog.unar]
+            return [ToolCatalog.unar, ToolCatalog.libarchive]
         case .gzip:
-            return [ToolCatalog.gzip, ToolCatalog.pigz, ToolCatalog.sevenZip]
+            return [ToolCatalog.gzip, ToolCatalog.pigz, ToolCatalog.bsdcat, ToolCatalog.sevenZip]
         case .bzip2:
-            return [ToolCatalog.bzip2, ToolCatalog.pbzip2, ToolCatalog.sevenZip]
+            return [ToolCatalog.bzip2, ToolCatalog.pbzip2, ToolCatalog.bsdcat, ToolCatalog.sevenZip]
         case .xz, .lzma:
             // xz also decodes legacy .lzma streams.
-            return [ToolCatalog.xz, ToolCatalog.sevenZip]
+            return [ToolCatalog.xz, ToolCatalog.bsdcat, ToolCatalog.sevenZip]
         case .zstd:
-            return [ToolCatalog.zstd, ToolCatalog.sevenZip]
+            return [ToolCatalog.zstd, ToolCatalog.bsdcat, ToolCatalog.sevenZip]
         case .brotli:
             return [ToolCatalog.brotli, ToolCatalog.sevenZip]
         case .diskImage:
@@ -107,11 +107,11 @@ public enum FormatToolSupport {
         case .squashfs:
             return [ToolCatalog.mksquashfs, ToolCatalog.sevenZip]
         case .cpio:
-            return [ToolCatalog.cpio, ToolCatalog.tar]
+            return [ToolCatalog.cpio, ToolCatalog.libarchive]
         case .rpm:
-            return [ToolCatalog.rpm2cpio, ToolCatalog.cpio, ToolCatalog.tar, ToolCatalog.sevenZip]
+            return [ToolCatalog.libarchive, ToolCatalog.cpio, ToolCatalog.sevenZip]
         case .arDeb:
-            return [ToolCatalog.ar, ToolCatalog.tar, ToolCatalog.sevenZip]
+            return [ToolCatalog.ar, ToolCatalog.libarchive, ToolCatalog.sevenZip]
         case .stuffIt:
             return [ToolCatalog.unar]
         case .vhd, .vhdx, .qcow, .qcow2, .vmdk, .vdi, .msi, .msp, .nsis:

@@ -42,11 +42,11 @@ struct ToolRegistryTests {
     }
 
     @Test func extraDirectoriesTakePrecedence() throws {
-        // "tar" exists system-wide; the fake dir must win.
-        let (preferred, _) = try fakeBinDir(["tar"])
+        // "bsdtar" exists system-wide; the fake dir must win.
+        let (preferred, _) = try fakeBinDir(["bsdtar"])
         let registry = ToolRegistry(extraDirectories: [preferred.path])
         let tool = registry.locate(ToolCatalog.tar)
-        #expect(tool?.path == preferred.appendingPathComponent("tar").path)
+        #expect(tool?.path == preferred.appendingPathComponent("bsdtar").path)
     }
 
     @Test func missingToolReturnsNil() throws {
@@ -80,6 +80,22 @@ struct ToolRegistryTests {
         // tar, zip, and gzip are part of the base system on macOS.
         #expect(found[ToolCatalog.tar] != nil)
         #expect(found[ToolCatalog.gzip] != nil)
+    }
+
+    @Test func defaultSearchIncludesLibarchivePrefixes() {
+        let dirs = ToolRegistry.defaultExtraDirectories
+        #expect(dirs.contains("/opt/homebrew/opt/libarchive/bin"))
+        #expect(dirs.contains("/usr/local/opt/libarchive/bin"))
+        #expect(dirs.contains("/opt/local/libexec/libarchive/bin"))
+        #expect(dirs.contains("/opt/local/bin"))
+    }
+
+    @Test func libarchiveDescriptorsPreferPackageBinaryNames() {
+        #expect(ToolCatalog.libarchive.candidateNames == ["bsdtar", "tar"])
+        #expect(ToolCatalog.cpio.candidateNames == ["bsdcpio", "cpio"])
+        #expect(ToolCatalog.bsdcat.candidateNames == ["bsdcat"])
+        #expect(ToolCatalog.libarchive.brewFormula == "libarchive")
+        #expect(ToolCatalog.libarchive.macportsPort == "libarchive")
     }
 
     @Test func versionProbeReturnsFirstLine() throws {
@@ -152,14 +168,14 @@ struct ToolSearchPathTests {
     }
 
     @Test func extraDirectoriesTakePrecedenceOverConfiguredPath() throws {
-        let preferred = try fakeBinDir(["tar"])
+        let preferred = try fakeBinDir(["bsdtar"])
         let dir = try fakeBinDir(["fakez"])
         ToolSearchPath.setConfigured(superset(dir))
         defer { ToolSearchPath.setConfigured(nil) }
         let registry = ToolRegistry(extraDirectories: [preferred])
-        // tar resolves in the explicit override dir, not the system one.
+        // bsdtar resolves in the explicit override dir, not the system one.
         #expect(registry.locate(ToolCatalog.tar)?.path
-                == (preferred as NSString).appendingPathComponent("tar"))
+                == (preferred as NSString).appendingPathComponent("bsdtar"))
     }
 
     @Test func exactSearchDirectoriesIgnoreConfiguredPath() throws {

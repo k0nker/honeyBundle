@@ -55,6 +55,7 @@ public struct ZimZipSettings: @unchecked Sendable {
         static let hideWelcomeOnArchiveOpen = "settings.hideWelcomeOnArchiveOpen"
         static let showExtractionDetails = "settings.showExtractionDetails"
         static let stripMacOSFiles = "settings.stripMacOSFiles"
+        static let showArchiveOptions = "settings.showArchiveOptions"
         // Mirrors ToolRegistry.ToolPreferences.defaultsKey (the SharedSettings
         // target deliberately does not depend on ToolRegistry).
         static let preferredTools = "settings.preferredTools"
@@ -88,6 +89,13 @@ public struct ZimZipSettings: @unchecked Sendable {
         get { defaults.object(forKey: Keys.stripMacOSFiles) == nil
                 || defaults.bool(forKey: Keys.stripMacOSFiles) }
         set { defaults.set(newValue, forKey: Keys.stripMacOSFiles) }
+    }
+
+    /// True when every opened archive automatically shows the Archive Options
+    /// shelf. Defaults to false; the toolbar button remains available.
+    public var showArchiveOptions: Bool {
+        get { defaults.bool(forKey: Keys.showArchiveOptions) }
+        set { defaults.set(newValue, forKey: Keys.showArchiveOptions) }
     }
 
     // MARK: - Appearance
@@ -322,6 +330,7 @@ public struct ZimZipSettings: @unchecked Sendable {
         defaults.removeObject(forKey: Keys.hideWelcomeOnArchiveOpen)
         defaults.removeObject(forKey: Keys.showExtractionDetails)
         defaults.removeObject(forKey: Keys.stripMacOSFiles)
+        defaults.removeObject(forKey: Keys.showArchiveOptions)
         defaults.removeObject(forKey: Keys.preferredTools)
         defaults.removeObject(forKey: Keys.includeBetaUpdates)
     }

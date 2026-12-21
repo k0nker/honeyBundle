@@ -145,6 +145,24 @@ public struct ExtractEngine: Sendable {
                 progress: progress, shouldCancel: shouldCancel)
         }
 
+        // libarchive/bsdtar can extract nearly every container family
+        // supported by the libarchive build.  Use the native tar frontend
+        // for list/extract while respecting the user's tool preference.
+        if let chosen = FormatToolSupport.resolve(
+                for: format, installed: installed,
+                preferences: preferences),
+           format != .iso,
+           chosen.descriptor.id == ToolCatalog.libarchive.id {
+            return try runExtract(
+                toolPath: chosen.path,
+                arguments: Self.tarArgs(
+                    archive: request.archiveURL.path,
+                    destination: request.destinationURL.path,
+                    mode: request.existingFileMode),
+                request: request, family: .tar,
+                progress: progress, shouldCancel: shouldCancel)
+        }
+
         // Everything else (7z, zip, cab, plus ISO when xorriso is absent):
         // the resolved tool runs it.
         // Dedicated write tools do not imply dedicated read parsers.
@@ -359,8 +377,14 @@ public struct ExtractEngine: Sendable {
                                    progress: ((ExtractProgress) -> Void)?,
                                    shouldCancel: @escaping () -> Bool) throws -> ExtractReport {
         let descriptor = tool.descriptor
-        guard let args = Self.decompressArgs(format: format,
-                                             archive: request.archiveURL.path) else {
+        let args: [String]?
+        if descriptor.id == ToolCatalog.bsdcat.id {
+            args = [request.archiveURL.path]
+        } else {
+            args = Self.decompressArgs(format: format,
+                                      archive: request.archiveURL.path)
+        }
+        guard let args else {
             throw ExtractError.missingTool(format.displayName)
         }
 

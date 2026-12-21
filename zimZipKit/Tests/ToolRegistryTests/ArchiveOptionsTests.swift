@@ -4,6 +4,18 @@ import Foundation
 import ArchiveKit
 
 struct OptionSchemaTests {
+    @Test func replaceOriginalRequiresNativeInPlaceSupport() {
+        #expect(ArchiveWriter.canReplaceInPlace(format: .sevenZip, toolID: "7z",
+                                               optionsDirty: false, formatChanged: false))
+        #expect(ArchiveWriter.canReplaceInPlace(format: .zip, toolID: "7z",
+                                               optionsDirty: false, formatChanged: false))
+        #expect(ArchiveWriter.canReplaceInPlace(format: .tar, toolID: "libarchive",
+                                               optionsDirty: false, formatChanged: false))
+        #expect(!ArchiveWriter.canReplaceInPlace(format: .iso, toolID: "xorriso",
+                                                optionsDirty: false, formatChanged: false))
+        #expect(!ArchiveWriter.canReplaceInPlace(format: .sevenZip, toolID: "7z",
+                                                optionsDirty: true, formatChanged: false))
+    }
     @Test func sevenZipFormatExposesFullOptionSet() {
         let keys = Set(OptionSchema.schemas(for: .sevenZip, toolID: "7z").map(\.key))
         #expect(keys.contains(.compressionLevel))
@@ -273,6 +285,63 @@ struct ArchiveOptionCommandTests {
             == ["capture", "s", "o.wim", "zimZip", "--unix-data"])
     }
 
+    @Test func libarchiveSchemasExposeSupportedCreationKnobs() {
+        let zipKeys = Set(OptionSchema.schemas(for: .zip, toolID: "libarchive").map(\.key))
+        #expect(zipKeys.contains(.compressionLevel))
+        #expect(zipKeys.contains(.password))
+        #expect(zipKeys.contains(.macMetadata))
+
+        let sevenKeys = Set(OptionSchema.schemas(for: .sevenZip, toolID: "libarchive").map(\.key))
+        #expect(sevenKeys.contains(.compressionLevel))
+        #expect(sevenKeys.contains(.password))
+
+        let isoKeys = OptionSchema.schemas(for: .iso, toolID: "libarchive")
+        #expect(isoKeys.isEmpty)
+
+        let cpioKeys = Set(OptionSchema.schemas(for: .cpio, toolID: "libarchive").map(\.key))
+        #expect(cpioKeys.contains(.tarFormat))
+        #expect(cpioKeys.contains(.compressionAlgorithm))
+    }
+
+    @Test func libarchiveCommandArgumentsMatchVerifiedForms() {
+        var opts = OperationOptions()
+        opts.compressionLevel = 6
+        opts.password = "secret"
+        opts.macMetadata = true
+        opts.excludeVCS = true
+        let zipArgs = ArchiveOptionCommand.libarchiveZipArguments(
+            output: "out.zip", inputs: ["a"], options: opts)!
+        #expect(zipArgs.contains("--passphrase"))
+        #expect(zipArgs.contains("--mac-metadata"))
+        #expect(zipArgs.contains("--exclude-vcs"))
+        #expect(zipArgs.last == "a")
+
+        let sevenArgs = ArchiveOptionCommand.libarchiveSevenZipArguments(
+            output: "out.7z", inputs: ["a"], options: opts)!
+        #expect(sevenArgs.contains("--format"))
+        #expect(sevenArgs.contains("7zip"))
+        #expect(sevenArgs.last == "a")
+
+        let isoArgs = ArchiveOptionCommand.libarchiveIsoArguments(
+            output: "out.iso", inputs: ["a"], options: opts)!
+        #expect(isoArgs.contains("--format"))
+        #expect(isoArgs.contains("iso9660"))
+        #expect(isoArgs.last == "a")
+    }
+
+    @Test func dittoZipSchemaAndArguments() {
+        let keys = Set(OptionSchema.schemas(for: .zip, toolID: "ditto").map(\.key))
+        #expect(keys.contains(.compressionLevel))
+        #expect(keys.contains(.keepParent))
+        var opts = OperationOptions()
+        opts.compressionLevel = 9
+        opts.keepParent = true
+        let args = ArchiveOptionCommand.dittoZipArguments(
+            output: "out.zip", inputs: ["src"], options: opts)!
+        #expect(args == ["-c", "-k", "--zlibCompressionLevel", "9",
+                         "--keepParent", "src", "out.zip"])
+    }
+
     @Test func containerSchemasOfferExpectedKeys() {
         let isoKeys = Set(OptionSchema.schemas(for: .iso, toolID: "xorriso").map(\.key))
         #expect(isoKeys.contains(.isoVolumeID))
@@ -281,7 +350,12 @@ struct ArchiveOptionCommandTests {
         #expect(isoKeys.contains(.hfsPlus))
         #expect(isoKeys.contains(.bootImage))
         let aarKeys = Set(OptionSchema.schemas(for: .aar, toolID: "aa").map(\.key))
-        #expect(aarKeys == [.compressionAlgorithm, .threads])
+        #expect(aarKeys.contains(.compressionAlgorithm))
+        #expect(aarKeys.contains(.threads))
+        #expect(aarKeys.contains(.aaBlockSize))
+        #expect(aarKeys.contains(.aaDedup))
+        #expect(aarKeys.contains(.aaHoles))
+        #expect(aarKeys.contains(.aaChecksum))
         let wimKeys = Set(OptionSchema.schemas(for: .wim, toolID: "wimlib").map(\.key))
         #expect(wimKeys.contains(.compressionAlgorithm))
         #expect(wimKeys.contains(.wimSolid))
@@ -336,6 +410,31 @@ struct AppliedFactsParseTests {
         let facts = ArchiveOptionCommand.parseAppliedFacts(listOutput: sample)
         #expect(facts.methods == ["LZMA2:24", "AES-256"])
         #expect(facts.encrypted)
+    }
+
+    @Test func parses7zOptionsForReadback() {
+        let sample = """
+        Method = LZMA2:24
+        Solid = +
+        Dictionary Size = 8388608
+        Headers Size = 32
+        Header Encryption = +
+        Encrypted = +
+        """
+        let facts = ArchiveOptionCommand.parseAppliedFacts(listOutput: sample)
+        #expect(facts.compressionLevel == 24)
+        #expect(facts.solid == true)
+        #expect(facts.dictionarySize == 8388608)
+        #expect(facts.headerEncryption == true)
+        #expect(facts.encrypted)
+    }
+
+    @Test func lzma2DictionarySuffixIsNotCompressionLevel() {
+        let facts = ArchiveOptionCommand.parseAppliedFacts(
+            listOutput: "Method = LZMA2:96k\nSolid = +\n")
+        #expect(facts.compressionLevel == nil)
+        #expect(facts.dictionarySize == Int64(96 * 1024))
+        #expect(facts.solid == true)
     }
 
     @Test func plainArchiveIsNotEncrypted() {

@@ -114,6 +114,17 @@ final class ExploreModel {
         return selectedFormat != baselineFormat
     }
 
+    /// Replace Original is offered only when the current mutation can be
+    /// applied natively without extracting and rebuilding the archive.
+    var canReplaceInPlace: Bool {
+        guard let format = listing?.format else { return false }
+        return ArchiveWriter.canReplaceInPlace(
+            format: format,
+            toolID: selectedToolID,
+            optionsDirty: optionsDirty,
+            formatChanged: formatChanged)
+    }
+
     /// Options the selected format×tool pair actually offers (D6 — no
     /// fake options; the pane renders exactly these).
     var offeredOptions: [ToolOption] {
@@ -153,14 +164,9 @@ final class ExploreModel {
     /// dedicated first-class formats remain browse/extract-only here.
     var isReadOnly: Bool {
         guard let format = listing?.format else { return false }
-        switch format {
-        case .rar, .diskImage, .pkg, .aar, .wim, .squashfs, .cpio,
-             .rpm, .arDeb, .stuffIt, .vhd, .vhdx, .qcow, .qcow2,
-             .vmdk, .vdi, .msi, .msp, .nsis:
-            return true
-        default:
-            return false
-        }
+        let operations = ArchiveCapabilities.operations(
+            for: format, toolID: selectedToolID)
+        return !operations.contains(.create) && !operations.contains(.modify)
     }
 
     /// Folder tree rooted at the archive root node; mirrors the listing with
@@ -480,31 +486,295 @@ final class ExploreModel {
         }
     }
 
+    private func loadOptions(from facts: AppliedArchiveFacts) {
+        if let method = facts.methods.first {
+            let base = method.split(separator: ":").first.map(String.init) ?? method
+            if !base.isEmpty {
+                options.compressionMethod = base
+            }
+        }
+        if let level = facts.compressionLevel {
+            options.compressionLevel = level
+        }
+        if let solid = facts.solid {
+            options.solid = solid
+        }
+        if let dictionary = facts.dictionarySize {
+            options.dictionarySize = dictionary
+        }
+        if let headerEncryption = facts.headerEncryption {
+            options.headerEncryption = headerEncryption
+        }
+        if let format = facts.tarFormat {
+            options.tarFormat = format
+        }
+        if let blockSize = facts.blockSize {
+            options.blockSize = blockSize
+        }
+        if let volumeID = facts.isoVolumeID {
+            options.isoVolumeID = volumeID
+        }
+        if let systemID = facts.isoSystemID {
+            options.isoSystemID = systemID
+        }
+        if let publisher = facts.isoPublisherID {
+            options.isoPublisherID = publisher
+        }
+        if let application = facts.isoApplicationID {
+            options.isoApplicationID = application
+        }
+        if let preparer = facts.isoPreparerID {
+            options.isoPreparerID = preparer
+        }
+        if let copyright = facts.isoCopyrightFile {
+            options.isoCopyrightFile = copyright
+        }
+        if let abstract = facts.isoAbstractFile {
+            options.isoAbstractFile = abstract
+        }
+        if let biblio = facts.isoBiblioFile {
+            options.isoBiblioFile = biblio
+        }
+        if let isoLevel = facts.isoLevel {
+            options.isoLevel = isoLevel
+        }
+        if let joliet = facts.joliet {
+            options.joliet = joliet
+        }
+        if let rockRidge = facts.rockRidge {
+            options.rockRidge = rockRidge
+        }
+        if let hfsPlus = facts.hfsPlus {
+            options.hfsPlus = hfsPlus
+        }
+        if let bootIndex = facts.bootIndex {
+            options.wimBoot = bootIndex > 0
+        }
+        if let compression = facts.wimCompression {
+            options.compressionAlgorithm = compression
+        }
+        if let chunkSize = facts.wimChunkSize {
+            options.wimChunkSize = chunkSize
+        }
+        if let blockSize = facts.squashfsBlockSize {
+            options.blockSize = blockSize
+        }
+        if let compression = facts.squashfsCompression {
+            options.compressionAlgorithm = compression
+        }
+        if let fragments = facts.squashfsFragments {
+            options.squashfsFragments = !fragments
+        }
+        if let exports = facts.squashfsExports {
+            options.squashfsExports = exports
+        }
+        if let xattrs = facts.squashfsXattrs {
+            options.squashfsXattrs = xattrs
+        }
+        if let duplicates = facts.squashfsDuplicates {
+            options.squashfsNoDuplicates = !duplicates
+        }
+    }
+
+    private static func parseXorrisoFacts(_ text: String) -> AppliedArchiveFacts {
+        func value(_ label: String) -> String? {
+            guard let line = text.split(separator: "\n").first(where: {
+                $0.trimmingCharacters(in: .whitespaces).hasPrefix(label + ":")
+            }) else { return nil }
+            let pieces = line.split(separator: ":", maxSplits: 1)
+            guard pieces.count == 2 else { return nil }
+            let value = pieces[1].trimmingCharacters(in: .whitespaces)
+            return value.isEmpty ? nil : value
+        }
+        let lower = text.lowercased()
+        func flag(_ name: String) -> Bool? {
+            for line in text.split(separator: "\n") {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                if trimmed.hasPrefix("Indev feature: \(name)="),
+                   let last = trimmed.split(separator: "=").last {
+                    return last == "1"
+                }
+            }
+            return nil
+        }
+        var isoLevel: String?
+        for line in text.split(separator: "\n") {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("Indev feature: iso_level="),
+               let last = trimmed.split(separator: "=").last {
+                isoLevel = String(last)
+            }
+        }
+        return AppliedArchiveFacts(
+            isoVolumeID: value("Volume Id") ?? value("Volume id"),
+            isoSystemID: value("System Id"),
+            isoPublisherID: value("Publisher Id"),
+            isoApplicationID: value("App Id"),
+            isoPreparerID: value("Preparer Id"),
+            isoCopyrightFile: value("CopyrightFile"),
+            isoAbstractFile: value("Abstract File"),
+            isoBiblioFile: value("Biblio File"),
+            isoLevel: isoLevel,
+            joliet: flag("joliet") ?? lower.contains("joliet"),
+            rockRidge: flag("rockridge") ?? (lower.contains("rockridge") || lower.contains("rock ridge")),
+            hfsPlus: lower.contains("hfsplus") || lower.contains("hfs+"))
+    }
+
+    private static func parseWIMFacts(_ text: String) -> AppliedArchiveFacts {
+        func lineValue(_ label: String) -> String? {
+            text.split(separator: "\n").first(where: {
+                $0.trimmingCharacters(in: .whitespaces).hasPrefix(label + ":")
+            }).flatMap { line in
+                line.split(separator: ":", maxSplits: 1).count == 2
+                    ? line.split(separator: ":", maxSplits: 1)[1].trimmingCharacters(in: .whitespaces)
+                    : nil
+            }
+        }
+        let compression = lineValue("Compression")
+        let boot = Int(lineValue("Boot Index") ?? "")
+        let chunkText = lineValue("Chunk Size") ?? ""
+        var chunk: Int64?
+        if let number = Int64(chunkText.components(separatedBy: CharacterSet.decimalDigits.inverted).joined()),
+           !chunkText.isEmpty {
+            chunk = chunkText.lowercased().contains("m") ? number << 20 : number
+        }
+        return AppliedArchiveFacts(bootIndex: boot,
+                                   wimCompression: compression,
+                                   wimChunkSize: chunk)
+    }
+
+    private static func parseSquashFSFacts(_ text: String) -> AppliedArchiveFacts {
+        func valueAfter(_ label: String) -> String? {
+            text.split(separator: "\n").first(where: {
+                $0.contains(label)
+            }).flatMap { line in
+                line.split(separator: " ", maxSplits: 1).count == 2
+                    ? line.split(separator: " ", maxSplits: 1).last?.trimmingCharacters(in: .whitespaces)
+                    : nil
+            }
+        }
+        let lower = text.lowercased()
+        let blockText = text.split(separator: "\n").first(where: {
+            $0.contains("Block size")
+        }).flatMap { line -> Int? in
+            Int(line.components(separatedBy: CharacterSet.decimalDigits.inverted).joined())
+        }
+        let compression = valueAfter("Compression ")
+        return AppliedArchiveFacts(
+            squashfsCompression: compression,
+            squashfsBlockSize: blockText,
+            squashfsFragments: lower.contains("fragments are compressed") ||
+                               lower.contains("number of fragments"),
+            squashfsExports: lower.contains("exportable via nfs"),
+            squashfsXattrs: lower.contains("xattrs are compressed"),
+            squashfsDuplicates: lower.contains("duplicates are removed"))
+    }
+
     /// Reads back the cheap settings facts about the loaded archive (D13).
     /// Only 7z/zip containers expose queryable settings via `7z l -slt`;
     /// other formats leave `appliedFacts` nil and the pane shows defaults.
     func refreshAppliedFacts() async {
         appliedFacts = nil
-        guard let format = listing?.format,
-              format == .sevenZip || format == .zip else { return }
+        guard let format = listing?.format else { return }
         let registry = ToolRegistry()
-        guard let sevenZip = registry.locate(ToolCatalog.sevenZip) else { return }
         let archivePath = url.path
         let password = archivePassword
-        var arguments = ["l", "-slt"]
-        if let password, !password.isEmpty {
-            arguments.append("-p" + password)
+
+        if format == .sevenZip || format == .zip {
+            guard let sevenZip = registry.locate(ToolCatalog.sevenZip) else { return }
+            var arguments = ["l", "-slt"]
+            if let password, !password.isEmpty {
+                arguments.append("-p" + password)
+            }
+            arguments.append(archivePath)
+            let result = await Task.detached(priority: .utility) {
+                let runner = ProcessRunner()
+                return try? runner.run(executable: sevenZip.path,
+                                       arguments: arguments,
+                                       timeout: .seconds(60))
+            }.value
+            guard let result, result.succeeded else { return }
+            let facts = ArchiveOptionCommand.parseAppliedFacts(listOutput: result.outputText)
+            appliedFacts = facts
+            loadOptions(from: facts)
+            baselineOptions = options
+            return
         }
-        arguments.append(archivePath)
-        let result = await Task.detached(priority: .utility) {
-            let runner = ProcessRunner()
-            return try? runner.run(executable: sevenZip.path,
-                                   arguments: arguments,
-                                   timeout: .seconds(60))
-        }.value
-        guard let result, result.succeeded else { return }
-        appliedFacts = ArchiveOptionCommand.parseAppliedFacts(
-            listOutput: result.outputText)
+
+        if format == .iso,
+           let xorriso = registry.locate(ToolCatalog.xorriso) {
+            let result = await Task.detached(priority: .utility) {
+                let runner = ProcessRunner()
+                return try? runner.run(executable: xorriso.path,
+                                       arguments: ["-indev", archivePath,
+                                                   "-pvd_info",
+                                                   "-assess_indev_features", "plain",
+                                                   "-report_el_torito", "plain",
+                                                   "-end"],
+                                       timeout: .seconds(60))
+            }.value
+            guard let result, result.succeeded else { return }
+            let facts = Self.parseXorrisoFacts(result.outputText)
+            appliedFacts = facts
+            loadOptions(from: facts)
+            baselineOptions = options
+            return
+        }
+
+        if format == .cpio || format == .arDeb {
+            if let data = try? Data(contentsOf: url, options: [.mappedIfSafe]),
+               data.count >= 6 {
+                let prefix = String(bytes: data.prefix(6), encoding: .ascii)
+                var tarFormat: String?
+                if prefix == "070701" { tarFormat = "newc" }
+                else if prefix == "070702" { tarFormat = "newc" }
+                else if data.count >= 76 {
+                    tarFormat = "odc"
+                }
+                if let tarFormat {
+                    let facts = AppliedArchiveFacts(tarFormat: tarFormat)
+                    appliedFacts = facts
+                    loadOptions(from: facts)
+                    baselineOptions = options
+                }
+            }
+        }
+
+        if format == .wim,
+           let wim = registry.locate(ToolCatalog.wimlib) {
+            let result = await Task.detached(priority: .utility) {
+                let runner = ProcessRunner()
+                return try? runner.run(executable: wim.path,
+                                       arguments: ["info", archivePath],
+                                       timeout: .seconds(60))
+            }.value
+            guard let result, result.succeeded else { return }
+            let facts = Self.parseWIMFacts(result.outputText)
+            appliedFacts = facts
+            loadOptions(from: facts)
+            baselineOptions = options
+            return
+        }
+
+        if format == .squashfs {
+            let tool = registry.locate(ToolCatalog.mksquashfs)
+            guard let tool,
+                  tool.path.contains("mksquashfs") else { return }
+            let unsquashfs = (tool.path as NSString).deletingLastPathComponent
+                + "/unsquashfs"
+            guard FileManager.default.isExecutableFile(atPath: unsquashfs) else { return }
+            let result = await Task.detached(priority: .utility) {
+                let runner = ProcessRunner()
+                return try? runner.run(executable: unsquashfs,
+                                       arguments: ["-s", archivePath],
+                                       timeout: .seconds(60))
+            }.value
+            guard let result, result.succeeded else { return }
+            let facts = Self.parseSquashFSFacts(result.outputText)
+            appliedFacts = facts
+            loadOptions(from: facts)
+            baselineOptions = options
+        }
     }
 
     // MARK: - Mutations
@@ -719,7 +989,12 @@ final class ExploreModel {
         // in-place edit path at all (containers like ISO, AAR, WIM,
         // SquashFS, CPIO, and ar/deb).
         let needsRebuild = ArchiveWriter.rebuildOnlyFormats.contains(selectedFormat)
-        if isNewArchive || optionsDirty || needsRebuild {
+            || formatChanged
+        let replaceInPlace = !isNewArchive
+            && !formatChanged
+            && !optionsDirty
+            && canReplaceInPlace
+        if isNewArchive || optionsDirty || needsRebuild || !replaceInPlace {
             guard let tool = ToolCatalog.all.first(where: { $0.id == selectedToolID })
             else {
                 savePhase = .failed(

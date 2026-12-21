@@ -65,6 +65,24 @@ public struct ArchiveWriter: Sendable {
     public static let rebuildOnlyFormats: Set<ArchiveFormat> =
         [.iso, .aar, .wim, .squashfs, .cpio, .arDeb]
 
+    /// Whether Replace Original can use a native in-place mutation path
+    /// without extracting and rewriting the complete archive.
+    public static func canReplaceInPlace(format: ArchiveFormat,
+                                         toolID: String,
+                                         optionsDirty: Bool,
+                                         formatChanged: Bool) -> Bool {
+        guard !optionsDirty, !formatChanged else { return false }
+        switch (format, toolID) {
+        case (.sevenZip, "7z"),
+             (.zip, "7z"),
+             (.tar, "7z"),
+             (.tar, "libarchive"):
+            return true
+        default:
+            return false
+        }
+    }
+
     private let registry: ToolRegistry
     private let runner: ProcessRunner
     private let stripMacOSFiles: Bool
@@ -419,12 +437,53 @@ public struct ArchiveWriter: Sendable {
             try runTool(path: installed.path, arguments: arguments,
                         currentDirectory: stagingDir,
                         action: "re-create '\(outputName)'")
-        case ToolCatalog.tar.id:
-            guard let arguments = ArchiveOptionCommand.tarArguments(
-                    format: plan.targetFormat,
+        case ToolCatalog.ditto.id:
+            guard let arguments = ArchiveOptionCommand.dittoZipArguments(
                     output: output.path,
                     inputs: topLevelNames,
                     options: plan.options) else {
+                throw ArchiveWriteError.failed(
+                    "\(plan.tool.displayName) cannot create "
+                    + plan.targetFormat.displayName + " archives.")
+            }
+            try runTool(path: installed.path, arguments: arguments,
+                        currentDirectory: stagingDir,
+                        action: "re-create '\(outputName)'")
+        case ToolCatalog.libarchive.id:
+            let arguments: [String]? = {
+                switch plan.targetFormat {
+                case .tar, .tarGz, .tarBz2, .tarXz, .tarZst:
+                    return ArchiveOptionCommand.tarArguments(
+                        format: plan.targetFormat,
+                        output: output.path,
+                        inputs: topLevelNames,
+                        options: plan.options)
+                case .zip:
+                    return ArchiveOptionCommand.libarchiveZipArguments(
+                        output: output.path,
+                        inputs: topLevelNames,
+                        options: plan.options)
+                case .sevenZip:
+                    return ArchiveOptionCommand.libarchiveSevenZipArguments(
+                        output: output.path,
+                        inputs: topLevelNames,
+                        options: plan.options)
+                case .iso:
+                    return ArchiveOptionCommand.libarchiveIsoArguments(
+                        output: output.path,
+                        inputs: topLevelNames,
+                        options: plan.options)
+                case .cpio:
+                    return ArchiveOptionCommand.cpioArguments(
+                        format: plan.targetFormat,
+                        output: output.path,
+                        inputs: topLevelNames,
+                        options: plan.options)
+                default:
+                    return nil
+                }
+            }()
+            guard let arguments else {
                 throw ArchiveWriteError.failed(
                     "\(plan.tool.displayName) cannot create "
                     + plan.targetFormat.displayName + " archives.")

@@ -234,6 +234,10 @@ struct ArchiveOptionsPane: View {
         case .blockSize: return model.options.blockSize ?? fallback
         case .isoUID: return model.options.isoUID ?? fallback
         case .isoGID: return model.options.isoGID ?? fallback
+        case .squashfsUID: return model.options.squashfsUID ?? fallback
+        case .squashfsGID: return model.options.squashfsGID ?? fallback
+        case .lgwin: return model.options.lgwin ?? fallback
+        case .stripComponents: return model.options.stripComponents ?? fallback
         default: return fallback
         }
     }
@@ -248,6 +252,10 @@ struct ArchiveOptionsPane: View {
                 case .blockSize: model.options.blockSize = newValue
                 case .isoUID: model.options.isoUID = newValue
                 case .isoGID: model.options.isoGID = newValue
+                case .squashfsUID: model.options.squashfsUID = newValue
+                case .squashfsGID: model.options.squashfsGID = newValue
+                case .lgwin: model.options.lgwin = newValue
+                case .stripComponents: model.options.stripComponents = newValue
                 default: break
                 }
             })
@@ -281,6 +289,42 @@ struct ArchiveOptionsPane: View {
                 case .squashfsFragments: return model.options.squashfsFragments ?? false
                 case .squashfsXattrs: return model.options.squashfsXattrs ?? false
                 case .squashfsExports: return model.options.squashfsExports ?? false
+                case .keepParent: return model.options.keepParent ?? false
+                case .macMetadata: return model.options.macMetadata ?? false
+                case .excludeVCS: return model.options.excludeVCS ?? false
+                case .preservePermissions: return model.options.preservePermissions ?? false
+                case .preserveOwner: return model.options.preserveOwner ?? false
+                case .preserveModificationTime: return model.options.preserveModificationTime ?? false
+                case .wimACL: return model.options.wimACL ?? false
+                case .wimStrictACL: return model.options.wimStrictACL ?? false
+                case .wimRPFix: return model.options.wimRPFix ?? false
+                case .wimWIMBoot: return model.options.wimWIMBoot ?? false
+                case .wimDereference: return model.options.wimDereference ?? false
+                case .wimSnapshot: return model.options.wimSnapshot ?? false
+                case .squashfsNoDuplicates: return model.options.squashfsNoDuplicates ?? false
+                case .squashfsSparse: return model.options.squashfsSparse ?? false
+                case .aaDedup: return model.options.aaDedup ?? false
+                case .aaHoles: return model.options.aaHoles ?? false
+                case .aaIgnoreEPERM: return model.options.aaIgnoreEPERM ?? false
+                case .extreme: return model.options.extreme ?? false
+                case .ultra: return model.options.ultra ?? false
+                case .rsyncable: return model.options.rsyncable ?? false
+                case .largeWindow: return model.options.largeWindow ?? false
+                case .concatenated: return model.options.concatenated ?? false
+                case .copyStat: return model.options.copyStat ?? false
+                case .absolutePaths: return model.options.absolutePaths ?? false
+                case .archiveFFlags: return model.options.archiveFFlags ?? false
+                case .fastRead: return model.options.fastRead ?? false
+                case .keepOldFiles: return model.options.keepOldFiles ?? false
+                case .keepNewerFiles: return model.options.keepNewerFiles ?? false
+                case .numericOwner: return model.options.numericOwner ?? false
+                case .readSparse: return model.options.readSparse ?? false
+                case .safeWrites: return model.options.safeWrites ?? false
+                case .sameOwner: return model.options.sameOwner ?? false
+                case .oneFileSystem: return model.options.oneFileSystem ?? false
+                case .toStdout: return model.options.toStdout ?? false
+                case .hfsCompression: return model.options.hfsCompression ?? false
+                case .noHFSCompression: return model.options.noHFSCompression ?? false
                 default: return false
                 }
             },
@@ -310,6 +354,42 @@ struct ArchiveOptionsPane: View {
                 case .squashfsFragments: model.options.squashfsFragments = newValue
                 case .squashfsXattrs: model.options.squashfsXattrs = newValue
                 case .squashfsExports: model.options.squashfsExports = newValue
+                case .keepParent: model.options.keepParent = newValue
+                case .macMetadata: model.options.macMetadata = newValue
+                case .excludeVCS: model.options.excludeVCS = newValue
+                case .preservePermissions: model.options.preservePermissions = newValue
+                case .preserveOwner: model.options.preserveOwner = newValue
+                case .preserveModificationTime: model.options.preserveModificationTime = newValue
+                case .wimACL: model.options.wimACL = newValue
+                case .wimStrictACL: model.options.wimStrictACL = newValue
+                case .wimRPFix: model.options.wimRPFix = newValue
+                case .wimWIMBoot: model.options.wimWIMBoot = newValue
+                case .wimDereference: model.options.wimDereference = newValue
+                case .wimSnapshot: model.options.wimSnapshot = newValue
+                case .squashfsNoDuplicates: model.options.squashfsNoDuplicates = newValue
+                case .squashfsSparse: model.options.squashfsSparse = newValue
+                case .aaDedup: model.options.aaDedup = newValue
+                case .aaHoles: model.options.aaHoles = newValue
+                case .aaIgnoreEPERM: model.options.aaIgnoreEPERM = newValue
+                case .extreme: model.options.extreme = newValue
+                case .ultra: model.options.ultra = newValue
+                case .rsyncable: model.options.rsyncable = newValue
+                case .largeWindow: model.options.largeWindow = newValue
+                case .concatenated: model.options.concatenated = newValue
+                case .copyStat: model.options.copyStat = newValue
+                case .absolutePaths: model.options.absolutePaths = newValue
+                case .archiveFFlags: model.options.archiveFFlags = newValue
+                case .fastRead: model.options.fastRead = newValue
+                case .keepOldFiles: model.options.keepOldFiles = newValue
+                case .keepNewerFiles: model.options.keepNewerFiles = newValue
+                case .numericOwner: model.options.numericOwner = newValue
+                case .readSparse: model.options.readSparse = newValue
+                case .safeWrites: model.options.safeWrites = newValue
+                case .sameOwner: model.options.sameOwner = newValue
+                case .oneFileSystem: model.options.oneFileSystem = newValue
+                case .toStdout: model.options.toStdout = newValue
+                case .hfsCompression: model.options.hfsCompression = newValue
+                case .noHFSCompression: model.options.noHFSCompression = newValue
                 default: break
                 }
             })
@@ -349,6 +429,12 @@ struct ArchiveOptionsPane: View {
                 case .tarGroup: return model.options.tarGroup ?? fallback
                 case .compressionMethod: return model.options.compressionMethod ?? fallback
                 case .updateMode: return model.options.updateMode ?? fallback
+                case .aaChecksum: return model.options.aaChecksum ?? fallback
+                case .dictionary: return model.options.dictionary ?? fallback
+                case .newerThan: return model.options.newerThan ?? fallback
+                case .newerMtimeThan: return model.options.newerMtimeThan ?? fallback
+                case .zipCompressionMethod: return model.options.zipCompressionMethod ?? fallback
+                case .zipEncryptionType: return model.options.zipEncryptionType ?? fallback
                 case .compressionAlgorithm:
                     return model.options.compressionAlgorithm ?? fallback
                 default:
@@ -395,6 +481,18 @@ struct ArchiveOptionsPane: View {
                     model.options.compressionMethod = newValue.isEmpty ? nil : newValue
                 case .updateMode:
                     model.options.updateMode = newValue.isEmpty ? nil : newValue
+                case .aaChecksum:
+                    model.options.aaChecksum = newValue.isEmpty ? nil : newValue
+                case .dictionary:
+                    model.options.dictionary = newValue.isEmpty ? nil : newValue
+                case .newerThan:
+                    model.options.newerThan = newValue.isEmpty ? nil : newValue
+                case .newerMtimeThan:
+                    model.options.newerMtimeThan = newValue.isEmpty ? nil : newValue
+                case .zipCompressionMethod:
+                    model.options.zipCompressionMethod = newValue.isEmpty ? nil : newValue
+                case .zipEncryptionType:
+                    model.options.zipEncryptionType = newValue.isEmpty ? nil : newValue
                 case .compressionAlgorithm:
                     model.options.compressionAlgorithm =
                         newValue.isEmpty ? nil : newValue
@@ -412,6 +510,8 @@ struct ArchiveOptionsPane: View {
                 case .blockSize: return model.options.blockSize.map(Int64.init)
                 case .isoPadding: return model.options.isoPadding
                 case .bootLoadSize: return model.options.bootLoadSize
+                case .aaBlockSize: return model.options.aaBlockSize
+                case .wimChunkSize: return model.options.wimChunkSize
                 default: return nil
                 }
             },
@@ -422,6 +522,8 @@ struct ArchiveOptionsPane: View {
                 case .blockSize: model.options.blockSize = newValue.map(Int.init)
                 case .isoPadding: model.options.isoPadding = newValue
                 case .bootLoadSize: model.options.bootLoadSize = newValue
+                case .aaBlockSize: model.options.aaBlockSize = newValue
+                case .wimChunkSize: model.options.wimChunkSize = newValue
                 default: break
                 }
             })
@@ -460,6 +562,30 @@ struct ArchiveOptionsPane: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if let level = facts.compressionLevel {
+                Text("Compression level: \(level)").font(.caption)
+            }
+            if let solid = facts.solid {
+                Text("Solid: \(solid ? "on" : "off")").font(.caption)
+            }
+            if let volumeID = facts.isoVolumeID {
+                Text("Volume ID: \(volumeID)").font(.caption)
+            }
+            if let isoLevel = facts.isoLevel {
+                Text("ISO level: \(isoLevel)").font(.caption)
+            }
+            if let compression = facts.wimCompression {
+                Text("WIM compression: \(compression)").font(.caption)
+            }
+            if let chunk = facts.wimChunkSize {
+                Text("WIM chunk size: \(ArchiveOptionCommand.formatBytes(chunk))").font(.caption)
+            }
+            if let compression = facts.squashfsCompression {
+                Text("SquashFS compression: \(compression)").font(.caption)
+            }
+            if let block = facts.squashfsBlockSize {
+                Text("SquashFS block size: \(block)").font(.caption)
             }
             Text("Settings the archive does not expose are shown as defaults.")
                 .font(.caption2)

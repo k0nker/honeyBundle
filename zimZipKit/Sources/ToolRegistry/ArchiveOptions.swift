@@ -29,6 +29,13 @@ public enum ToolOptionKey: String, Sendable, Hashable, CaseIterable {
     case tarOwner
     case tarGroup
     case symlinks
+    case preservePermissions
+    case preserveOwner
+    case preserveModificationTime
+    case overwriteMode
+    case macMetadata
+    case excludeVCS
+    case keepParent
     case isoVolumeID
     case isoVolumeSetID
     case isoSystemID
@@ -60,9 +67,52 @@ public enum ToolOptionKey: String, Sendable, Hashable, CaseIterable {
     case wimSolid
     case wimVerify
     case wimUnixData
+    case wimACL
+    case wimStrictACL
+    case wimRPFix
+    case wimWIMBoot
+    case wimDereference
+    case wimSnapshot
+    case wimChunkSize
     case squashfsFragments
     case squashfsXattrs
     case squashfsExports
+    case squashfsNoDuplicates
+    case squashfsSparse
+    case squashfsUID
+    case squashfsGID
+    case aaBlockSize
+    case aaDedup
+    case aaHoles
+    case aaIgnoreEPERM
+    case aaChecksum
+    case extreme
+    case ultra
+    case rsyncable
+    case dictionary
+    case lgwin
+    case largeWindow
+    case concatenated
+    case copyStat
+    case absolutePaths
+    case archiveFFlags
+    case fastRead
+    case keepOldFiles
+    case keepNewerFiles
+    case numericOwner
+    case readSparse
+    case safeWrites
+    case sameOwner
+    case stripComponents
+    case includePaths
+    case newerThan
+    case newerMtimeThan
+    case oneFileSystem
+    case toStdout
+    case hfsCompression
+    case noHFSCompression
+    case zipCompressionMethod
+    case zipEncryptionType
 }
 
 // MARK: - Descriptors
@@ -142,6 +192,13 @@ public struct OperationOptions: Sendable, Equatable {
     public var tarOwner: String?
     public var tarGroup: String?
     public var symlinks: Bool?
+    public var preservePermissions: Bool?
+    public var preserveOwner: Bool?
+    public var preserveModificationTime: Bool?
+    public var overwriteMode: String?
+    public var macMetadata: Bool?
+    public var excludeVCS: Bool?
+    public var keepParent: Bool?
     /// ISO 9660 volume identifier (xorriso `-volid`).
     public var isoVolumeID: String?
     public var isoVolumeSetID: String?
@@ -177,9 +234,52 @@ public struct OperationOptions: Sendable, Equatable {
     public var wimSolid: Bool?
     public var wimVerify: Bool?
     public var wimUnixData: Bool?
+    public var wimACL: Bool?
+    public var wimStrictACL: Bool?
+    public var wimRPFix: Bool?
+    public var wimWIMBoot: Bool?
+    public var wimDereference: Bool?
+    public var wimSnapshot: Bool?
+    public var wimChunkSize: Int64?
     public var squashfsFragments: Bool?
     public var squashfsXattrs: Bool?
     public var squashfsExports: Bool?
+    public var squashfsNoDuplicates: Bool?
+    public var squashfsSparse: Bool?
+    public var squashfsUID: Int?
+    public var squashfsGID: Int?
+    public var aaBlockSize: Int64?
+    public var aaDedup: Bool?
+    public var aaHoles: Bool?
+    public var aaIgnoreEPERM: Bool?
+    public var aaChecksum: String?
+    public var extreme: Bool?
+    public var ultra: Bool?
+    public var rsyncable: Bool?
+    public var dictionary: String?
+    public var lgwin: Int?
+    public var largeWindow: Bool?
+    public var concatenated: Bool?
+    public var copyStat: Bool?
+    public var absolutePaths: Bool?
+    public var archiveFFlags: Bool?
+    public var fastRead: Bool?
+    public var keepOldFiles: Bool?
+    public var keepNewerFiles: Bool?
+    public var numericOwner: Bool?
+    public var readSparse: Bool?
+    public var safeWrites: Bool?
+    public var sameOwner: Bool?
+    public var stripComponents: Int?
+    public var includePaths: [String]
+    public var newerThan: String?
+    public var newerMtimeThan: String?
+    public var oneFileSystem: Bool?
+    public var toStdout: Bool?
+    public var hfsCompression: Bool?
+    public var noHFSCompression: Bool?
+    public var zipCompressionMethod: String?
+    public var zipEncryptionType: String?
 
     public init(compressionLevel: Int? = nil,
                 compressionMethod: String? = nil,
@@ -203,6 +303,13 @@ public struct OperationOptions: Sendable, Equatable {
                 tarOwner: String? = nil,
                 tarGroup: String? = nil,
                 symlinks: Bool? = nil,
+                preservePermissions: Bool? = nil,
+                preserveOwner: Bool? = nil,
+                preserveModificationTime: Bool? = nil,
+                overwriteMode: String? = nil,
+                macMetadata: Bool? = nil,
+                excludeVCS: Bool? = nil,
+                keepParent: Bool? = nil,
                 isoVolumeID: String? = nil,
                 isoVolumeSetID: String? = nil,
                 isoSystemID: String? = nil,
@@ -234,9 +341,52 @@ public struct OperationOptions: Sendable, Equatable {
                 wimSolid: Bool? = nil,
                 wimVerify: Bool? = nil,
                 wimUnixData: Bool? = nil,
+                wimACL: Bool? = nil,
+                wimStrictACL: Bool? = nil,
+                wimRPFix: Bool? = nil,
+                wimWIMBoot: Bool? = nil,
+                wimDereference: Bool? = nil,
+                wimSnapshot: Bool? = nil,
+                wimChunkSize: Int64? = nil,
                 squashfsFragments: Bool? = nil,
                 squashfsXattrs: Bool? = nil,
-                squashfsExports: Bool? = nil) {
+                squashfsExports: Bool? = nil,
+                squashfsNoDuplicates: Bool? = nil,
+                squashfsSparse: Bool? = nil,
+                squashfsUID: Int? = nil,
+                squashfsGID: Int? = nil,
+                aaBlockSize: Int64? = nil,
+                aaDedup: Bool? = nil,
+                aaHoles: Bool? = nil,
+                aaIgnoreEPERM: Bool? = nil,
+                aaChecksum: String? = nil,
+                extreme: Bool? = nil,
+                ultra: Bool? = nil,
+                rsyncable: Bool? = nil,
+                dictionary: String? = nil,
+                lgwin: Int? = nil,
+                largeWindow: Bool? = nil,
+                concatenated: Bool? = nil,
+                copyStat: Bool? = nil,
+                absolutePaths: Bool? = nil,
+                archiveFFlags: Bool? = nil,
+                fastRead: Bool? = nil,
+                keepOldFiles: Bool? = nil,
+                keepNewerFiles: Bool? = nil,
+                numericOwner: Bool? = nil,
+                readSparse: Bool? = nil,
+                safeWrites: Bool? = nil,
+                sameOwner: Bool? = nil,
+                stripComponents: Int? = nil,
+                includePaths: [String] = [],
+                newerThan: String? = nil,
+                newerMtimeThan: String? = nil,
+                oneFileSystem: Bool? = nil,
+                toStdout: Bool? = nil,
+                hfsCompression: Bool? = nil,
+                noHFSCompression: Bool? = nil,
+                zipCompressionMethod: String? = nil,
+                zipEncryptionType: String? = nil) {
         self.compressionLevel = compressionLevel
         self.compressionMethod = compressionMethod
         self.solid = solid
@@ -259,6 +409,13 @@ public struct OperationOptions: Sendable, Equatable {
         self.tarOwner = tarOwner
         self.tarGroup = tarGroup
         self.symlinks = symlinks
+        self.preservePermissions = preservePermissions
+        self.preserveOwner = preserveOwner
+        self.preserveModificationTime = preserveModificationTime
+        self.overwriteMode = overwriteMode
+        self.macMetadata = macMetadata
+        self.excludeVCS = excludeVCS
+        self.keepParent = keepParent
         self.isoVolumeID = isoVolumeID
         self.isoVolumeSetID = isoVolumeSetID
         self.isoSystemID = isoSystemID
@@ -290,9 +447,52 @@ public struct OperationOptions: Sendable, Equatable {
         self.wimSolid = wimSolid
         self.wimVerify = wimVerify
         self.wimUnixData = wimUnixData
+        self.wimACL = wimACL
+        self.wimStrictACL = wimStrictACL
+        self.wimRPFix = wimRPFix
+        self.wimWIMBoot = wimWIMBoot
+        self.wimDereference = wimDereference
+        self.wimSnapshot = wimSnapshot
+        self.wimChunkSize = wimChunkSize
         self.squashfsFragments = squashfsFragments
         self.squashfsXattrs = squashfsXattrs
         self.squashfsExports = squashfsExports
+        self.squashfsNoDuplicates = squashfsNoDuplicates
+        self.squashfsSparse = squashfsSparse
+        self.squashfsUID = squashfsUID
+        self.squashfsGID = squashfsGID
+        self.aaBlockSize = aaBlockSize
+        self.aaDedup = aaDedup
+        self.aaHoles = aaHoles
+        self.aaIgnoreEPERM = aaIgnoreEPERM
+        self.aaChecksum = aaChecksum
+        self.extreme = extreme
+        self.ultra = ultra
+        self.rsyncable = rsyncable
+        self.dictionary = dictionary
+        self.lgwin = lgwin
+        self.largeWindow = largeWindow
+        self.concatenated = concatenated
+        self.copyStat = copyStat
+        self.absolutePaths = absolutePaths
+        self.archiveFFlags = archiveFFlags
+        self.fastRead = fastRead
+        self.keepOldFiles = keepOldFiles
+        self.keepNewerFiles = keepNewerFiles
+        self.numericOwner = numericOwner
+        self.readSparse = readSparse
+        self.safeWrites = safeWrites
+        self.sameOwner = sameOwner
+        self.stripComponents = stripComponents
+        self.includePaths = includePaths
+        self.newerThan = newerThan
+        self.newerMtimeThan = newerMtimeThan
+        self.oneFileSystem = oneFileSystem
+        self.toStdout = toStdout
+        self.hfsCompression = hfsCompression
+        self.noHFSCompression = noHFSCompression
+        self.zipCompressionMethod = zipCompressionMethod
+        self.zipEncryptionType = zipEncryptionType
     }
 
     /// True when every field is nil/empty — the tool-default invocation.
@@ -326,6 +526,13 @@ public struct OperationOptions: Sendable, Equatable {
             tarOwner: offered.contains(.tarOwner) ? tarOwner : nil,
             tarGroup: offered.contains(.tarGroup) ? tarGroup : nil,
             symlinks: offered.contains(.symlinks) ? symlinks : nil,
+            preservePermissions: offered.contains(.preservePermissions) ? preservePermissions : nil,
+            preserveOwner: offered.contains(.preserveOwner) ? preserveOwner : nil,
+            preserveModificationTime: offered.contains(.preserveModificationTime) ? preserveModificationTime : nil,
+            overwriteMode: offered.contains(.overwriteMode) ? overwriteMode : nil,
+            macMetadata: offered.contains(.macMetadata) ? macMetadata : nil,
+            excludeVCS: offered.contains(.excludeVCS) ? excludeVCS : nil,
+            keepParent: offered.contains(.keepParent) ? keepParent : nil,
             isoVolumeID: offered.contains(.isoVolumeID) ? isoVolumeID : nil,
             isoVolumeSetID: offered.contains(.isoVolumeSetID) ? isoVolumeSetID : nil,
             isoSystemID: offered.contains(.isoSystemID) ? isoSystemID : nil,
@@ -359,9 +566,52 @@ public struct OperationOptions: Sendable, Equatable {
             wimSolid: offered.contains(.wimSolid) ? wimSolid : nil,
             wimVerify: offered.contains(.wimVerify) ? wimVerify : nil,
             wimUnixData: offered.contains(.wimUnixData) ? wimUnixData : nil,
+            wimACL: offered.contains(.wimACL) ? wimACL : nil,
+            wimStrictACL: offered.contains(.wimStrictACL) ? wimStrictACL : nil,
+            wimRPFix: offered.contains(.wimRPFix) ? wimRPFix : nil,
+            wimWIMBoot: offered.contains(.wimWIMBoot) ? wimWIMBoot : nil,
+            wimDereference: offered.contains(.wimDereference) ? wimDereference : nil,
+            wimSnapshot: offered.contains(.wimSnapshot) ? wimSnapshot : nil,
+            wimChunkSize: offered.contains(.wimChunkSize) ? wimChunkSize : nil,
             squashfsFragments: offered.contains(.squashfsFragments) ? squashfsFragments : nil,
             squashfsXattrs: offered.contains(.squashfsXattrs) ? squashfsXattrs : nil,
-            squashfsExports: offered.contains(.squashfsExports) ? squashfsExports : nil)
+            squashfsExports: offered.contains(.squashfsExports) ? squashfsExports : nil,
+            squashfsNoDuplicates: offered.contains(.squashfsNoDuplicates) ? squashfsNoDuplicates : nil,
+            squashfsSparse: offered.contains(.squashfsSparse) ? squashfsSparse : nil,
+            squashfsUID: offered.contains(.squashfsUID) ? squashfsUID : nil,
+            squashfsGID: offered.contains(.squashfsGID) ? squashfsGID : nil,
+            aaBlockSize: offered.contains(.aaBlockSize) ? aaBlockSize : nil,
+            aaDedup: offered.contains(.aaDedup) ? aaDedup : nil,
+            aaHoles: offered.contains(.aaHoles) ? aaHoles : nil,
+            aaIgnoreEPERM: offered.contains(.aaIgnoreEPERM) ? aaIgnoreEPERM : nil,
+            aaChecksum: offered.contains(.aaChecksum) ? aaChecksum : nil,
+            extreme: offered.contains(.extreme) ? extreme : nil,
+            ultra: offered.contains(.ultra) ? ultra : nil,
+            rsyncable: offered.contains(.rsyncable) ? rsyncable : nil,
+            dictionary: offered.contains(.dictionary) ? dictionary : nil,
+            lgwin: offered.contains(.lgwin) ? lgwin : nil,
+            largeWindow: offered.contains(.largeWindow) ? largeWindow : nil,
+            concatenated: offered.contains(.concatenated) ? concatenated : nil,
+            copyStat: offered.contains(.copyStat) ? copyStat : nil,
+            absolutePaths: offered.contains(.absolutePaths) ? absolutePaths : nil,
+            archiveFFlags: offered.contains(.archiveFFlags) ? archiveFFlags : nil,
+            fastRead: offered.contains(.fastRead) ? fastRead : nil,
+            keepOldFiles: offered.contains(.keepOldFiles) ? keepOldFiles : nil,
+            keepNewerFiles: offered.contains(.keepNewerFiles) ? keepNewerFiles : nil,
+            numericOwner: offered.contains(.numericOwner) ? numericOwner : nil,
+            readSparse: offered.contains(.readSparse) ? readSparse : nil,
+            safeWrites: offered.contains(.safeWrites) ? safeWrites : nil,
+            sameOwner: offered.contains(.sameOwner) ? sameOwner : nil,
+            stripComponents: offered.contains(.stripComponents) ? stripComponents : nil,
+            includePaths: offered.contains(.includePaths) ? includePaths : [],
+            newerThan: offered.contains(.newerThan) ? newerThan : nil,
+            newerMtimeThan: offered.contains(.newerMtimeThan) ? newerMtimeThan : nil,
+            oneFileSystem: offered.contains(.oneFileSystem) ? oneFileSystem : nil,
+            toStdout: offered.contains(.toStdout) ? toStdout : nil,
+            hfsCompression: offered.contains(.hfsCompression) ? hfsCompression : nil,
+            noHFSCompression: offered.contains(.noHFSCompression) ? noHFSCompression : nil,
+            zipCompressionMethod: offered.contains(.zipCompressionMethod) ? zipCompressionMethod : nil,
+            zipEncryptionType: offered.contains(.zipEncryptionType) ? zipEncryptionType : nil)
     }
 }
 
@@ -395,13 +645,22 @@ public enum OptionSchema {
         switch (format, toolID) {
         case (.sevenZip, "7z"):
             return sevenZipFormatOptions
+        case (.sevenZip, "libarchive"):
+            return libarchiveSevenZipOptions
         case (.zip, "7z"):
             return zipViaSevenZipOptions
         case (.zip, "zip"):
             return infoZipOptions
+        case (.zip, "ditto"):
+            return dittoZipOptions
+        case (.zip, "libarchive"):
+            return libarchiveZipOptions
         case (.tar, "tar"), (.tarGz, "tar"), (.tarBz2, "tar"),
              (.tarXz, "tar"), (.tarZst, "tar"):
             return tarOptions(for: format)
+        case (.tar, "libarchive"), (.tarGz, "libarchive"), (.tarBz2, "libarchive"),
+             (.tarXz, "libarchive"), (.tarZst, "libarchive"):
+            return libarchiveTarOptions(for: format)
         case (.gzip, "gzip"), (.gzip, "pigz"):
             return streamOptions(level: 1...9, threads: toolID == "pigz",
                                  keep: true)
@@ -409,11 +668,43 @@ public enum OptionSchema {
             return streamOptions(level: 1...9, threads: toolID == "pbzip2",
                                  keep: true)
         case (.xz, "xz"), (.lzma, "xz"):
-            return streamOptions(level: 0...9, threads: true, keep: true)
+            var options = streamOptions(level: 0...9, threads: true, keep: true)
+            options.append(ToolOption(key: .extreme, label: "Extreme preset",
+                                      hint: "Try higher compression settings.",
+                                      control: .toggle))
+            return options
         case (.zstd, "zstd"):
-            return streamOptions(level: 1...19, threads: true, keep: false)
+            var options = streamOptions(level: 1...19, threads: true, keep: false)
+            options.append(contentsOf:[
+                ToolOption(key: .ultra, label: "Ultra compression",
+                           hint: "Enable levels through 22.",
+                           control: .toggle),
+                ToolOption(key: .rsyncable, label: "Rsync-friendly",
+                           control: .toggle),
+                ToolOption(key: .dictionary, label: "Dictionary",
+                           hint: "Zstandard dictionary file.",
+                           control: .text),
+            ])
+            return options
         case (.brotli, "brotli"):
-            return streamOptions(level: 0...11, threads: false, keep: false)
+            var options = streamOptions(level: 0...11, threads: false, keep: false)
+            options.append(contentsOf:[
+                ToolOption(key: .lgwin, label: "Window size",
+                           hint: "LZ77 window size.",
+                           control: .level(10, 30)),
+                ToolOption(key: .dictionary, label: "Dictionary",
+                           hint: "Raw Brotli LZ77 dictionary.",
+                           control: .text),
+                ToolOption(key: .largeWindow, label: "Large-window format",
+                           hint: "Use Brotli large-window compatibility mode.",
+                           control: .toggle),
+                ToolOption(key: .concatenated, label: "Concatenated streams",
+                           control: .toggle),
+                ToolOption(key: .copyStat, label: "Copy file attributes",
+                           hint: "Keep source timestamps and permissions.",
+                           control: .toggle),
+            ])
+            return options
         case (.gzip, "7z"), (.bzip2, "7z"), (.xz, "7z"), (.lzma, "7z"),
              (.zstd, "7z"), (.brotli, "7z"):
             return [compressionLevelOption(0...9,
@@ -421,14 +712,28 @@ public enum OptionSchema {
                             + "generic codec pipeline.")]
         case (.iso, "xorriso"):
             return isoOptions
+        case (.iso, "libarchive"):
+            return libarchiveIsoOptions
         case (.aar, "aa"):
             return [
                 ToolOption(key: .compressionAlgorithm,
                            label: "Compression",
                            hint: "Apple Archive codec (`aa -a`).",
                            control: .menu(aaAlgorithms)),
+                ToolOption(key: .aaBlockSize, label: "Block size",
+                           hint: "Apple Archive compression block size.",
+                           control: .byteSizes([1<<20,4<<20,16<<20,64<<20])),
                 ToolOption(key: .threads, label: "Threads",
                            control: .level(1, 64)),
+                ToolOption(key: .aaDedup, label: "Deduplicate files",
+                           control: .toggle),
+                ToolOption(key: .aaHoles, label: "Preserve sparse holes",
+                           control: .toggle),
+                ToolOption(key: .aaIgnoreEPERM, label: "Ignore EPERM",
+                           hint: "Continue when setting file attributes is denied.",
+                           control: .toggle),
+                ToolOption(key: .aaChecksum, label: "Checksum",
+                           control: .menu(["none", "murmur64", "sha256"])),
             ]
         case (.wim, "wimlib"):
             return [
@@ -445,8 +750,28 @@ public enum OptionSchema {
                 ToolOption(key: .wimVerify, label: "Verify integrity",
                            hint: "Verify resources while writing.",
                            control: .toggle),
+                ToolOption(key: .wimChunkSize, label: "Compression chunk size",
+                           hint: "WIM compression chunk size.",
+                           control: .byteSizes([32_768, 65_536, 131_072,
+                                                262_144, 524_288, 1_048_576,
+                                                2_097_152, 4_194_304,
+                                                16_777_216, 268_435_456,
+                                                1_073_741_824])),
                 ToolOption(key: .wimUnixData, label: "Preserve Unix data",
                            hint: "Capture Unix ownership, permissions, and timestamps.",
+                           control: .toggle),
+                ToolOption(key: .wimACL, label: "Preserve ACLs",
+                           control: .toggle),
+                ToolOption(key: .wimStrictACL, label: "Require strict ACLs",
+                           control: .toggle),
+                ToolOption(key: .wimRPFix, label: "Fix absolute links",
+                           hint: "Apply WIM absolute-link fixups.",
+                           control: .toggle),
+                ToolOption(key: .wimWIMBoot, label: "WIMBoot mode",
+                           control: .toggle),
+                ToolOption(key: .wimDereference, label: "Dereference links",
+                           control: .toggle),
+                ToolOption(key: .wimSnapshot, label: "Snapshot mode",
                            control: .toggle),
                 ToolOption(key: .threads, label: "Threads",
                            control: .level(1, 64)),
@@ -470,6 +795,18 @@ public enum OptionSchema {
                 ToolOption(key: .squashfsExports, label: "Exportable image",
                            hint: "Make the image exportable via NFS.",
                            control: .toggle),
+                ToolOption(key: .squashfsNoDuplicates, label: "Disable duplicates",
+                           hint: "Disable duplicate-file detection.",
+                           control: .toggle),
+                ToolOption(key: .squashfsSparse, label: "Detect sparse files",
+                           hint: "Detect and preserve sparse file regions.",
+                           control: .toggle),
+                ToolOption(key: .squashfsUID, label: "Force UID",
+                           hint: "Set all entries to this numeric UID.",
+                   control: .level(0, 65535)),
+                ToolOption(key: .squashfsGID, label: "Force GID",
+                           hint: "Set all entries to this numeric GID.",
+                   control: .level(0, 65535)),
             ]
         case (.cpio, "cpio"):
             return [
@@ -478,6 +815,8 @@ public enum OptionSchema {
                                + "the universal modern choice).",
                            control: .menu(cpioFormats)),
             ]
+        case (.cpio, "libarchive"):
+            return libarchiveCpioOptions
         default:
             return []
         }
@@ -585,13 +924,108 @@ public enum OptionSchema {
     static let aaAlgorithms = ["lzfse", "lzma", "lz4", "lzraven",
                                "zlib", "lzbitmap", "raw"]
 
-    static let wimAlgorithms = ["none", "xpress", "maximum",
+    static let wimAlgorithms = ["none", "xpress", "lzx", "maximum",
                                 "wimlib:lzma", "wimlib:deflate"]
 
     static let squashfsAlgorithms = ["gzip", "lzo", "lz4", "xz", "zstd",
                                      "bzip2", "lzma", "deflate"]
 
     static let cpioFormats = ["newc", "odc", "pwb", "bin"]
+
+    private static let libarchiveSevenZipOptions: [ToolOption] = [
+        ToolOption(key: .compressionLevel, label: "Compression level",
+                   control: .level(0, 9)),
+        ToolOption(key: .tarFormat, label: "Archive format",
+                   hint: "libarchive 7-Zip writer.",
+                   control: .menu(["7zip"])),
+        passwordOption,
+        ToolOption(key: .excludedPaths, label: "Exclude",
+                   control: .pathList),
+        ToolOption(key: .macMetadata, label: "Preserve macOS metadata",
+                   hint: "Store macOS extended attributes and resource metadata.",
+                   control: .toggle),
+        ToolOption(key: .symlinks, label: "Follow symbolic links",
+                   hint: "Store link targets instead of the symbolic link entries.",
+                   control: .toggle),
+    ]
+
+    private static let dittoZipOptions: [ToolOption] = [
+        compressionLevelOption(0...9,
+            hint: "ZIP deflate level passed to ditto `--zlibCompressionLevel`."),
+        ToolOption(key: .macMetadata, label: "Preserve macOS metadata",
+                   hint: "Preserves resource forks, xattrs, quarantine, and ACLs.",
+                   control: .toggle),
+        ToolOption(key: .symlinks, label: "Preserve symbolic links",
+                   hint: "ditto preserves metadata and file types rather than dereferencing.",
+                   control: .toggle),
+        ToolOption(key: .keepParent, label: "Keep parent directory",
+                   hint: "Embed the source directory name in the destination archive.",
+                   control: .toggle),
+    ]
+
+    private static let libarchiveZipOptions: [ToolOption] = [
+        ToolOption(key: .compressionLevel, label: "Compression level",
+                   hint: "libarchive ZIP deflate level.",
+                   control: .level(0, 9)),
+        ToolOption(key: .zipCompressionMethod, label: "ZIP compression",
+                   hint: "libarchive ZIP module compression method.",
+                   control: .menu(["store", "deflate"])),
+        passwordOption,
+        ToolOption(key: .zipEncryptionType, label: "Encryption type",
+                   hint: "libarchive traditional ZIP or WinZip AES encryption.",
+                   control: .menu(["zipcrypt", "aes128", "aes256"])),
+        ToolOption(key: .excludedPaths, label: "Exclude",
+                   control: .pathList),
+        ToolOption(key: .excludeVCS, label: "Exclude VCS metadata",
+                   hint: "Skip Git, Mercurial, CVS, SVN, and other VCS directories.",
+                   control: .toggle),
+        ToolOption(key: .macMetadata, label: "Preserve macOS metadata",
+                   hint: "Store macOS extended attributes and resource metadata.",
+                   control: .toggle),
+        ToolOption(key: .symlinks, label: "Follow symbolic links",
+                   control: .toggle),
+    ]
+
+    private static let libarchiveIsoOptions: [ToolOption] = [
+        ToolOption(key: .blockSize, label: "Block size (512-byte records)",
+                   hint: "Usually only needed for tape-style image layouts.",
+                   control: .level(1, 126)),
+        ToolOption(key: .excludedPaths, label: "Exclude",
+                   control: .pathList),
+        ToolOption(key: .excludeVCS, label: "Exclude VCS metadata",
+                   control: .toggle),
+        ToolOption(key: .macMetadata, label: "Preserve macOS metadata",
+                   control: .toggle),
+        ToolOption(key: .acl, label: "Preserve ACLs",
+                   control: .toggle),
+        ToolOption(key: .xattr, label: "Preserve xattrs",
+                   control: .toggle),
+        ToolOption(key: .symlinks, label: "Follow symbolic links",
+                   control: .toggle),
+    ]
+
+    private static let libarchiveCpioOptions: [ToolOption] = [
+        ToolOption(key: .tarFormat, label: "Header format",
+                   hint: "CPIO/PAX header dialect.",
+                   control: .menu(["newc", "odc", "pwb", "bin", "pax", "ustar"])),
+        ToolOption(key: .compressionAlgorithm, label: "Compression",
+                   hint: "libarchive output compression.",
+                   control: .menu(["none", "gzip", "bzip2", "xz", "lzma",
+                                   "zstd", "lz4", "lzo"])),
+        ToolOption(key: .blockSize, label: "Block size",
+                   hint: "Output record size.",
+                   control: .level(512, 10240)),
+        ToolOption(key: .symlinks, label: "Follow symbolic links",
+                   control: .toggle),
+        ToolOption(key: .numericOwner, label: "Numeric owner IDs",
+                   hint: "Use numeric UID/GID values instead of names.",
+                   control: .toggle),
+        ToolOption(key: .preserveModificationTime, label: "Preserve modification time",
+                   hint: "Reset extracted file timestamps from the archive.",
+                   control: .toggle),
+        ToolOption(key: .excludedPaths, label: "Exclude",
+                   control: .pathList),
+    ]
 
     private static let sevenZipFormatOptions: [ToolOption] = [
         compressionLevelOption(0...9),
@@ -650,6 +1084,54 @@ public enum OptionSchema {
                    hint: "Patterns excluded from the archive (-x).",
                    control: .pathList),
     ]
+
+    private static func libarchiveTarOptions(for format: ArchiveFormat) -> [ToolOption] {
+        var options = tarOptions(for: format)
+        options.append(contentsOf: [
+            ToolOption(key: .absolutePaths, label: "Absolute paths",
+                       hint: "Preserve leading slashes and absolute pathnames.",
+                       control: .toggle),
+            ToolOption(key: .archiveFFlags, label: "Archive file flags",
+                       hint: "Preserve BSD/macOS file flags.",
+                       control: .toggle),
+            ToolOption(key: .readSparse, label: "Read sparse files",
+                       hint: "Preserve sparse-file hole information.",
+                       control: .toggle),
+            ToolOption(key: .oneFileSystem, label: "One filesystem",
+                       hint: "Do not cross mount points.",
+                       control: .toggle),
+            ToolOption(key: .numericOwner, label: "Numeric owners",
+                       hint: "Use numeric UID/GID values instead of names.",
+                       control: .toggle),
+            ToolOption(key: .safeWrites, label: "Atomic writes",
+                       hint: "Create temporary files and atomically replace existing files.",
+                       control: .toggle),
+            ToolOption(key: .keepOldFiles, label: "Keep existing files",
+                       hint: "Do not overwrite existing files during extraction.",
+                       control: .toggle),
+            ToolOption(key: .keepNewerFiles, label: "Keep newer files",
+                       hint: "Do not replace files that are newer than archive entries.",
+                       control: .toggle),
+            ToolOption(key: .acl, label: "Preserve ACLs",
+                       hint: "Store POSIX.1e or NFSv4 ACL metadata.",
+                       control: .toggle),
+            ToolOption(key: .xattr, label: "Preserve xattrs",
+                       hint: "Store extended attributes.",
+                       control: .toggle),
+            ToolOption(key: .macMetadata, label: "Preserve macOS metadata",
+                       hint: "Store copyfile(3) metadata, ACLs, and extended attributes.",
+                       control: .toggle),
+            ToolOption(key: .excludeVCS, label: "Exclude VCS metadata",
+                       hint: "Skip Git, Mercurial, CVS, SVN, and similar internals.",
+                       control: .toggle),
+            ToolOption(key: .symlinks, label: "Follow symbolic links",
+                       hint: "Archive link targets instead of symbolic-link entries.",
+                       control: .toggle),
+            ToolOption(key: .excludedPaths, label: "Exclude",
+                   control: .pathList),
+        ])
+        return options
+    }
 
     private static func tarOptions(for format: ArchiveFormat) -> [ToolOption] {
         var options: [ToolOption] = []
@@ -795,6 +1277,20 @@ public enum ArchiveOptionCommand {
         return args
     }
 
+    /// Apple ditto ZIP creation.
+    public static func dittoZipArguments(output: String,
+                                         inputs: [String],
+                                         options: OperationOptions) -> [String]? {
+        var args = ["-c", "-k"]
+        if let level = options.compressionLevel {
+            args.append(contentsOf: ["--zlibCompressionLevel", String(level)])
+        }
+        if options.keepParent == true { args.append("--keepParent") }
+        args.append(contentsOf: inputs)
+        args.append(output)
+        return args
+    }
+
     /// bsdtar create arguments for `format` (tar and compressed variants).
     /// Compression level/threads go through `--options` module keys.
     public static func tarArguments(format: ArchiveFormat,
@@ -822,11 +1318,104 @@ public enum ArchiveOptionCommand {
         if let group = options.tarGroup, !group.isEmpty {
             args.append(contentsOf: ["--group", group])
         }
+        if options.acl == true { args.append("--acls") }
+        if options.xattr == true { args.append("--xattrs") }
+        if options.macMetadata == true { args.append("--mac-metadata") }
+        if options.excludeVCS == true { args.append("--exclude-vcs") }
+        if options.symlinks == true { args.append("-L") }
+        if options.numericOwner == true { args.append("-n") }
+        if options.preserveModificationTime == true { args.append("-m") }
+        if options.absolutePaths == true { args.append("-P") }
+        if options.archiveFFlags == true { args.append("--fflags") }
+        if options.readSparse == true { args.append("--read-sparse") }
+        if options.oneFileSystem == true { args.append("--one-file-system") }
+        if options.numericOwner == true { args.append("--numeric-owner") }
+        if options.safeWrites == true { args.append("--safe-writes") }
+        if options.keepOldFiles == true { args.append("-k") }
+        if options.keepNewerFiles == true { args.append("--keep-newer-files") }
+        for pattern in options.excludedPaths where !pattern.isEmpty {
+            args.append(contentsOf: ["--exclude", pattern])
+        }
         let optionKeys = tarOptionKeys(for: format, options: options)
         if !optionKeys.isEmpty {
             args.append(contentsOf: ["--options", optionKeys.joined(separator: ",")])
         }
         args.append(contentsOf: ["-f", output])
+        args.append(contentsOf: inputs)
+        return args
+    }
+
+    /// libarchive bsdtar ZIP creation.
+    public static func libarchiveZipArguments(output: String,
+                                              inputs: [String],
+                                              options: OperationOptions) -> [String]? {
+        var args = ["-a", "-cf", output]
+        var zipOptions: [String] = []
+        if let level = options.compressionLevel {
+            zipOptions.append("zip:compression-level=\(level)")
+        }
+        if let method = options.zipCompressionMethod {
+            zipOptions.append("zip:compression=\(method)")
+        }
+        if let encryption = options.zipEncryptionType {
+            zipOptions.append("zip:encryption=\(encryption)")
+        }
+        if !zipOptions.isEmpty {
+            args.append(contentsOf:["--options", zipOptions.joined(separator:",")])
+        }
+        if let password = options.password, !password.isEmpty {
+            args.append(contentsOf: ["--passphrase", password])
+        }
+        if let level = options.compressionLevel {
+            args.append(contentsOf: ["--options", "zip:compression-level=\(level)"])
+        }
+        if options.macMetadata == true { args.append("--mac-metadata") }
+        if options.excludeVCS == true { args.append("--exclude-vcs") }
+        if options.symlinks == true { args.append("-L") }
+        for pattern in options.excludedPaths where !pattern.isEmpty {
+            args.append(contentsOf: ["--exclude", pattern])
+        }
+        args.append(contentsOf: inputs)
+        return args
+    }
+
+    /// libarchive bsdtar 7-Zip creation. libarchive supports 7zip writer
+    /// on macOS when selected via `-a/--format`.
+    public static func libarchiveSevenZipArguments(output: String,
+                                                   inputs: [String],
+                                                   options: OperationOptions) -> [String]? {
+        var args = ["-a", "-cf", output, "--format", "7zip"]
+        if let password = options.password, !password.isEmpty {
+            args.append(contentsOf: ["--passphrase", password])
+        }
+        if let level = options.compressionLevel {
+            args.append(contentsOf: ["--options", "7zip:compression-level=\(level)"])
+        }
+        if options.macMetadata == true { args.append("--mac-metadata") }
+        if options.symlinks == true { args.append("-L") }
+        for pattern in options.excludedPaths where !pattern.isEmpty {
+            args.append(contentsOf: ["--exclude", pattern])
+        }
+        args.append(contentsOf: inputs)
+        return args
+    }
+
+    /// libarchive bsdtar ISO creation.
+    public static func libarchiveIsoArguments(output: String,
+                                              inputs: [String],
+                                              options: OperationOptions) -> [String]? {
+        var args = ["-c", "-f", output, "--format", "iso9660"]
+        if let block = options.blockSize {
+            args.append(contentsOf: ["-b", String(block)])
+        }
+        if options.acl == true { args.append("--acls") }
+        if options.xattr == true { args.append("--xattrs") }
+        if options.macMetadata == true { args.append("--mac-metadata") }
+        if options.excludeVCS == true { args.append("--exclude-vcs") }
+        if options.symlinks == true { args.append("-L") }
+        for pattern in options.excludedPaths where !pattern.isEmpty {
+            args.append(contentsOf: ["--exclude", pattern])
+        }
         args.append(contentsOf: inputs)
         return args
     }
@@ -938,6 +1527,23 @@ public enum ArchiveOptionCommand {
         var header = options.tarFormat ?? "newc"
         if header == "bin" { header = "cpio" }
         var args = ["--format", header, "-cf", output]
+        if let compression = options.compressionAlgorithm,
+           !compression.isEmpty, compression != "none" {
+            switch compression {
+            case "gzip": args.append("-z")
+            case "bzip2": args.append("-y")
+            case "xz": args.append("-J")
+            case "lzma": args.append("--lzma")
+            case "zstd": args.append("--zstd")
+            case "lz4": args.append("--lz4")
+            case "lzo": args.append("--lzop")
+            default: break
+            }
+        }
+        if options.symlinks == true { args.append("-L") }
+        for pattern in options.excludedPaths where !pattern.isEmpty {
+            args.append(contentsOf: ["--exclude", pattern])
+        }
         args.append(contentsOf: inputs)
         return args
     }
@@ -968,6 +1574,15 @@ public enum ArchiveOptionCommand {
         if let threads = options.threads {
             args.append(contentsOf: ["-t", String(threads)])
         }
+        if let block = options.aaBlockSize {
+            args.append(contentsOf: ["-b", formatBytes(block)])
+        }
+        if options.aaDedup == true { args.append("-enable-dedup") }
+        if options.aaHoles == true { args.append("-enable-holes") }
+        if options.aaIgnoreEPERM == true { args.append("-ignore-eperm") }
+        if let checksum = options.aaChecksum, !checksum.isEmpty {
+            args.append(contentsOf: ["-checksum", checksum])
+        }
         return args
     }
 
@@ -994,6 +1609,9 @@ public enum ArchiveOptionCommand {
         if options.squashfsExports == true {
             args.append("-exports")
         }
+        if options.squashfsNoDuplicates == true { args.append("-no-duplicates") }
+        if let uid = options.squashfsUID { args.append(contentsOf:["-force-uid", String(uid)]) }
+        if let gid = options.squashfsGID { args.append(contentsOf:["-force-gid", String(gid)]) }
         return args
     }
 
@@ -1013,6 +1631,14 @@ public enum ArchiveOptionCommand {
         if options.wimSolid == true { args.append("--solid") }
         if options.wimBoot == true { args.append("--boot") }
         if options.wimVerify == true { args.append("--check") }
+        if options.wimACL == true { args.append("--strict-acls") }
+        if options.wimRPFix == true { args.append("--rpfix") }
+        if options.wimWIMBoot == true { args.append("--wimboot") }
+        if options.wimDereference == true { args.append("--dereference") }
+        if options.wimSnapshot == true { args.append("--snapshot") }
+        if let chunkSize = options.wimChunkSize {
+            args.append(contentsOf: ["--chunk-size=" + String(chunkSize)])
+        }
         if let threads = options.threads {
             args.append(contentsOf: ["--threads=" + String(threads)])
         }
@@ -1049,17 +1675,30 @@ public enum ArchiveOptionCommand {
             var args = ["-c"]
             if let level = options.compressionLevel { args.append("-\(level)") }
             if let threads = options.threads { args.append("-T\(threads)") }
+            if options.extreme == true { args.append("-e") }
             args.append(input)
             return args
         case (.zstd, "zstd"):
             var args = ["-c"]
             if let level = options.compressionLevel { args.append("-\(level)") }
             if let threads = options.threads { args.append("-T\(threads)") }
+            if options.ultra == true { args.append("--ultra") }
+            if options.rsyncable == true { args.append("--rsyncable") }
+            if let dictionary = options.dictionary, !dictionary.isEmpty {
+                args.append(contentsOf:["-D", dictionary])
+            }
             args.append(input)
             return args
         case (.brotli, "brotli"):
             var args = ["-c"]
             if let level = options.compressionLevel { args.append(contentsOf: ["-q", String(level)]) }
+            if let lgwin = options.lgwin { args.append(contentsOf:["-w", String(lgwin)]) }
+            if let dictionary = options.dictionary, !dictionary.isEmpty {
+                args.append(contentsOf:["-D", dictionary])
+            }
+            if options.largeWindow == true { args.append("--large_window") }
+            if options.concatenated == true { args.append("-K") }
+            if options.copyStat == false { args.append("-n") }
             args.append(input)
             return args
         default:
@@ -1152,19 +1791,102 @@ public struct AppliedArchiveFacts: Sendable, Equatable {
     public var methods: [String]
     /// Any entry encrypted (`Encrypted = +`).
     public var encrypted: Bool
+    public var compressionLevel: Int?
+    public var solid: Bool?
+    public var dictionarySize: Int64?
+    public var headerEncryption: Bool?
+    public var tarFormat: String?
+    public var blockSize: Int?
+    public var isoVolumeID: String?
+    public var isoSystemID: String?
+    public var isoPublisherID: String?
+    public var isoApplicationID: String?
+    public var isoPreparerID: String?
+    public var isoCopyrightFile: String?
+    public var isoAbstractFile: String?
+    public var isoBiblioFile: String?
+    public var isoLevel: String?
+    public var joliet: Bool?
+    public var rockRidge: Bool?
+    public var hfsPlus: Bool?
+    public var bootIndex: Int?
+    public var wimCompression: String?
+    public var wimChunkSize: Int64?
+    public var squashfsCompression: String?
+    public var squashfsBlockSize: Int?
+    public var squashfsFragments: Bool?
+    public var squashfsExports: Bool?
+    public var squashfsXattrs: Bool?
+    public var squashfsDuplicates: Bool?
 
-    public init(methods: [String] = [], encrypted: Bool = false) {
+    public init(methods: [String] = [], encrypted: Bool = false,
+                compressionLevel: Int? = nil, solid: Bool? = nil,
+                dictionarySize: Int64? = nil, headerEncryption: Bool? = nil,
+                tarFormat: String? = nil, blockSize: Int? = nil,
+                isoVolumeID: String? = nil, isoSystemID: String? = nil,
+                isoPublisherID: String? = nil, isoApplicationID: String? = nil,
+                isoPreparerID: String? = nil, isoCopyrightFile: String? = nil,
+                isoAbstractFile: String? = nil, isoBiblioFile: String? = nil,
+                isoLevel: String? = nil,
+                joliet: Bool? = nil, rockRidge: Bool? = nil, hfsPlus: Bool? = nil,
+                bootIndex: Int? = nil, wimCompression: String? = nil,
+                wimChunkSize: Int64? = nil, squashfsCompression: String? = nil,
+                squashfsBlockSize: Int? = nil, squashfsFragments: Bool? = nil,
+                squashfsExports: Bool? = nil, squashfsXattrs: Bool? = nil,
+                squashfsDuplicates: Bool? = nil) {
         self.methods = methods
         self.encrypted = encrypted
+        self.compressionLevel = compressionLevel
+        self.solid = solid
+        self.dictionarySize = dictionarySize
+        self.headerEncryption = headerEncryption
+        self.tarFormat = tarFormat
+        self.blockSize = blockSize
+        self.isoVolumeID = isoVolumeID
+        self.isoSystemID = isoSystemID
+        self.isoPublisherID = isoPublisherID
+        self.isoApplicationID = isoApplicationID
+        self.isoPreparerID = isoPreparerID
+        self.isoCopyrightFile = isoCopyrightFile
+        self.isoAbstractFile = isoAbstractFile
+        self.isoBiblioFile = isoBiblioFile
+        self.isoLevel = isoLevel
+        self.joliet = joliet
+        self.rockRidge = rockRidge
+        self.hfsPlus = hfsPlus
+        self.bootIndex = bootIndex
+        self.wimCompression = wimCompression
+        self.wimChunkSize = wimChunkSize
+        self.squashfsCompression = squashfsCompression
+        self.squashfsBlockSize = squashfsBlockSize
+        self.squashfsFragments = squashfsFragments
+        self.squashfsExports = squashfsExports
+        self.squashfsXattrs = squashfsXattrs
+        self.squashfsDuplicates = squashfsDuplicates
     }
 }
 
 public extension ArchiveOptionCommand {
+    static func parseArchiveOptionBytes(_ text: String) -> Int64? {
+        let normalized = text.trimmingCharacters(in: .whitespaces).lowercased()
+        guard let number = Int64(normalized.dropLast().isEmpty
+                                 ? normalized
+                                 : normalized.filter(\.isNumber)) else { return nil }
+        if normalized.hasSuffix("g") { return number * 1_073_741_824 }
+        if normalized.hasSuffix("m") { return number * 1_048_576 }
+        if normalized.hasSuffix("k") { return number * 1024 }
+        return number
+    }
+
     /// Parse `7z l -slt` stdout into the facts the pane can reflect.
     /// Pure string parsing — no process involved.
     static func parseAppliedFacts(listOutput: String) -> AppliedArchiveFacts {
         var methods: [String] = []
         var encrypted = false
+        var compressionLevel: Int?
+        var solid: Bool?
+        var dictionarySize: Int64?
+        var headerEncryption: Bool?
         for line in listOutput.split(separator: "\n") {
             guard let eq = line.firstIndex(of: "=") else { continue }
             let key = line[line.startIndex..<eq]
@@ -1174,12 +1896,39 @@ public extension ArchiveOptionCommand {
             switch key {
             case "Method":
                 if !methods.contains(value) { methods.append(value) }
+                if let colon = value.firstIndex(of: ":") {
+                    let suffix = String(value[value.index(after: colon)...])
+                        .trimmingCharacters(in: .whitespaces)
+                    if let level = Int(suffix) {
+                        compressionLevel = level
+                    } else if let bytes = parseArchiveOptionBytes(suffix) {
+                        dictionarySize = bytes
+                    }
+                }
+            case "Block":
+                if value.lowercased().contains("solid") { solid = true }
+            case "Solid":
+                solid = (value == "+")
             case "Encrypted":
                 if value == "+" { encrypted = true }
+            case "Dictionary Size":
+                if let bytes = Int64(value.components(separatedBy: CharacterSet.decimalDigits.inverted).joined()),
+                   bytes > 0 { dictionarySize = bytes }
+            case "Header Encryption":
+                headerEncryption = (value == "+")
+            case "Headers Size":
+                break
             default:
                 break
             }
         }
-        return AppliedArchiveFacts(methods: methods, encrypted: encrypted)
+        if methods.count > 1 {
+            solid = true
+        }
+        return AppliedArchiveFacts(methods: methods, encrypted: encrypted,
+                                   compressionLevel: compressionLevel,
+                                   solid: solid,
+                                   dictionarySize: dictionarySize,
+                                   headerEncryption: headerEncryption)
     }
 }

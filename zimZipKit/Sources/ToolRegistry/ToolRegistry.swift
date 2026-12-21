@@ -83,12 +83,15 @@ public enum ToolCatalog {
         macportsPort: "unzip",
         versionProbeArgs: ["-v"], isCritical: false)
 
-    public static let tar = ToolDescriptor(
-        id: "tar", displayName: "bsdtar",
-        candidateNames: ["tar"],
-        brewFormula: nil,
-        macportsPort: nil,
+    public static let libarchive = ToolDescriptor(
+        id: "libarchive", displayName: "libarchive (bsdtar)",
+        candidateNames: ["bsdtar", "tar"],
+        brewFormula: "libarchive",
+        macportsPort: "libarchive",
         versionProbeArgs: ["--version"], isCritical: false)
+
+    /// Backward-compatible alias used by existing libarchive tar/cpio routing.
+    public static let tar = libarchive
 
     public static let gzip = ToolDescriptor(
         id: "gzip", displayName: "gzip",
@@ -166,9 +169,15 @@ public enum ToolCatalog {
         versionProbeArgs: ["-h"], isCritical: false)
 
     public static let cpio = ToolDescriptor(
-        id: "cpio", displayName: "cpio",
-        candidateNames: ["cpio"],
-        brewFormula: nil, macportsPort: nil,
+        id: "cpio", displayName: "libarchive (cpio)",
+        candidateNames: ["bsdcpio", "cpio"],
+        brewFormula: "libarchive", macportsPort: "libarchive",
+        versionProbeArgs: ["--version"], isCritical: false)
+
+    public static let bsdcat = ToolDescriptor(
+        id: "bsdcat", displayName: "libarchive bsdcat",
+        candidateNames: ["bsdcat"],
+        brewFormula: "libarchive", macportsPort: "libarchive",
         versionProbeArgs: ["--version"], isCritical: false)
 
     public static let ar = ToolDescriptor(
@@ -189,12 +198,6 @@ public enum ToolCatalog {
         brewFormula: "squashfs", macportsPort: "squashfs-tools",
         versionProbeArgs: ["-version"], isCritical: false)
 
-    public static let rpm2cpio = ToolDescriptor(
-        id: "rpm2cpio", displayName: "rpm2cpio",
-        candidateNames: ["rpm2cpio"],
-        brewFormula: "rpm2cpio", macportsPort: nil,
-        versionProbeArgs: ["--help"], isCritical: false)
-
     public static let pigz = ToolDescriptor(
         id: "pigz", displayName: "pigz",
         candidateNames: ["pigz"],
@@ -210,8 +213,8 @@ public enum ToolCatalog {
     /// All known tools, in display order.
     public static let all: [ToolDescriptor] = [
         sevenZip, zip, unzip, tar, gzip, bzip2, xz, zstd,
-        ditto, unar, cabextract, brotli, xorriso,
-        pkgutil, aa, cpio, ar, wimlib, mksquashfs, rpm2cpio,
+        libarchive, ditto, unar, cabextract, brotli, xorriso,
+        pkgutil, aa, cpio, bsdcat, ar, wimlib, mksquashfs,
         pigz, pbzip2,
     ]
 }
@@ -232,7 +235,10 @@ public struct ToolRegistry: Sendable {
     /// Also the source for seeding / "Reset to defaults" discovery.
     public static let defaultExtraDirectories = [
         "/opt/homebrew/bin",
+        "/opt/homebrew/opt/libarchive/bin",
+        "/usr/local/opt/libarchive/bin",
         "/usr/local/bin",
+        "/opt/local/libexec/libarchive/bin",
         "/opt/local/bin",
         "/opt/local/sbin",
         "/usr/bin",

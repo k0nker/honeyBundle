@@ -140,6 +140,19 @@ struct ZimZipSettingsTests {
         #expect(reopened.showExtractionDetails == false)
     }
 
+    @Test func showArchiveOptionsDefaultsOffAndRoundTrips() {
+        let defaults = makeDefaults()
+        var settings = ZimZipSettings(defaults: defaults)
+        #expect(settings.showArchiveOptions == false)
+
+        settings.showArchiveOptions = true
+        let reopened = ZimZipSettings(defaults: defaults)
+        #expect(reopened.showArchiveOptions == true)
+
+        reopened.resetToDefaults()
+        #expect(ZimZipSettings(defaults: defaults).showArchiveOptions == false)
+    }
+
     @Test func stripMacOSFilesDefaultsOnAndRoundTrips() {
         let defaults = makeDefaults()
         var settings = ZimZipSettings(defaults: defaults)

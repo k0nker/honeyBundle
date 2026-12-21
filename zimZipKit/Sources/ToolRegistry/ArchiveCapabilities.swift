@@ -87,9 +87,13 @@ public enum ArchiveCapabilities {
         var t: [ArchiveFormat: [String: Entry]] = [:]
 
         // Container formats readable/writable through 7-Zip natively.
-        t[.sevenZip] = ["7z": Entry(allOps)]
+        t[.sevenZip] = [
+            "7z": Entry(allOps),
+            "libarchive": Entry([.list, .extract, .create, .modify, .test])
+        ]
         t[.zip] = [
             "7z": Entry(allOps),
+            "libarchive": Entry(allOps),
             // ditto -c -k creates PKZip, -x extracts; metadata-preserving.
             "ditto": Entry([.list, .extract, .create],
                            customSummary: "List, extract, create, preserve metadata"),
@@ -102,6 +106,7 @@ public enum ArchiveCapabilities {
         // tar: bsdtar lists/extracts/creates/appends/updates and tests (-T).
         for f in [ArchiveFormat.tar, .tarGz, .tarBz2, .tarXz, .tarZst] {
             t[f] = [
+                "libarchive": Entry(allOps),
                 "tar": Entry(allOps),
                 // 7-Zip sees through the compression layer for reading but
                 // cannot rebuild tar variants in one step.
@@ -114,6 +119,7 @@ public enum ArchiveCapabilities {
 
         t[.cab] = [
             "cabextract": Entry(listExtractTest),
+            "libarchive": Entry([.list, .extract, .test]),
             "7z": Entry(listExtractTest),
         ]
 
@@ -132,6 +138,7 @@ public enum ArchiveCapabilities {
         t[.rar] = [
             // The Unarchiver's exclusive domain: read-only by policy.
             "unar": Entry(listExtractTest),
+            "libarchive": Entry([.list, .extract, .test]),
         ]
 
         // Compression streams: decompress (x) / compress (c) / test.
@@ -139,21 +146,25 @@ public enum ArchiveCapabilities {
         t[.gzip] = [
             "gzip": Entry([.extract, .create, .test]),
             "pigz": Entry([.extract, .create, .test]),
+            "bsdcat": Entry([.extract]),
             "7z": Entry(streamOps),
         ]
         t[.bzip2] = [
             "bzip2": Entry([.extract, .create, .test]),
             "pbzip2": Entry(streamOps),
+            "bsdcat": Entry([.extract]),
             "7z": Entry(streamOps),
         ]
         for f in [ArchiveFormat.xz, .lzma] {
             t[f] = [
                 "xz": Entry([.extract, .create, .test]),
+                "bsdcat": Entry([.extract]),
                 "7z": Entry(streamOps),
             ]
         }
         t[.zstd] = [
             "zstd": Entry([.extract, .create, .test]),
+            "bsdcat": Entry([.extract]),
             "7z": Entry(streamOps),
         ]
         t[.brotli] = [
@@ -184,18 +195,20 @@ public enum ArchiveCapabilities {
         ]
         t[.cpio] = [
             "cpio": Entry([.list, .extract, .create, .modify]),
-            "tar": Entry(readOps),
+            "libarchive": Entry([.list, .extract, .create, .modify, .test]),
+            "tar": Entry([.list, .extract, .create, .modify, .test]),
         ]
         t[.rpm] = [
-            "rpm2cpio": Entry([], customSummary: "Extract RPM payload"),
             "cpio": Entry([.extract]),
-            "tar": Entry(readOps),
+            "libarchive": Entry([.list, .extract, .test]),
+            "tar": Entry([.list, .extract, .test]),
             "7z": Entry(listExtractTest),
         ]
         t[.arDeb] = [
             // /usr/bin/ar has -t -x -r -d -m but no integrity test.
             "ar": Entry([.list, .extract, .create, .modify]),
-            "tar": Entry(readOps),
+            "libarchive": Entry([.list, .extract, .create, .modify, .test]),
+            "tar": Entry([.list, .extract, .create, .modify, .test]),
             "7z": Entry(listExtractTest),
         ]
         t[.stuffIt] = [

@@ -1,6 +1,8 @@
 import SwiftUI
 import AppKit
 import ArchiveKit
+import SharedSettings
+import ToolRegistry
 
 /// The archive explore window (§1.2). Finder-like browser: folder outline
 /// in the sidebar, entries in a detail table, status bar at the bottom.
@@ -13,6 +15,7 @@ struct ExploreView: View {
 
     init(url: URL) {
         _model = State(initialValue: ExploreModel(url: url))
+        _showOptionsPane = State(initialValue: ZimZipSettings().showArchiveOptions)
     }
 
     /// Builder mode for the New Archive flow: no file on disk yet.
@@ -21,6 +24,7 @@ struct ExploreView: View {
         _model = State(initialValue:
             ExploreModel(newArchiveAt: url, format: format, toolID: toolID,
                          initialFiles: initialFiles))
+        _showOptionsPane = State(initialValue: ZimZipSettings().showArchiveOptions)
     }
 
     var body: some View {
@@ -43,19 +47,11 @@ struct ExploreView: View {
                 .safeAreaInset(edge: .bottom) {
                     statusBar
                 }
-
-            if showOptionsPane {
-                Rectangle()
-                    .fill(Color.primary.opacity(0.22))
-                    .frame(width: 1)
-                    .allowsHitTesting(false)
-
-                ArchiveOptionsPane(model: model)
-                    .frame(maxHeight: .infinity)
-                    .background(.background)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
-            }
         }
+        .background(
+            ExploreOptionsShelf(model: model, isPresented: $showOptionsPane)
+                .frame(width: 0, height: 0)
+        )
         // The title stays the same length whether or not there are pending
         // changes: appending "— Edited" here widened the title and made the
         // trailing toolbar buttons visibly jump during re-layout. The Save
@@ -251,19 +247,28 @@ struct ExploreView: View {
         }
         let alert = NSAlert()
         alert.messageText = "Save changes to “\(model.url.lastPathComponent)”"
-        alert.informativeText = model.optionsDirty && model.pendingMutations.isEmpty
-            ? "Write the archive with the new options, or Save As a separate file?"
-            : "Replace the original archive, or write the result to a new file?"
-        alert.addButton(withTitle: "Save As…")   // default — non-destructive
-        alert.addButton(withTitle: "Replace Original")
+        if model.canReplaceInPlace {
+            alert.informativeText = model.pendingMutations.isEmpty
+                ? "The archive can be updated in place."
+                : "Replace the original archive in place, or write the result to a new file?"
+            alert.addButton(withTitle: "Save As…")
+            alert.addButton(withTitle: "Replace Original")
+        } else {
+            alert.informativeText = model.optionsDirty
+                ? "The current option changes require rebuilding the archive. The original can only be updated through Save As."
+                : "This format or tool cannot update the original in place. Save As is required."
+            alert.addButton(withTitle: "Save As…")
+        }
         let cancel = alert.addButton(withTitle: "Cancel")
-        alert.buttons[1].hasDestructiveAction = true
+        if model.canReplaceInPlace {
+            alert.buttons[1].hasDestructiveAction = true
+        }
         cancel.hasDestructiveAction = false
 
         switch alert.runModal() {
         case .alertFirstButtonReturn:
             await saveAsNewFile()
-        case .alertSecondButtonReturn:
+        case .alertSecondButtonReturn where model.canReplaceInPlace:
             await model.save(destination: nil)
             reportSaveFailureIfNeeded()
         default:
@@ -657,6 +662,107 @@ struct ExploreView: View {
     private static func formatBytes(_ value: Int64) -> String {
         guard value >= 0 else { return "—" }
         return ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
+    }
+}
+
+/// A floating utility panel attached to the right edge of an Explore window.
+/// It is intentionally external to the SwiftUI sidebar/detail HStack, so it
+/// behaves like an inspector shelf rather than covering the file list.
+private struct ExploreOptionsShelf: NSViewRepresentable {
+    let model: ExploreModel
+    @Binding var isPresented: Bool
+
+    final class ShelfView: NSView {
+        var panel: NSPanel?
+        var observations: [NSObjectProtocol] = []
+        var parentWindow: NSWindow?
+
+        deinit {
+        }
+
+        func update(model: ExploreModel, isPresented: Bool) {
+            guard let parentWindow = window ?? parentWindow else { return }
+            self.parentWindow = parentWindow
+
+            if isPresented {
+                if let existing = self.panel {
+                    _ = existing
+                } else {
+                    let rect = NSRect(x: parentWindow.frame.maxX,
+                                      y: parentWindow.frame.minY,
+                                      width: 310,
+                                      height: parentWindow.frame.height)
+                    let created = NSPanel(
+                        contentRect: rect,
+                        styleMask: [.titled, .closable, .utilityWindow,
+                                    .resizable, .nonactivatingPanel],
+                        backing: .buffered,
+                        defer: false)
+                    created.title = "Archive Options"
+                    created.titleVisibility = .hidden
+                    created.titlebarAppearsTransparent = true
+                    created.isFloatingPanel = true
+                    created.hidesOnDeactivate = false
+                    created.becomesKeyOnlyIfNeeded = true
+                    created.level = .floating
+                    created.collectionBehavior = [.moveToActiveSpace,
+                                                  .fullScreenAuxiliary]
+                    created.isReleasedWhenClosed = false
+                    created.contentViewController = NSHostingController(
+                        rootView: ArchiveOptionsPane(model: model))
+                    created.minSize = NSSize(width: 310, height: 300)
+                    created.contentMinSize = NSSize(width: 310, height: 300)
+
+                    let panel = created
+                    self.panel = panel
+                    observations.forEach(NotificationCenter.default.removeObserver)
+                    observations.removeAll()
+                    observations.append(NotificationCenter.default.addObserver(
+                        forName: NSWindow.didMoveNotification,
+                        object: parentWindow,
+                        queue: .main) { [weak self] _ in
+                            self?.positionPanel()
+                        })
+                    observations.append(NotificationCenter.default.addObserver(
+                        forName: NSWindow.didResizeNotification,
+                        object: parentWindow,
+                        queue: .main) { [weak self] _ in
+                            self?.positionPanel()
+                        })
+                    observations.append(NotificationCenter.default.addObserver(
+                        forName: NSWindow.willCloseNotification,
+                        object: parentWindow,
+                        queue: .main) { [weak self] _ in
+                            self?.panel?.close()
+                        })
+                }
+                positionPanel()
+                if let panel = self.panel, !panel.isVisible {
+                    panel.orderFrontRegardless()
+                }
+            } else {
+                panel?.orderOut(nil)
+            }
+        }
+
+        func positionPanel() {
+            guard let parentWindow, let panel else { return }
+            let width = max(310, panel.frame.width)
+            let frame = NSRect(
+                x: parentWindow.frame.maxX + 8,
+                y: parentWindow.frame.minY,
+                width: width,
+                height: parentWindow.frame.height)
+            panel.setFrame(frame, display: true)
+        }
+    }
+
+    func makeNSView(context: Context) -> ShelfView {
+        ShelfView(frame: .zero)
+    }
+
+    func updateNSView(_ view: ShelfView, context: Context) {
+        view.update(model: model, isPresented: isPresented)
     }
 }
 

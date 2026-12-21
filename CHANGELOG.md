@@ -6,7 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- libarchive 3.8.11 support is now a first-class alternative tool across archive tools and format options, including package-manager discovery for `bsdtar`, `bsdcpio`, and `bsdcat`
+- Archive Options now read back settings where possible when an archive is opened, including 7z compression, dictionary and solid state, ISO volume and filesystem features, WIM compression, and SquashFS block/compression settings
+- Settings → General now includes **Show Archive Options** (off by default); when enabled, Explore opens the Archive Options shelf automatically
+
 ### Changed
+- Replace Original is now offered only when changes can be applied natively in place; rebuild-required formats and option changes use Save As only
+- Archive Options opens as an external attached shelf to the right of the Explore window instead of covering the file list
+- RPM handling now uses libarchive as the premier reader; `rpm2cpio` is no longer used
+- libarchive writer and reader options now cover verified TAR, CPIO, ZIP, 7z, CPIO compression, ISO-safe boundaries, WIM, SquashFS, Apple Archive, and compression-stream controls
 - The tool search path is now fully manageable from Settings → Tools → `Search paths…`: a single ordered list of directories that zimZip searches for tool binaries (first match wins) and hands to spawned archive tools as their `PATH`, so tools like Apple tar can find Homebrew's `zstd` no matter where it lives
 - The new Search paths sheet presents the list in a native bordered table with a classic footer of flat + / − / ↑ / ↓ controls: **+** prompts for the new path in a dialog and adds it to the top of the list, **−** removes the selection, **↑/↓** reorder it, and **Reset to defaults** (top-right) re-derives the list from a fresh discovery scan; missing directories are flagged in place with a warning marker
 - Previously added custom paths are migrated into the list automatically on first launch

@@ -129,6 +129,20 @@ public struct ArchiveLister: Sendable {
                                   toolPath: aa.path,
                                   archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
         }
+        // libarchive/bsdtar is a broad read/list backend. It can list ZIP,
+        // 7z, CAB, ISO, WIM, SquashFS, CPIO, AR/deb, RPM, RAR, and virtual
+        // disk containers when libarchive was compiled with those readers.
+        if let chosen = FormatToolSupport.resolve(
+                for: format, installed: installed,
+                preferences: preferences),
+           format != .iso,
+           chosen.descriptor.id == ToolCatalog.libarchive.id {
+            let output = try run(chosen.path, ["tvf", path], tool: "libarchive")
+            return ArchiveListing(format: format,
+                                  entries: Self.parseTarList(output),
+                                  toolPath: chosen.path,
+                                  archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
+        }
         // 7z handles everything else — uniform output across formats.
         // Formats without a dedicated Swift parser keep listing through 7-Zip.
         // CABextract and Apple tool descriptors provide extraction/create
