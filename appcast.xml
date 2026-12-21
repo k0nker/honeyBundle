@@ -2,6 +2,42 @@
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
     <channel>
         <item>
+            <title>Version 0.1.0-beta.11</title>
+            <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.11</link>
+            <sparkle:version>2</sparkle:version>
+            <sparkle:shortVersionString>0.1.0-beta.11</sparkle:shortVersionString>
+            <sparkle:channel>beta</sparkle:channel>
+            <description><![CDATA[
+        <h2>What's New in v0.1.0-beta.11</h2>
+        <h3>Added</h3>
+        <ul>
+            <li>Settings → Tools now marks premier format choices with an asterisk and includes a Reset to defaults button that selects the first detected premier tool or the next available fallback</li>
+            <li>libarchive 3.8.11 support is now a first-class alternative tool across archive tools and format options, including package-manager discovery for `bsdtar`, `bsdcpio`, and `bsdcat`</li>
+            <li>Archive Options now read back settings where possible when an archive is opened, including 7z compression, dictionary and solid state, ISO volume and filesystem features, WIM compression, and SquashFS block/compression settings</li>
+            <li>Settings → General now includes **Show Archive Options** (off by default); when enabled, Explore opens the Archive Options shelf automatically</li>
+            <li>Double-clicking a file in the Explore list now extracts just that entry into a temporary folder and opens it with its default macOS app — including nested archives; double-clicking a folder expands it inline</li>
+        </ul>
+        <h3>Changed</h3>
+        <ul>
+            <li>**Modify Original** is shown when changes can be applied directly by the selected native tool. **Replace Original** is shown when rebuilding is required and zimZip will atomically replace the original. **Save As** remains available in both cases</li>
+            <li>Archive Options opens as an external attached shelf to the right of the Explore window instead of covering the file list</li>
+            <li>RPM handling now uses libarchive as the premier reader; `rpm2cpio` is no longer used</li>
+            <li>libarchive writer and reader options now cover verified TAR, CPIO, ZIP, 7z, CPIO compression, ISO-safe boundaries, WIM, SquashFS, Apple Archive, and compression-stream controls</li>
+            <li>The tool search path is now fully manageable from Settings → Tools → `Search paths…`: a single ordered list of directories that zimZip searches for tool binaries (first match wins) and hands to spawned archive tools as their `PATH`, so tools like Apple tar can find Homebrew's `zstd` no matter where it lives</li>
+            <li>The new Search paths sheet presents the list in a native bordered table with a classic footer of flat + / − / ↑ / ↓ controls: **+** prompts for the new path in a dialog and adds it to the top of the list, **−** removes the selection, **↑/↓** reorder it, and **Reset to defaults** (top-right) re-derives the list from a fresh discovery scan; missing directories are flagged in place with a warning marker</li>
+            <li>Previously added custom paths are migrated into the list automatically on first launch</li>
+        </ul>
+        <h3>Fixed</h3>
+        <ul>
+            <li>`.tzst, .tar.zst` archives are now correctly routing the compression portion to ZSTD or 7zz, whichever is selected.</li>
+            <li>File icons were rendering at a reduced size.</li>
+            <li>File names with dots before the archive extension (version numbers, dates, app bundles like `appName_macos-arm64.app.tar.bz2`) are now detected as compound tar variants instead of bare compression streams; previously they showed a single unexpanded `.tar` entry and extraction only stripped the outer compression layer</li>
+        </ul>
+    ]]></description>
+            <pubDate>Mon, 21 Dec 2026 22:52:23 +0000</pubDate>
+            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.11/zimZip-0.1.0-beta.11.dmg" sparkle:version="2" sparkle:shortVersionString="0.1.0-beta.11" sparkle:edSignature="UqKQeRXr9xaJhug3ge3Rs1KXal7ld6snhfmuly87a2mVv4I/pOam0FF93+bMktVOBbfiyREGgtTf8YdOMuUzAg==" length="4582400" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 0.1.0-beta.10</title>
             <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.10</link>
             <sparkle:version>16</sparkle:version>
