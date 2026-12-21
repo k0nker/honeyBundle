@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <channel>
+        <item>
+            <title>Version 0.1.0-beta.1</title>
+            <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.1</link>
+            <sparkle:version>0.1.0-beta.1</sparkle:version>
+            <sparkle:shortVersionString>0.1.0-beta.1</sparkle:shortVersionString>
+            <sparkle:channel>beta</sparkle:channel>
+            <description><![CDATA[
+        <h2>What's New in v0.1.0-beta.1</h2>
+        <h3>Added</h3>
+        <ul>
+            <li>Explore any supported archive in a native window: folder tree sidebar, Finder-style expandable file list, and archive metadata</li>
+            <li>Extract dialog with format, destination, and folder-structure options</li>
+            <li>Create, edit, and inspect `.zimpkg` package projects, including cloning a package from an existing one</li>
+            <li>Finder Quick Action services: Extract here, Extract to..., Explore archive (and Explore Package / Clone Package for packages)</li>
+            <li>Welcome screen with separate Archive and Package sections for opening or creating projects</li>
+            <li>Settings for double-click behavior (open in zimZip vs. extract) with a preferred extract location and folder-wrapping choice</li>
+            <li>Automatic detection of archive tools on the system (7z via Homebrew and built-in macOS binaries), with guidance when 7z is missing</li>
+            <li>Build script automation: one script builds, signs, notarizes, installs to /Applications, creates the DMG, signs the Sparkle update, and updates appcast.xml; `--dev` mode for quick local testing</li>
+            <li>Drag and drop archive files onto the welcome window to explore them</li>
+            <li>Settings → Behavior pane with "Hide Welcome" (keep the welcome window open when an archive opens) and "Show extraction details" (keep the extraction summary window after finishing) toggles</li>
+            <li>Settings → Tools: per-format tool selection — every archive format lists the tools that can handle it, the chosen tool drives extraction and listing, and missing tools show Homebrew and MacPorts install commands</li>
+            <li>xorriso detection for ISO archives (extraction wiring still pending)</li>
+        </ul>
+        <h3>Changed</h3>
+        <ul>
+            <li>Tools are now searched for in MacPorts locations (`/opt/local/bin`, `/opt/local/sbin`) as well as Homebrew and system paths</li>
+            <li>Settings window rearranged: General now holds Theme, Default handler, Manual setup, and Window size; Behavior now holds Hide Welcome, Extraction details, Double-click, Extract to, and Extract folder (formerly "Layout")</li>
+            <li>Settings window is wider (650pt) to fit the Tools format/tool/status layout</li>
+            <li>Settings window now keeps one fixed width across all panes and glides (instead of snapping) to each pane's height when switching tabs, anchored at the top so the title bar never moves; pane content fades in once the window settles instead of sliding behind the title bar (Safari-style, via macOS 26 `windowResizeAnchor`); pane heights are now driven by content (with a minimum height) instead of fixed per-pane values, and the Tools pane lists tools without an internal scroll area so the title bar no longer flickers while resizing</li>
+            <li>Long option descriptions under Hide Welcome, Extraction details, and Default handler are now hover tooltips instead of inline text</li>
+        </ul>
+        <h3>Removed</h3>
+        <ul>
+            <li>Settings → File Types pane (its controls moved into General)</li>
+        </ul>
+    ]]></description>
+            <pubDate>Mon, 21 Dec 2026 03:53:13 +0000</pubDate>
+            <enclosure url=\"https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.1/zimZip-0.1.0-beta.1.dmg\" sparkle:version=\"0.1.0-beta.1\" sparkle:shortVersionString=\"0.1.0-beta.1\" sparkle:edSignature=\"oweFZ3aqg5iBedENiuq8Z0VDDXjlrm9SH3dbQdFJw+4WRhzCTbQFNS90RNtnvKMaP7LL5KfR1PV6ZQ/S8bZbCg==\" length=\"4588032\" type=\"application/octet-stream\" />
+        </item>
+        <title>zimZip Changelog</title>
+        <link>https://raw.githubusercontent.com/k0nker/zimzip/main/appcast.xml</link>
+        <description>Most recent changes to zimZip</description>
+        <language>en</language>
+    </channel>
+</rss>

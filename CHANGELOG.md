@@ -4,9 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased]
+## [0.1.0-beta.1] - 2026-12-20
 
 ### Added
+- Explore any supported archive in a native window: folder tree sidebar, Finder-style expandable file list, and archive metadata
+- Extract dialog with format, destination, and folder-structure options
+- Create, edit, and inspect `.zimpkg` package projects, including cloning a package from an existing one
+- Finder Quick Action services: Extract here, Extract to..., Explore archive (and Explore Package / Clone Package for packages)
+- Welcome screen with separate Archive and Package sections for opening or creating projects
+- Settings for double-click behavior (open in zimZip vs. extract) with a preferred extract location and folder-wrapping choice
+- Automatic detection of archive tools on the system (7z via Homebrew and built-in macOS binaries), with guidance when 7z is missing
+- Build script automation: one script builds, signs, notarizes, installs to /Applications, creates the DMG, signs the Sparkle update, and updates appcast.xml; `--dev` mode for quick local testing
 - Drag and drop archive files onto the welcome window to explore them
 - Settings → Behavior pane with "Hide Welcome" (keep the welcome window open when an archive opens) and "Show extraction details" (keep the extraction summary window after finishing) toggles
 - Settings → Tools: per-format tool selection — every archive format lists the tools that can handle it, the chosen tool drives extraction and listing, and missing tools show Homebrew and MacPorts install commands
@@ -20,15 +28,3 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 ### Removed
 - Settings → File Types pane (its controls moved into General)
-
-## [0.1.0] - 2026-12-19
-
-### Added
-- Explore any supported archive in a native window: folder tree sidebar, Finder-style expandable file list, and archive metadata
-- Extract dialog with format, destination, and folder-structure options
-- Create, edit, and inspect `.zimpkg` package projects, including cloning a package from an existing one
-- Finder Quick Action services: Extract here, Extract to..., Explore archive (and Explore Package / Clone Package for packages)
-- Welcome screen with separate Archive and Package sections for opening or creating projects
-- Settings for double-click behavior (open in zimZip vs. extract) with a preferred extract location and folder-wrapping choice
-- Automatic detection of archive tools on the system (7z via Homebrew and built-in macOS binaries), with guidance when 7z is missing
-- Build script automation: one script builds, signs, notarizes, installs to /Applications, creates the DMG, signs the Sparkle update, and updates appcast.xml; `--dev` mode for quick local testing
