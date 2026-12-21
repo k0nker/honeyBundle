@@ -96,11 +96,20 @@ public struct ArchiveLister: Sendable {
                                   archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
         }
         // 7z handles everything else — uniform output across formats.
-        // ISO carve-out: xorriso listing wiring is pending; ISOs keep
-        // listing through 7-Zip. Cab listings always use 7-Zip too:
-        // cabextract has no implemented listing parser here.
-        let resolutionFormat = (format == .iso || format == .cab)
-            ? ArchiveFormat.sevenZip : format
+        // Formats without a dedicated Swift parser keep listing through 7-Zip.
+        // CABextract and Apple tool descriptors provide extraction/create
+        // choices, but the lister does not yet have one parser per binary.
+        let useSevenZipFallback: Bool = {
+            switch format {
+            case .iso, .cab, .dmg, .xar, .pkg, .aar, .wim, .squashfs,
+                 .cpio, .rpm, .arDeb, .stuffIt, .vhd, .vhdx, .qcow,
+                 .qcow2, .vmdk, .vdi, .msi, .msp, .nsis:
+                return true
+            default:
+                return false
+            }
+        }()
+        let resolutionFormat = useSevenZipFallback ? .sevenZip : format
         let chosen = FormatToolSupport.resolve(for: resolutionFormat,
                                                installed: installed,
                                                preferences: preferences)

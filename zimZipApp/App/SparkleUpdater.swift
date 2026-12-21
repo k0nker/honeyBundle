@@ -1,6 +1,14 @@
 import Sparkle
 import Combine
 import SwiftUI
+import SharedSettings
+
+@MainActor
+final class ZimZipSparkleUpdaterDelegate: NSObject, SPUUpdaterDelegate {
+    func allowedChannels(for updater: SPUUpdater) -> Set<String> {
+        ZimZipSettings().includeBetaUpdates ? Set(["beta"]) : Set()
+    }
+}
 
 // Manages Sparkle's updater and publishes its state for SwiftUI.
 // Ported from ss_chatmix_macOS's SSChatMixApp/SparkleUpdater.swift.
@@ -9,12 +17,20 @@ final class SparkleUpdaterViewModel: ObservableObject {
     static let shared = SparkleUpdaterViewModel()
 
     private let updaterController: SPUStandardUpdaterController
+    private let updaterDelegate: ZimZipSparkleUpdaterDelegate
 
     @Published var canCheckForUpdates = false
     @Published var automaticallyChecksForUpdates = true
+    @Published var includeBetaUpdates: Bool
 
     private init() {
-        updaterController = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        includeBetaUpdates = ZimZipSettings().includeBetaUpdates
+        let updaterDelegate = ZimZipSparkleUpdaterDelegate()
+        self.updaterDelegate = updaterDelegate
+        updaterController = SPUStandardUpdaterController(
+            startingUpdater: true,
+            updaterDelegate: updaterDelegate,
+            userDriverDelegate: nil)
 
         updaterController.updater.publisher(for: \.canCheckForUpdates)
             .assign(to: &$canCheckForUpdates)
@@ -29,5 +45,16 @@ final class SparkleUpdaterViewModel: ObservableObject {
 
     func setAutomaticallyChecksForUpdates(_ enabled: Bool) {
         updaterController.updater.automaticallyChecksForUpdates = enabled
+    }
+
+    func setIncludeBetaUpdates(_ enabled: Bool) {
+        includeBetaUpdates = enabled
+        var settings = ZimZipSettings()
+        settings.includeBetaUpdates = enabled
+        // Allowed channels are read from the live delegate. Prompt immediately
+        // only after the user made an explicit channel change.
+        if updaterController.updater.canCheckForUpdates {
+            updaterController.updater.checkForUpdatesInBackground()
+        }
     }
 }

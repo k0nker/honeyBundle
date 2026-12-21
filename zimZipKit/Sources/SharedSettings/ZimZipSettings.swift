@@ -56,6 +56,7 @@ public struct ZimZipSettings: @unchecked Sendable {
         // Mirrors ToolRegistry.ToolPreferences.defaultsKey (the SharedSettings
         // target deliberately does not depend on ToolRegistry).
         static let preferredTools = "settings.preferredTools"
+        static let includeBetaUpdates = "settings.includeBetaUpdates"
     }
 
     // MARK: - Behavior
@@ -266,6 +267,15 @@ public struct ZimZipSettings: @unchecked Sendable {
         set { defaults.set(newValue, forKey: Keys.preferredTools) }
     }
 
+    // MARK: - Update channel
+
+    /// Whether Sparkle may offer appcast items tagged for the beta channel.
+    /// Stable/default-channel items remain eligible in both modes.
+    public var includeBetaUpdates: Bool {
+        get { defaults.bool(forKey: Keys.includeBetaUpdates) }
+        set { defaults.set(newValue, forKey: Keys.includeBetaUpdates) }
+    }
+
     // MARK: - Reset
 
     /// Restore all settings to their defaults (useful in tests and
@@ -282,5 +292,6 @@ public struct ZimZipSettings: @unchecked Sendable {
         defaults.removeObject(forKey: Keys.hideWelcomeOnArchiveOpen)
         defaults.removeObject(forKey: Keys.showExtractionDetails)
         defaults.removeObject(forKey: Keys.preferredTools)
+        defaults.removeObject(forKey: Keys.includeBetaUpdates)
     }
 }

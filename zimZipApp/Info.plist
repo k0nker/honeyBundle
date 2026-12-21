@@ -424,6 +424,94 @@
 			</array>
 		</dict>
 		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>wim</string><string>swm</string><string>esd</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
+			<key>CFBundleTypeName</key><string>Windows Imaging Format</string>
+			<key>CFBundleTypeRole</key><string>Editor</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.microsoft.wim</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>squashfs</string><string>sqfs</string><string>snap</string><string>appimage</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
+			<key>CFBundleTypeName</key><string>SquashFS Image</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.squashfs-image</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>cpio</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
+			<key>CFBundleTypeName</key><string>CPIO Archive</string>
+			<key>CFBundleTypeRole</key><string>Editor</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>public.cpio-archive</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>rpm</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
+			<key>CFBundleTypeName</key><string>RPM Package</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.redhat.rpm-archive</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>ar</string><string>a</string><string>deb</string><string>lib</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
+			<key>CFBundleTypeName</key><string>Unix Archive</string>
+			<key>CFBundleTypeRole</key><string>Editor</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>public.archive</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>sit</string><string>sitx</string><string>hqx</string><string>bin</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
+			<key>CFBundleTypeName</key><string>Classic Mac Archive</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.classic-mac-archive</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>vhd</string><string>vhdx</string><string>qcow</string><string>qcow2</string><string>vmdk</string><string>vdi</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
+			<key>CFBundleTypeName</key><string>Virtual Disk Image</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>public.disk-image</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>msi</string><string>msp</string><string>nsis</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
+			<key>CFBundleTypeName</key><string>Installer Container</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.installer-container</string></array>
+		</dict>
+		<dict>
 			<key>CFBundleTypeIconFile</key>
 			<string>ZimZipArchiveFile</string>
 			<key>CFBundleTypeName</key>
@@ -436,6 +524,61 @@
 			<array>
 				<string>com.apple.installer-package-archive</string>
 				<string>com.apple.installer-package</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>dmg</string>
+			</array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipArchiveFile</string>
+			<key>CFBundleTypeName</key>
+			<string>Apple Disk Image</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.apple.disk-image-udif</string>
+				<string>public.disk-image</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>xar</string>
+			</array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipArchiveFile</string>
+			<key>CFBundleTypeName</key>
+			<string>XAR Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.xar-archive</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>aar</string>
+			</array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipArchiveFile</string>
+			<key>CFBundleTypeName</key>
+			<string>Apple Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.apple.archive</string>
 			</array>
 		</dict>
 		<dict>
@@ -519,6 +662,32 @@
 			</array>
 			<key>NSServiceDescription</key>
 			<string>Extract the selected archive(s) into the folder containing them.</string>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>zimZip: Extract per settings</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>zimZipExtractPerSettings</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.zip-archive</string>
+				<string>public.tar-archive</string>
+				<string>org.gnu.gnu-tar-archive</string>
+				<string>org.gnu.gnu-zip-archive</string>
+				<string>org.7-zip.7-zip-archive</string>
+				<string>com.k0nker.zimzip.7z-archive</string>
+				<string>public.bzip2-archive</string>
+				<string>org.tukaani.xz-archive</string>
+				<string>org.7-zip.xz</string>
+				<string>org.zstd.zst</string>
+			</array>
+			<key>NSServiceDescription</key>
+			<string>Extract the selected archive(s) using the current zimZip settings.</string>
 		</dict>
 		<dict>
 			<key>NSMenuItem</key>

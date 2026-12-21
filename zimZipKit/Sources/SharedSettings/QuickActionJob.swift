@@ -3,6 +3,7 @@ import Foundation
 /// What the Quick Action extension asked the main app to do.
 public enum QuickActionKind: String, Sendable, CaseIterable, Codable {
     case extractHere
+    case extractPerSettings
     case extractTo
     case addToArchive
     /// Open an archive in the zimZip explorer window ("zimZip: Explore

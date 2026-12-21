@@ -20,6 +20,13 @@ enum FileTypeAssociations {
         "cab", "iso",
         // RAR: open/read only (via The Unarchiver's unar/lsar).
         "rar",
+        "cpio", "rpm", "ar", "a", "deb", "lib",
+        "sit", "sitx", "hqx", "bin",
+        "wim", "swm", "esd", "squashfs", "sqfs", "snap",
+        "vhd", "vhdx", "qcow", "qcow2", "vmdk", "vdi",
+        "msi", "msp",
+        // Apple-owned formats are deliberately omitted:
+        // dmg, pkg, xar, aar.
     ]
 
     /// Asks macOS to make zimZip the default app for the supported archive

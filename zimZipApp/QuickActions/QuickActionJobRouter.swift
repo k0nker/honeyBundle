@@ -104,6 +104,9 @@ final class QuickActionJobRouter {
         case .extractHere:
             extractHere(files: job.files, transient: job.transient)
             return
+        case .extractPerSettings:
+            extractHere(files: job.files, transient: false)
+            return
         case .extractTo:
             openExtractDialog(files: job.files)
             return
@@ -149,15 +152,52 @@ final class QuickActionJobRouter {
         }
     }
 
-    // §1.3: "Extract to…" opens the extract dialog configured for the
-    // selected archives; the user picks destination and options.
+    // §1.3: "Extract to…" opens only a destination folder picker. The
+    // session keeps all extraction choices one-off and inherits the app's
+    // named-folder setting without writing the picked folder back to Settings.
     private func openExtractDialog(files: [URL]) {
         NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Extract"
+        panel.message = files.count == 1
+            ? "Choose a destination folder for \(files[0].lastPathComponent)"
+            : "Choose a destination folder for \(files.count) archives"
+
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+
+        let settings = ZimZipSettings()
         let session = ExtractSession(archives: files)
-        let title = files.count == 1
-            ? "Extract — \(files[0].lastPathComponent)"
-            : "Extract \(files.count) archives"
-        ExtractWindowManager.shared.open(session: session, title: title)
+        session.destinationMode = .customFolder
+        session.customFolderURL = destination
+        session.useNamedFolder = settings.extractLayout == .namedFolder
+        session.existingFileMode = .ask
+        session.password = ""
+        if session.needsPassword {
+            let alert = NSAlert()
+            alert.messageText = "Password required"
+            alert.informativeText = "Enter the archive password to continue."
+            alert.alertStyle = .informational
+            let passwordField = NSSecureTextField(frame: NSRect(x: 0, y: 0,
+                                                               width: 240, height: 24))
+            alert.accessoryView = passwordField
+            alert.addButton(withTitle: "Extract")
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            session.password = passwordField.stringValue
+        }
+        session.start()
+
+        guard session.phase == .running else { return }
+        hasActiveSession = true
+        ExtractWindowManager.shared.open(session: session,
+                                         title: "Extracting")
+        session.onFinished = { _ in
+            self.hasActiveSession = false
+        }
     }
 
     // §1.5: double-click with "Extract to preferred location" extracts to

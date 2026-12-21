@@ -9,6 +9,7 @@ import ArchiveKit
 struct ExploreView: View {
     @State private var model: ExploreModel
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
+    @State private var showOptionsPane = false
 
     init(url: URL) {
         _model = State(initialValue: ExploreModel(url: url))
@@ -34,6 +35,18 @@ struct ExploreView: View {
                 .safeAreaInset(edge: .bottom) {
                     statusBar
                 }
+
+            if showOptionsPane {
+                Rectangle()
+                    .fill(Color.primary.opacity(0.22))
+                    .frame(width: 1)
+                    .allowsHitTesting(false)
+
+                ArchiveOptionsPane(format: model.listing?.format)
+                    .frame(maxHeight: .infinity)
+                    .background(.background)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
         }
         // The title stays the same length whether or not there are pending
         // changes: appending "— Edited" here widened the title and made the
@@ -60,7 +73,23 @@ struct ExploreView: View {
 
     ToolbarSpacer(.fixed)
 
-    // Bubble 2: Extract
+    // Bubble 2: Archive options
+    ToolbarItem {
+        Button {
+            withAnimation(.easeInOut(duration: 0.25)) {
+                showOptionsPane.toggle()
+            }
+        } label: {
+            Label("Archive Options", systemImage: "slider.horizontal.3")
+        }
+        .help(showOptionsPane
+              ? "Hide archive options"
+              : "Show archive options")
+    }
+
+    ToolbarSpacer(.fixed)
+
+    // Bubble 3: Extract
     ToolbarItem {
         Button {
             ExtractWindowManager.shared.open(
@@ -295,7 +324,7 @@ struct ExploreView: View {
                 if model.isReadOnly {
                     HStack(spacing: 6) {
                         Image(systemName: "lock.fill")
-                        Text("RAR archives open read-only — zimZip can browse and extract them, but never writes RAR.")
+                        Text("This format opens read-only — zimZip can browse and extract it, but this native format write adapter is not active.")
                     }
                     .font(.callout)
                     .foregroundStyle(.secondary)

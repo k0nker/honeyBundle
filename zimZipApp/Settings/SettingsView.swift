@@ -41,7 +41,7 @@ struct SettingsView: View {
 
         /// Width the settings window keeps for every pane (Safari-style:
         /// one fixed width, so the tab strip never shifts under the mouse).
-        static let windowWidth: CGFloat = 650
+        static let windowWidth: CGFloat = 800
 
         /// Panes size themselves to their natural content height (the
         /// window adopts whatever fits), so adding rows to a pane never
@@ -281,6 +281,7 @@ private struct SettingsNote: View {
 private struct SettingsDivider: View {
     var body: some View {
         Divider()
+            .padding(.horizontal, 32)
             .padding(.horizontal, 24)
             .padding(.vertical, SettingsLayout.dividerSpacing)
     }
@@ -311,7 +312,7 @@ private enum SettingsHelp {
     """
 
     static let defaultHandler = """
-    macOS opens an archive with whichever app is the default for its type. zimZip asks the system to claim every supported type at once; the system shows its own confirmation. Supported types: zip, 7z, tar and tarballs (.gz, .bz2, .xz, .zst), plain compression streams (gz, bz2, xz, zst, lzma, brotli), cab, iso, and rar (read-only via The Unarchiver — zimZip never creates RAR files).
+    macOS opens an archive with whichever app is the default for its type. zimZip asks the system to claim supported archive/container types at once; the system shows its own confirmation. Apple-owned disk images and installer/package formats (DMG, PKG, XAR, AAR) are intentionally excluded. Supported types include zip, 7z, tar variants, plain compression streams, cab, iso, rar (read-only), WIM, SquashFS, CPIO, RPM, Unix AR/DEB, Classic Mac archives, virtual disks, and installer containers that zimZip can read.
     """
 }
 
@@ -590,14 +591,66 @@ final class ToolsModel: ObservableObject {
 struct ToolsSettingsPane: View {
     @StateObject private var model = ToolsModel()
     @StateObject private var settingsModel = SettingsModel()
+    @State private var currentPage = 0
 
     /// Width of the left "Archive Format" column.
-    static let formatColumnWidth: CGFloat = 130
+    static let formatColumnWidth: CGFloat = 110
     /// Width of the middle "Tool" picker column.
-    static let toolColumnWidth: CGFloat = 190
+    static let toolColumnWidth: CGFloat = 160
+    /// Width of the resolved-installation column.
+    static let installedColumnWidth: CGFloat = 170
+    /// Width of the format/tool capability summary at the end.
+    static let capabilityColumnWidth: CGFloat = 150
+    /// Keep the Tools tab compact even as the format catalog grows.
+    static let formatsPerPage = 12
+
+    private var formatPages: [[ArchiveFormat]] {
+        stride(from: 0,
+               to: ArchiveFormat.allCases.count,
+               by: Self.formatsPerPage).map { start in
+            Array(ArchiveFormat.allCases[start..<min(start + Self.formatsPerPage,
+                                                       ArchiveFormat.allCases.count)])
+        }
+    }
+
+    private var safePageIndex: Int {
+        min(max(currentPage, 0), max(formatPages.count - 1, 0))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Button {
+                    if safePageIndex > 0 { currentPage = safePageIndex - 1 }
+                } label: {
+                    Image(systemName: "chevron.left")
+                }
+                .disabled(safePageIndex == 0)
+                .accessibilityLabel("Previous tools page")
+
+                Spacer()
+
+                Text("Page \(safePageIndex + 1) of \(formatPages.count)")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+
+                Spacer()
+
+                Button {
+                    if safePageIndex + 1 < formatPages.count {
+                        currentPage = safePageIndex + 1
+                    }
+                } label: {
+                    Image(systemName: "chevron.right")
+                }
+                .disabled(safePageIndex + 1 >= formatPages.count)
+                .accessibilityLabel("Next tools page")
+            }
+            .frame(height: 28)
+            .padding(.horizontal, 32)
+            .padding(.bottom, 6)
+
             // Column headers.
             HStack(spacing: SettingsLayout.spacing) {
                 Text("Archive Format")
@@ -605,10 +658,12 @@ struct ToolsSettingsPane: View {
                 Text("Tool")
                     .frame(width: Self.toolColumnWidth, alignment: .leading)
                 Text("Installed")
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(width: Self.installedColumnWidth, alignment: .leading)
+                Text("Capability")
+                    .frame(width: Self.capabilityColumnWidth, alignment: .leading)
             }
             .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 32)
             .padding(.bottom, 6)
 
             Divider()
@@ -622,15 +677,18 @@ struct ToolsSettingsPane: View {
             // reports a natural height, which pinned the window at the
             // min-height floor and forced an internal scroll (the title
             // bar flicker during pane transitions).
-            ForEach(Array(ArchiveFormat.allCases.enumerated()), id: \.element.rawValue) { index, format in
+            ForEach(Array(formatPages[safePageIndex].enumerated()), id: \.element.rawValue) { index, format in
                 if index > 0 {
                     Divider()
+                        .padding(.horizontal, 32)
                 }
                 FormatToolRow(format: format,
                               installed: model.installed,
                               preferredTools: settingsModel.preferredTools,
                               formatColumnWidth: Self.formatColumnWidth,
-                              toolColumnWidth: Self.toolColumnWidth) { toolID in
+                              toolColumnWidth: Self.toolColumnWidth,
+                              installedColumnWidth: Self.installedColumnWidth,
+                              capabilityColumnWidth: Self.capabilityColumnWidth) { toolID in
                     settingsModel.preferredTools[format.rawValue] = toolID
                 }
             }
@@ -662,7 +720,8 @@ struct ToolsSettingsPane: View {
 
                 Button("Add path…") { addSearchDirectory() }
             }
-            .padding(8)
+            .padding(.horizontal, 32)
+            .padding(.top, 8)
         }
         .padding(20)
         .onAppear {
@@ -709,6 +768,8 @@ private struct FormatToolRow: View {
     let preferredTools: [String: String]
     let formatColumnWidth: CGFloat
     let toolColumnWidth: CGFloat
+    let installedColumnWidth: CGFloat
+    let capabilityColumnWidth: CGFloat
     let onToolChange: (String) -> Void
 
     private var tools: [ToolDescriptor] {
@@ -756,9 +817,14 @@ private struct FormatToolRow: View {
             .frame(width: toolColumnWidth, alignment: .leading)
 
             statusCell
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(width: installedColumnWidth, alignment: .leading)
+
+            capabilityText
+                .frame(width: capabilityColumnWidth, alignment: .leading)
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 0)
+        .padding(.leading, 32)
+        .padding(.trailing, 32)
         .padding(.vertical, 6)
     }
 
@@ -792,6 +858,84 @@ private struct FormatToolRow: View {
             }
         }
     }
+
+    @ViewBuilder
+    private var capabilityText: some View {
+        if let descriptor = selectedDescriptor {
+            Text(Self.capabilities(for: format, toolID: descriptor.id))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            Text("—")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private static func capabilities(for format: ArchiveFormat,
+                                     toolID: String) -> String {
+        switch toolID {
+        case "7z":
+            switch format {
+            case .rar:
+                return "Read/list fallback only"
+            case .iso, .dmg, .xar, .pkg, .wim, .squashfs, .cpio, .rpm,
+                 .arDeb, .stuffIt, .vhd, .vhdx, .qcow, .qcow2, .vmdk,
+                 .vdi, .msi, .msp, .nsis:
+                return "List, extract, test"
+            default:
+                return "List, extract, create, modify, test"
+            }
+        case "tar":
+            return "List, extract, create, modify, test"
+        case "xorriso":
+            return "List, extract, create, modify, test"
+        case "unar":
+            return "List, extract, test"
+        case "cabextract":
+            return "List, extract, test"
+        case "wimlib":
+            return "List, extract, create, modify, test"
+        case "mksquashfs":
+            return "List, extract, create, test"
+        case "hdiutil":
+            return "List, inspect, create, convert, attach"
+        case "xar":
+            return "List, extract, create"
+        case "pkgutil":
+            return "List, expand, flatten"
+        case "aa":
+            return "List, extract, create, append, verify"
+        case "cpio":
+            return "List, extract, create, modify"
+        case "ar":
+            return "List, extract, create, modify"
+        case "rpm2cpio":
+            return "Extract RPM payload"
+        case "zip":
+            return "Create, modify, test"
+        case "unzip":
+            return "List, extract, test"
+        case "gzip":
+            return "Compress, decompress, test"
+        case "pigz":
+            return "Parallel compress, decompress, test"
+        case "bzip2":
+            return "Compress, decompress, test"
+        case "pbzip2":
+            return "Parallel compress, decompress, test"
+        case "xz":
+            return "Compress, decompress, test"
+        case "zstd":
+            return "Compress, decompress, test"
+        case "brotli":
+            return "Compress, decompress"
+        case "ditto":
+            return "List, extract, create, preserve metadata"
+        default:
+            return "List, extract"
+        }
+    }
 }
 
 // MARK: - Updates pane (Sparkle, §6.1)
@@ -807,6 +951,14 @@ struct UpdatesSettingsPane: View {
                         get: { updater.automaticallyChecksForUpdates },
                         set: { updater.setAutomaticallyChecksForUpdates($0) }
                     ))
+                }
+
+                SettingsRow(label: "Update channel") {
+                    Toggle("Include beta updates", isOn: Binding(
+                        get: { updater.includeBetaUpdates },
+                        set: { updater.setIncludeBetaUpdates($0) }
+                    ))
+                    .help("When enabled, Sparkle can offer appcast items marked for the beta channel.")
                 }
 
                 SettingsRow(label: "Check now") {

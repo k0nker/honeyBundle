@@ -27,6 +27,16 @@ struct zimZipApp: App {
         // app out from under an in-flight job.
         .restorationBehavior(.disabled)
 
+        Window("About zimZip", id: "about") {
+            AboutZimZipView()
+        }
+        .windowResizability(.contentSize)
+
+        Window("Credits", id: "credits") {
+            CreditsView()
+        }
+        .windowResizability(.contentSize)
+
         Settings {
             SettingsView()
         }
@@ -40,6 +50,135 @@ struct zimZipApp: App {
     }
 }
 
+// MARK: - About and Credits
+
+struct AboutZimZipView: View {
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismiss) private var dismiss
+
+    private var appVersion: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        if let version, let build {
+            return "Version \(version) (\(build))"
+        }
+        return version.map { "Version \($0)" } ?? ""
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            if let appIcon = NSApplication.shared.applicationIconImage {
+                Image(nsImage: appIcon)
+                    .resizable()
+                    .frame(width: 96, height: 96)
+            }
+
+            Text("zimZip")
+                .font(.title.weight(.semibold))
+
+            Text(appVersion)
+                .foregroundStyle(.secondary)
+
+            Text("Explore and manage archives on macOS.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+
+            HStack {
+                Spacer()
+                Button("Credits") {
+                    openWindow(id: "credits")
+                }
+                Button("Close") {
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
+            }
+            .padding(.top, 8)
+        }
+        .padding(24)
+        .frame(width: 360)
+    }
+}
+
+private struct CreditProject: Identifiable {
+    let id = UUID()
+    let name: String
+    let detail: String
+    let url: URL
+}
+
+private struct CreditsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+
+    private let projects: [CreditProject] = [
+        CreditProject(name: "7-Zip", detail: "Archive engine", url: URL(string: "https://github.com/ip7z/7zip")!),
+        CreditProject(name: "The Unarchiver", detail: "unar / lsar and legacy archives", url: URL(string: "https://github.com/MacPaw/unarchiver")!),
+        CreditProject(name: "libarchive", detail: "bsdtar, CPIO, and Apple-compatible archive support", url: URL(string: "https://github.com/libarchive/libarchive")!),
+        CreditProject(name: "Info-ZIP", detail: "ZIP archive tools", url: URL(string: "https://infozip.sourceforge.net/")!),
+        CreditProject(name: "GNU tar", detail: "TAR archive tool", url: URL(string: "https://www.gnu.org/software/tar/")!),
+        CreditProject(name: "gzip", detail: "GZip compression", url: URL(string: "https://www.gnu.org/software/gzip/")!),
+        CreditProject(name: "bzip2", detail: "BZip2 compression", url: URL(string: "https://sourceware.org/bzip2/")!),
+        CreditProject(name: "XZ Utils", detail: "XZ / LZMA", url: URL(string: "https://github.com/tukaani-project/xz")!),
+        CreditProject(name: "Zstandard", detail: "Zstandard compression", url: URL(string: "https://github.com/facebook/zstd")!),
+        CreditProject(name: "Brotli", detail: "Brotli compression", url: URL(string: "https://github.com/google/brotli")!),
+        CreditProject(name: "pigz", detail: "Parallel GZip", url: URL(string: "https://github.com/madler/pigz")!),
+        CreditProject(name: "pbzip2", detail: "Parallel BZip2", url: URL(string: "https://launchpad.net/pbzip2")!),
+        CreditProject(name: "xorriso", detail: "ISO 9660 / Joliet / UDF authoring", url: URL(string: "https://www.gnu.org/software/xorriso/")!),
+        CreditProject(name: "wimlib", detail: "Windows Imaging Format", url: URL(string: "https://github.com/ericap/wimlib")!),
+        CreditProject(name: "SquashFS Tools", detail: "SquashFS images", url: URL(string: "https://github.com/plougher/squashfs-tools")!),
+        CreditProject(name: "cabextract", detail: "Microsoft Cabinet extraction", url: URL(string: "https://www.cabextract.org.uk/")!),
+        CreditProject(name: "RPM", detail: "RPM package tooling", url: URL(string: "https://github.com/rpm-software-management/rpm")!),
+        CreditProject(name: "GNU CPIO", detail: "CPIO archive support", url: URL(string: "https://www.gnu.org/software/cpio/")!),
+        CreditProject(name: "GNU Binutils", detail: "Unix AR archive tooling", url: URL(string: "https://www.gnu.org/software/binutils/")!),
+        CreditProject(name: "Sparkle", detail: "Secure macOS software updates", url: URL(string: "https://github.com/sparkle-project/Sparkle")!),
+        CreditProject(name: "Apple macOS tools", detail: "hdiutil, ditto, tar, cpio, ar, xar, pkgutil, aa", url: URL(string: "https://developer.apple.com/")!)
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Credits")
+                .font(.title2.weight(.semibold))
+
+            Text("zimZip uses external open-source tools when they are installed on the user's system. These binaries are not bundled by zimZip.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            List(projects) { project in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(project.name)
+                            .font(.headline)
+                        Text(project.detail)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button {
+                        openURL(project.url)
+                    } label: {
+                        Image(systemName: "arrow.up.right.square")
+                    }
+                    .buttonStyle(.borderless)
+                    .help(project.url.absoluteString)
+                }
+            }
+            .frame(height: 420)
+
+            HStack {
+                Spacer()
+                Button("Close") {
+                    dismiss()
+                }
+                .keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 520)
+    }
+}
+
 // Menu-bar mirror of the welcome window's actions (§1.1): with an archive or
 // package window open the welcome window stays closed, so everything it
 // offers must also be reachable from here.
@@ -47,6 +186,12 @@ struct ZimMainMenuCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button("About zimZip") {
+                openWindow(id: "about")
+            }
+        }
+
         CommandGroup(replacing: .newItem) {
             // Hand the open-window action to WelcomeWindowManager so AppKit
             // code (the AppDelegate's launch policy) can show the welcome
@@ -162,7 +307,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         runService(pasteboard, error: error, kind: .extractHere, transient: true)
     }
 
-    /// "zimZip: Extract to…" — opens the extract dialog, so not transient.
+    /// "zimZip: Extract per settings" — uses location and named-folder
+    /// preferences without opening an extraction options window.
+    @objc
+    func zimZipExtractPerSettings(_ pasteboard: NSPasteboard, userData: String?,
+                                  error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        runService(pasteboard, error: error, kind: .extractPerSettings, transient: false)
+    }
+
+    /// "zimZip: Extract to…" — opens a destination folder picker, so not transient.
     @objc
     func zimZipExtractTo(_ pasteboard: NSPasteboard, userData: String?,
                          error: AutoreleasingUnsafeMutablePointer<NSString>) {

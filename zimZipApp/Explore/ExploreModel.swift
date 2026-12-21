@@ -61,10 +61,21 @@ final class ExploreModel {
 
     var hasChanges: Bool { !pendingMutations.isEmpty }
 
-    /// RAR archives are read-only: zimZip never writes RAR (the format is
-    /// proprietary) and never routes RAR through 7-Zip. Browsing,
-    /// extracting, and drag-export still work.
-    var isReadOnly: Bool { listing?.format == .rar }
+    /// Read-only formats until their native write adapter is implemented.
+    /// RAR is permanently proprietary/read-only; Apple package/disk-image
+    /// containers, RPM, virtual disks, installer containers, and other
+    /// dedicated first-class formats remain browse/extract-only here.
+    var isReadOnly: Bool {
+        guard let format = listing?.format else { return false }
+        switch format {
+        case .rar, .dmg, .xar, .pkg, .aar, .wim, .squashfs, .cpio,
+             .rpm, .arDeb, .stuffIt, .vhd, .vhdx, .qcow, .qcow2,
+             .vmdk, .vdi, .msi, .msp, .nsis:
+            return true
+        default:
+            return false
+        }
+    }
 
     /// Folder tree rooted at the archive root node; mirrors the listing with
     /// all pending mutations applied so edits preview instantly.

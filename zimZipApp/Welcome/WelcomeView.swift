@@ -481,6 +481,46 @@ struct CreateFormatOption: Identifiable, Hashable {
                 id: id, displayName: name, fileExtension: ext,
                 provider: "via \(provider)", isAvailable: true))
         }
+        if has("xorriso") {
+            options.append(CreateFormatOption(id: "iso", displayName: "ISO",
+                                              fileExtension: "iso",
+                                              provider: "via xorriso", isAvailable: true))
+        }
+        if has("hdiutil") {
+            options.append(CreateFormatOption(id: "dmg", displayName: "Disk Image",
+                                              fileExtension: "dmg",
+                                              provider: "via hdiutil", isAvailable: true))
+        }
+        if has("xar") {
+            options.append(CreateFormatOption(id: "xar", displayName: "XAR",
+                                              fileExtension: "xar",
+                                              provider: "via xar", isAvailable: true))
+        }
+        if has("aa") {
+            options.append(CreateFormatOption(id: "aar", displayName: "Apple Archive",
+                                              fileExtension: "aar",
+                                              provider: "via aa", isAvailable: true))
+        }
+        if has("wimlib") {
+            options.append(CreateFormatOption(id: "wim", displayName: "Windows Imaging",
+                                              fileExtension: "wim",
+                                              provider: "via wimlib-imagex", isAvailable: true))
+        }
+        if has("mksquashfs") {
+            options.append(CreateFormatOption(id: "squashfs", displayName: "SquashFS",
+                                              fileExtension: "squashfs",
+                                              provider: "via mksquashfs", isAvailable: true))
+        }
+        if has("cpio") {
+            options.append(CreateFormatOption(id: "cpio", displayName: "CPIO",
+                                              fileExtension: "cpio",
+                                              provider: "via cpio", isAvailable: true))
+        }
+        if has("ar") {
+            options.append(CreateFormatOption(id: "ar", displayName: "AR",
+                                              fileExtension: "ar",
+                                              provider: "via ar", isAvailable: true))
+        }
         return options
     }
 
@@ -495,7 +535,11 @@ struct CreateFormatOption: Identifiable, Hashable {
             }
         }
         for ext in ["7z", "gz", "bz2", "xz", "zst", "tgz", "tbz2", "txz", "tzst",
-                    "rar"] {
+                    "rar", "cab", "iso", "dmg", "pkg", "xar", "aar", "wim",
+                    "swm", "esd", "squashfs", "sqfs", "snap", "appimage",
+                    "cpio", "rpm", "ar", "a", "deb", "lib", "sit", "sitx",
+                    "hqx", "bin", "vhd", "vhdx", "qcow", "qcow2", "vmdk",
+                    "vdi", "msi", "msp", "exe", "nsis"] {
             if let type = UTType(filenameExtension: ext) {
                 types.append(type)
             }

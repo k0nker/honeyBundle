@@ -14,6 +14,7 @@ struct ZimZipSettingsTests {
         #expect(settings.extractLocationMode == .sameAsArchive)
         #expect(settings.extractLayout == .namedFolder)
         #expect(settings.extractFolder == nil)
+        #expect(settings.includeBetaUpdates == false)
     }
 
     @Test func roundTripsAllSettings() {
@@ -22,12 +23,14 @@ struct ZimZipSettingsTests {
         settings.doubleClickBehavior = .extract
         settings.extractLocationMode = .customFolder
         settings.extractLayout = .asIs
+        settings.includeBetaUpdates = true
 
         // A second instance over the same store sees the values.
         let reopened = ZimZipSettings(defaults: defaults)
         #expect(reopened.doubleClickBehavior == .extract)
         #expect(reopened.extractLocationMode == .customFolder)
         #expect(reopened.extractLayout == .asIs)
+        #expect(reopened.includeBetaUpdates == true)
     }
 
     @Test func invalidStoredValueFallsBackToDefault() {

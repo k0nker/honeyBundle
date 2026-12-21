@@ -139,20 +139,6 @@ public enum ToolCatalog {
         macportsPort: "cabextract",
         versionProbeArgs: [], isCritical: false)
 
-    public static let zpaq = ToolDescriptor(
-        id: "zpaq", displayName: "Zpaq",
-        candidateNames: ["zpaq"],
-        brewFormula: "zpaq",
-        macportsPort: "zpaq",
-        versionProbeArgs: [], isCritical: false)
-
-    public static let lrzip = ToolDescriptor(
-        id: "lrzip", displayName: "LRZip",
-        candidateNames: ["lrzip"],
-        brewFormula: "lrzip",
-        macportsPort: "lrzip",
-        versionProbeArgs: [], isCritical: false)
-
     public static let brotli = ToolDescriptor(
         id: "brotli", displayName: "Brotli",
         candidateNames: ["brotli"],
@@ -167,10 +153,78 @@ public enum ToolCatalog {
         macportsPort: "xorriso",
         versionProbeArgs: ["-version"], isCritical: false)
 
+    public static let hdiutil = ToolDescriptor(
+        id: "hdiutil", displayName: "hdiutil",
+        candidateNames: ["hdiutil"],
+        brewFormula: nil, macportsPort: nil,
+        versionProbeArgs: ["-help"], isCritical: false)
+
+    public static let xar = ToolDescriptor(
+        id: "xar", displayName: "XAR",
+        candidateNames: ["xar"],
+        brewFormula: nil, macportsPort: nil,
+        versionProbeArgs: ["--version"], isCritical: false)
+
+    public static let pkgutil = ToolDescriptor(
+        id: "pkgutil", displayName: "pkgutil",
+        candidateNames: ["pkgutil"],
+        brewFormula: nil, macportsPort: nil,
+        versionProbeArgs: [], isCritical: false)
+
+    public static let aa = ToolDescriptor(
+        id: "aa", displayName: "Apple Archive",
+        candidateNames: ["aa"],
+        brewFormula: nil, macportsPort: nil,
+        versionProbeArgs: ["-h"], isCritical: false)
+
+    public static let cpio = ToolDescriptor(
+        id: "cpio", displayName: "cpio",
+        candidateNames: ["cpio"],
+        brewFormula: nil, macportsPort: nil,
+        versionProbeArgs: ["--version"], isCritical: false)
+
+    public static let ar = ToolDescriptor(
+        id: "ar", displayName: "ar",
+        candidateNames: ["ar"],
+        brewFormula: nil, macportsPort: nil,
+        versionProbeArgs: ["--version"], isCritical: false)
+
+    public static let wimlib = ToolDescriptor(
+        id: "wimlib", displayName: "wimlib-imagex",
+        candidateNames: ["wimlib-imagex"],
+        brewFormula: "wimlib", macportsPort: "wimlib",
+        versionProbeArgs: ["--version"], isCritical: false)
+
+    public static let mksquashfs = ToolDescriptor(
+        id: "mksquashfs", displayName: "SquashFS",
+        candidateNames: ["mksquashfs", "unsquashfs"],
+        brewFormula: "squashfs", macportsPort: "squashfs-tools",
+        versionProbeArgs: ["-version"], isCritical: false)
+
+    public static let rpm2cpio = ToolDescriptor(
+        id: "rpm2cpio", displayName: "rpm2cpio",
+        candidateNames: ["rpm2cpio"],
+        brewFormula: "rpm2cpio", macportsPort: nil,
+        versionProbeArgs: ["--help"], isCritical: false)
+
+    public static let pigz = ToolDescriptor(
+        id: "pigz", displayName: "pigz",
+        candidateNames: ["pigz"],
+        brewFormula: "pigz", macportsPort: "pigz",
+        versionProbeArgs: ["--version"], isCritical: false)
+
+    public static let pbzip2 = ToolDescriptor(
+        id: "pbzip2", displayName: "pbzip2",
+        candidateNames: ["pbzip2"],
+        brewFormula: "pbzip2", macportsPort: "pbzip2",
+        versionProbeArgs: ["--version"], isCritical: false)
+
     /// All known tools, in display order.
     public static let all: [ToolDescriptor] = [
         sevenZip, zip, unzip, tar, gzip, bzip2, xz, zstd,
-        ditto, unar, cabextract, zpaq, lrzip, brotli, xorriso,
+        ditto, unar, cabextract, brotli, xorriso, hdiutil, xar,
+        pkgutil, aa, cpio, ar, wimlib, mksquashfs, rpm2cpio,
+        pigz, pbzip2,
     ]
 }
 

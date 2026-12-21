@@ -72,26 +72,48 @@ public enum FormatToolSupport {
         case .sevenZip:
             return [ToolCatalog.sevenZip]
         case .zip:
-            return [ToolCatalog.sevenZip, ToolCatalog.unzip]
+            return [ToolCatalog.sevenZip, ToolCatalog.ditto, ToolCatalog.unzip]
         case .tar, .tarGz, .tarBz2, .tarXz, .tarZst:
             return [ToolCatalog.tar, ToolCatalog.sevenZip]
         case .cab:
-            return [ToolCatalog.sevenZip, ToolCatalog.cabextract]
+            return [ToolCatalog.cabextract, ToolCatalog.sevenZip]
         case .iso:
-            return [ToolCatalog.sevenZip, ToolCatalog.xorriso]
+            return [ToolCatalog.xorriso, ToolCatalog.sevenZip]
         case .rar:
             return [ToolCatalog.unar]
         case .gzip:
-            return [ToolCatalog.sevenZip, ToolCatalog.gzip]
+            return [ToolCatalog.gzip, ToolCatalog.pigz, ToolCatalog.sevenZip]
         case .bzip2:
-            return [ToolCatalog.sevenZip, ToolCatalog.bzip2]
+            return [ToolCatalog.bzip2, ToolCatalog.pbzip2, ToolCatalog.sevenZip]
         case .xz, .lzma:
             // xz also decodes legacy .lzma streams.
-            return [ToolCatalog.sevenZip, ToolCatalog.xz]
+            return [ToolCatalog.xz, ToolCatalog.sevenZip]
         case .zstd:
-            return [ToolCatalog.sevenZip, ToolCatalog.zstd]
+            return [ToolCatalog.zstd, ToolCatalog.sevenZip]
         case .brotli:
-            return [ToolCatalog.sevenZip, ToolCatalog.brotli]
+            return [ToolCatalog.brotli, ToolCatalog.sevenZip]
+        case .dmg:
+            return [ToolCatalog.hdiutil, ToolCatalog.sevenZip]
+        case .xar:
+            return [ToolCatalog.xar, ToolCatalog.sevenZip]
+        case .pkg:
+            return [ToolCatalog.pkgutil, ToolCatalog.xar, ToolCatalog.sevenZip]
+        case .aar:
+            return [ToolCatalog.aa]
+        case .wim:
+            return [ToolCatalog.wimlib, ToolCatalog.sevenZip]
+        case .squashfs:
+            return [ToolCatalog.mksquashfs, ToolCatalog.sevenZip]
+        case .cpio:
+            return [ToolCatalog.cpio, ToolCatalog.tar]
+        case .rpm:
+            return [ToolCatalog.rpm2cpio, ToolCatalog.cpio, ToolCatalog.tar, ToolCatalog.sevenZip]
+        case .arDeb:
+            return [ToolCatalog.ar, ToolCatalog.tar, ToolCatalog.sevenZip]
+        case .stuffIt:
+            return [ToolCatalog.unar]
+        case .vhd, .vhdx, .qcow, .qcow2, .vmdk, .vdi, .msi, .msp, .nsis:
+            return [ToolCatalog.sevenZip]
         }
     }
 

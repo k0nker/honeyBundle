@@ -22,6 +22,25 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
     case zstd
     case lzma
     case brotli
+    case dmg
+    case xar
+    case pkg
+    case aar
+    case wim
+    case squashfs
+    case cpio
+    case rpm
+    case arDeb = "ar-deb"
+    case stuffIt = "sit"
+    case vhd
+    case vhdx
+    case qcow
+    case qcow2
+    case vmdk
+    case vdi
+    case msi
+    case msp
+    case nsis
 
     public var id: String { rawValue }
 
@@ -43,6 +62,25 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
         case .zstd: return "zstd"
         case .lzma: return "LZMA"
         case .brotli: return "Brotli"
+        case .dmg: return "Disk Image"
+        case .xar: return "XAR"
+        case .pkg: return "macOS Package"
+        case .aar: return "Apple Archive"
+        case .wim: return "Windows Imaging"
+        case .squashfs: return "SquashFS"
+        case .cpio: return "CPIO"
+        case .rpm: return "RPM"
+        case .arDeb: return "AR/Deb"
+        case .stuffIt: return "StuffIt"
+        case .vhd: return "VHD"
+        case .vhdx: return "VHDX"
+        case .qcow: return "QCOW"
+        case .qcow2: return "QCOW2"
+        case .vmdk: return "VMDK"
+        case .vdi: return "VDI"
+        case .msi: return "MSI"
+        case .msp: return "MSP"
+        case .nsis: return "NSIS"
         }
     }
 
@@ -50,7 +88,9 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
     public var isContainer: Bool {
         switch self {
         case .sevenZip, .zip, .tar, .tarGz, .tarBz2, .tarXz, .tarZst,
-             .cab, .iso, .rar:
+             .cab, .iso, .rar, .dmg, .xar, .pkg, .aar, .wim, .squashfs,
+             .cpio, .rpm, .arDeb, .stuffIt, .vhd, .vhdx, .qcow, .qcow2,
+             .vmdk, .vdi, .msi, .msp, .nsis:
             return true
         case .gzip, .bzip2, .xz, .zstd, .lzma, .brotli:
             return false
@@ -60,7 +100,13 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
     /// True when zimZip can create archives of this format. RAR is
     /// extraction-only (proprietary creator; no supported tooling path).
     public var isCreatable: Bool {
-        self != .rar
+        switch self {
+        case .rar, .rpm, .stuffIt, .vhd, .vhdx, .qcow, .qcow2, .vmdk,
+             .vdi, .msi, .msp, .nsis:
+            return false
+        default:
+            return true
+        }
     }
 
     public var isTarVariant: Bool {
@@ -89,6 +135,25 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
         case .zstd: return ["zst"]
         case .lzma: return ["lzma"]
         case .brotli: return ["br"]
+        case .dmg: return ["dmg"]
+        case .xar: return ["xar"]
+        case .pkg: return ["pkg"]
+        case .aar: return ["aar"]
+        case .wim: return ["wim", "swm", "esd"]
+        case .squashfs: return ["squashfs", "sqfs", "snap", "appimage"]
+        case .cpio: return ["cpio"]
+        case .rpm: return ["rpm"]
+        case .arDeb: return ["ar", "a", "deb", "lib"]
+        case .stuffIt: return ["sit", "sitx", "hqx", "bin"]
+        case .vhd: return ["vhd"]
+        case .vhdx: return ["vhdx"]
+        case .qcow: return ["qcow"]
+        case .qcow2: return ["qcow2"]
+        case .vmdk: return ["vmdk"]
+        case .vdi: return ["vdi"]
+        case .msi: return ["msi"]
+        case .msp: return ["msp"]
+        case .nsis: return ["exe", "nsis"]
         }
     }
 
@@ -145,7 +210,10 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
         case .zstd, .tarZst: suffix = ".zst"
         case .lzma: suffix = ".lzma"
         case .brotli: suffix = ".br"
-        case .sevenZip, .zip, .tar, .cab, .iso, .rar: return name
+        case .sevenZip, .zip, .tar, .cab, .iso, .rar, .dmg, .xar, .pkg,
+             .aar, .wim, .squashfs, .cpio, .rpm, .arDeb, .stuffIt, .vhd,
+             .vhdx, .qcow, .qcow2, .vmdk, .vdi, .msi, .msp, .nsis:
+            return name
         }
         if lower.hasSuffix(suffix) {
             let stripped = String(name.dropLast(suffix.count))
@@ -169,7 +237,11 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
             ".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst",
             ".tgz", ".tbz2", ".tbz", ".txz", ".tzst",
             ".7z", ".zip", ".rar", ".tar", ".gz", ".bz2", ".xz", ".zst",
-            ".cab", ".iso", ".lzma", ".br",
+            ".cab", ".iso", ".lzma", ".br", ".dmg", ".xar", ".pkg", ".aar",
+            ".wim", ".swm", ".esd", ".squashfs", ".sqfs", ".snap",
+            ".appimage", ".cpio", ".rpm", ".deb", ".sit", ".sitx", ".hqx",
+            ".vhd", ".vhdx", ".qcow", ".qcow2", ".vmdk", ".vdi", ".msi",
+            ".msp", ".exe", ".nsis",
         ]
         var changed = true
         while changed {
@@ -225,6 +297,11 @@ public enum ArchiveProbe {
         if prefix(Array("Rar!\u{1A}\u{07}".utf8)) { return .rar }
         // NB: raw LZMA has no magic number; it is detected by extension only.
         if prefix(Array("MSCF".utf8)) { return .cab }
+        if prefix(Array("xar!".utf8)) { return .xar }
+        if prefix(Array("hsqs".utf8)) || prefix(Array("sqsh".utf8)) { return .squashfs }
+        if prefix(Array("MSWIM".utf8)) { return .wim }
+        if prefix([0xED, 0xAB, 0xEE, 0xDB]) { return .rpm }
+        if prefix(Array("070701".utf8)) || prefix(Array("070702".utf8)) { return .cpio }
         // tar: "ustar" magic at offset 257 (POSIX/GNU).
         if data.count >= 262 {
             let ustar = data.subdata(in: 257..<262)

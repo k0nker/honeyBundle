@@ -16,6 +16,18 @@ struct QuickActionJobTests {
         #expect(parsed.transient)
     }
 
+    @Test func roundTripExtractPerSettings() throws {
+        let job = QuickActionJob(
+            kind: .extractPerSettings,
+            files: [URL(fileURLWithPath: "/tmp/one.zip")],
+            transient: false)
+        let url = try #require(job.url)
+        let parsed = try #require(QuickActionJob.parse(url))
+        #expect(parsed.kind == .extractPerSettings)
+        #expect(parsed.files == job.files)
+        #expect(!parsed.transient)
+    }
+
     @Test func roundTripNonTransient() throws {
         let job = QuickActionJob(kind: .addToArchive,
                                  files: [URL(fileURLWithPath: "/tmp/a.tar")],

@@ -84,12 +84,6 @@ final class ExtractSession: ObservableObject {
     func start() {
         guard phase == .configuring else { return }
 
-        // Remember a custom folder for next time (§1.5: dialog overrides
-        // still update the stored preference).
-        if destinationMode == .customFolder, let folder = customFolderURL {
-            ZimZipSettings().saveExtractFolder(url: folder)
-        }
-
         // Resolve destinations up front — configuration is frozen once the
         // run starts.
         var jobs: [(archive: URL, destination: URL, replaceExisting: Bool)] =

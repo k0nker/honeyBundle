@@ -116,9 +116,20 @@ public struct ExtractEngine: Sendable {
         }
 
         // Everything else (7z, zip, cab, iso): the resolved tool runs it.
-        // ISO carve-out: xorriso extraction wiring is pending, so ISOs
-        // keep reading through 7-Zip regardless of the Tools-pane choice.
-        let resolutionFormat = format == .iso ? ArchiveFormat.sevenZip : format
+        // Dedicated write tools do not imply dedicated read parsers.
+        // Keep read/extract routing on 7-Zip for these container families
+        // until their native read adapters are independently implemented.
+        let useSevenZipFallback: Bool = {
+            switch format {
+            case .iso, .dmg, .xar, .pkg, .aar, .wim, .squashfs,
+                 .cpio, .rpm, .arDeb, .stuffIt, .vhd, .vhdx, .qcow,
+                 .qcow2, .vmdk, .vdi, .msi, .msp, .nsis:
+                return true
+            default:
+                return false
+            }
+        }()
+        let resolutionFormat = useSevenZipFallback ? ArchiveFormat.sevenZip : format
         guard let chosen = FormatToolSupport.resolve(
                 for: resolutionFormat, installed: installed,
                 preferences: preferences) else {
