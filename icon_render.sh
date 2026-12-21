@@ -64,16 +64,40 @@ render_doc_icon() {
   h="${wh#*x}"
   x="${geom#*+}"; x="${x%%+*}"
   y="${geom##*+}"
+  # Trim bounds come from a 1024px raster, but the viewBox we rewrite lives in
+  # SVG user units. Templates with a nonzero/offset viewBox (e.g. "184 96 628
+  # 832" on a 1024 canvas) scale user units up to fill the raster, so the
+  # pixel measurements must be converted back to user space first — otherwise
+  # the artwork lands far smaller than intended on the final page.
   # Square viewBox side so the longer artwork dimension is 97% of the page.
-  s="$(python3 -c "print(int(max($w, $h) / 0.969))")"
-  vx="$(python3 -c "print(int($x + $w / 2 - $s / 2))")"
-  vy="$(python3 -c "print(int($y + $h / 2 - $s / 2))")"
   # Only rewrite the root <svg> tag attributes; a plain sed would clobber
   # every element's width/height attributes.
-  python3 - "$tmp_svg" "$vx" "$vy" "$s" <<'PYEOF'
+  s_vx_vy="$(python3 - "$tmp_svg" "$w" "$h" "$x" "$y" <<'PYEOF'
 import re, sys
-path, vx, vy, s = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+path, w, h, x, y = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5])
 src = open(path).read()
+root = re.search(r'<svg\b[^>]*>', src)
+tag = root.group(0)
+vb = re.search(r'viewBox="([^"]+)"', tag)
+if vb:
+    vbx, vby, vbw, vbh = [float(v) for v in re.split(r'[\s,]+', vb.group(1).strip())]
+    m_w = re.search(r'\swidth="([\d.]+)"', tag)
+    m_h = re.search(r'\sheight="([\d.]+)"', tag)
+    canvas_w = float(m_w.group(1)) if m_w else vbw
+    canvas_h = float(m_h.group(1)) if m_h else vbh
+    # rsvg-convert default preserveAspectRatio is xMidYMid meet
+    scale = min(canvas_w / vbw, canvas_h / vbh)
+    off_x = (canvas_w - vbw * scale) / 2
+    off_y = (canvas_h - vbh * scale) / 2
+    ux = vbx + (x - off_x) / scale
+    uy = vby + (y - off_y) / scale
+    uw = w / scale
+    uh = h / scale
+else:
+    ux, uy, uw, uh = float(x), float(y), float(w), float(h)
+s = int(max(uw, uh) / 0.969)
+vx = int(ux + uw / 2 - s / 2)
+vy = int(uy + uh / 2 - s / 2)
 def fix(m):
     tag = m.group(0)
     tag = re.sub(r'viewBox="[^"]*"', f'viewBox="{vx} {vy} {s} {s}"', tag)
@@ -82,7 +106,13 @@ def fix(m):
     return tag
 src = re.sub(r'<svg\b[^>]*>', fix, src, count=1)
 open(path, 'w').write(src)
+print(f"{vx} {vy} {s}")
 PYEOF
+)"
+  vx="${s_vx_vy%% *}"
+  rest="${s_vx_vy#* }"
+  vy="${rest%% *}"
+  s="${rest#* }"
   rsvg-convert -f pdf "$tmp_svg" -o "$out"
   rm -f "$tmp_png" "$tmp_svg"
   echo "  $(basename "$out"): artwork ${w}x${h}+${x}+${y} centered in square ${s}px page"

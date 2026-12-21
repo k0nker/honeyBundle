@@ -344,7 +344,10 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>com.k0nker.zimzip.zstd-archive</string>
-				<string>dyn.ah62d4rv4ge81y65y</string>
+				<!-- No dyn.ah62d4rv4ge81y65y here: macOS content-sniffs zstd (and
+				     tar.zst) files to that same dyn UTI, and a UTI match here would
+				     shadow the tar.zst/tzst extension entries and give them the
+				     plain .zst icon. Extension matching alone serves both. -->
 			</array>
 		</dict>
 		<dict>
@@ -364,6 +367,7 @@
 			<array>
 				<string>com.k0nker.zimzip.lzma-archive</string>
 				<string>org.tukaani.lzma-archive</string>
+				<string>dyn.ah62d4rv4ge8028xrqe</string>
 			</array>
 		</dict>
 		<dict>
