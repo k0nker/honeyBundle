@@ -8,11 +8,16 @@ import ArchiveKit
 /// not support is never shown (plan decision D6).
 public enum ToolOptionKey: String, Sendable, Hashable, CaseIterable {
     case compressionLevel
+    case compressionMethod
     case solid
     case headerEncryption
     case encryptionMethod
     case dictionarySize
     case volumeSize
+    case sfx
+    case storeSymlinks
+    case storeNTFSTimes
+    case updateMode
     case password
     case threads
     case keepOriginal
@@ -21,9 +26,44 @@ public enum ToolOptionKey: String, Sendable, Hashable, CaseIterable {
     case excludedPaths
     case tarFormat
     case blockSize
+    case tarOwner
+    case tarGroup
+    case symlinks
     case isoVolumeID
+    case isoVolumeSetID
+    case isoSystemID
+    case isoPublisherID
+    case isoApplicationID
+    case isoPreparerID
+    case isoCopyrightFile
+    case isoAbstractFile
+    case isoBiblioFile
+    case isoLevel
+    case isoCharacterSet
+    case isoUID
+    case isoGID
+    case isoPadding
+    case udf
     case joliet
+    case rockRidge
+    case hfsPlus
+    case acl
+    case xattr
+    case zisofs
+    case bootImage
+    case bootEmulation
+    case bootLoadSize
+    case bootInfoTable
+    case bootSystemArea
+    case partitionTable
     case compressionAlgorithm
+    case wimBoot
+    case wimSolid
+    case wimVerify
+    case wimUnixData
+    case squashfsFragments
+    case squashfsXattrs
+    case squashfsExports
 }
 
 // MARK: - Descriptors
@@ -77,11 +117,16 @@ public struct ToolOption: Sendable, Hashable, Identifiable {
 /// queried/last-applied values for an existing one).
 public struct OperationOptions: Sendable, Equatable {
     public var compressionLevel: Int?
+    public var compressionMethod: String?
     public var solid: Bool?
     public var headerEncryption: Bool?
     public var encryptionMethod: String?
     public var dictionarySize: Int64?
     public var volumeSize: Int64?
+    public var sfx: Bool?
+    public var storeSymlinks: Bool?
+    public var storeNTFSTimes: Bool?
+    public var updateMode: String?
     /// In memory only. Never written to settings, defaults, or disk.
     public var password: String?
     public var threads: Int?
@@ -95,13 +140,48 @@ public struct OperationOptions: Sendable, Equatable {
     public var tarFormat: String?
     /// tar block size in 512-byte records.
     public var blockSize: Int?
+    public var tarOwner: String?
+    public var tarGroup: String?
+    public var symlinks: Bool?
     /// ISO 9660 volume identifier (xorriso `-volid`).
     public var isoVolumeID: String?
+    public var isoVolumeSetID: String?
+    public var isoSystemID: String?
+    public var isoPublisherID: String?
+    public var isoApplicationID: String?
+    public var isoPreparerID: String?
+    public var isoCopyrightFile: String?
+    public var isoAbstractFile: String?
+    public var isoBiblioFile: String?
+    public var isoLevel: String?
+    public var isoCharacterSet: String?
+    public var isoUID: Int?
+    public var isoGID: Int?
+    public var isoPadding: Int64?
+    public var udf: Bool?
     /// Enable the Joliet filename extension on ISOs (xorriso `-joliet`).
     public var joliet: Bool?
+    public var rockRidge: Bool?
+    public var hfsPlus: Bool?
+    public var acl: Bool?
+    public var xattr: Bool?
+    public var zisofs: Bool?
+    public var bootImage: String?
+    public var bootEmulation: String?
+    public var bootLoadSize: Int64?
+    public var bootInfoTable: Bool?
+    public var bootSystemArea: String?
+    public var partitionTable: Bool?
     /// Container compression algorithm name, passed through verbatim
     /// (`aa -a`, mksquashfs `-comp`, wimlib `--compress`).
     public var compressionAlgorithm: String?
+    public var wimBoot: Bool?
+    public var wimSolid: Bool?
+    public var wimVerify: Bool?
+    public var wimUnixData: Bool?
+    public var squashfsFragments: Bool?
+    public var squashfsXattrs: Bool?
+    public var squashfsExports: Bool?
 
     public init(compressionLevel: Int? = nil,
                 solid: Bool? = nil,

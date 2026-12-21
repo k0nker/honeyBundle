@@ -21,6 +21,10 @@
 			<array>
 				<string>public.zip-archive</string>
 			</array>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>zip</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
@@ -37,9 +41,7 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.k0nker.zimzip.7z-archive</string>
 				<string>org.7-zip.7-zip-archive</string>
-				<string>dyn.ah62d4rv4ge8xs8xb</string>
 			</array>
 		</dict>
 		<dict>
@@ -57,9 +59,7 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.k0nker.zimzip.7z-archive</string>
 				<string>org.7-zip.7-zip-archive</string>
-				<string>dyn.ah62d4rv4ge8xs8xb</string>
 			</array>
 		</dict>
 		<dict>
@@ -77,9 +77,7 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.k0nker.zimzip.7z-archive</string>
 				<string>org.7-zip.7-zip-archive</string>
-				<string>dyn.ah62d4rv4ge8xs8xb</string>
 			</array>
 		</dict>
 		<dict>
@@ -97,7 +95,6 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.k0nker.zimzip.rar-archive</string>
 				<string>com.rarlab.rar-archive</string>
 			</array>
 		</dict>
@@ -134,7 +131,6 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.k0nker.zimzip.tar-gzip-archive</string>
 				<string>org.gnu.gnu-zip-tar-archive</string>
 			</array>
 		</dict>
@@ -153,7 +149,6 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.k0nker.zimzip.tar-gzip-archive</string>
 				<string>org.gnu.gnu-zip-tar-archive</string>
 			</array>
 		</dict>
@@ -172,7 +167,6 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.k0nker.zimzip.tar-bzip2-archive</string>
 				<string>public.tar-bzip2-archive</string>
 			</array>
 		</dict>
@@ -191,7 +185,6 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.k0nker.zimzip.tar-bzip2-archive</string>
 				<string>public.tar-bzip2-archive</string>
 			</array>
 		</dict>
@@ -210,9 +203,8 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.k0nker.zimzip.tar-xz-archive</string>
-				<string>org.tukaani.tar-xz-archive</string>
 				<string>org.tukaani.xz-archive</string>
+				<string>org.tukaani.tar-xz-archive</string>
 			</array>
 		</dict>
 		<dict>
@@ -230,9 +222,8 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.k0nker.zimzip.tar-xz-archive</string>
-				<string>org.tukaani.tar-xz-archive</string>
 				<string>org.tukaani.xz-archive</string>
+				<string>org.tukaani.tar-xz-archive</string>
 			</array>
 		</dict>
 		<dict>
@@ -286,7 +277,6 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.k0nker.zimzip.gzip-archive</string>
 				<string>org.gnu.gnu-zip-archive</string>
 			</array>
 		</dict>
@@ -305,7 +295,6 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.k0nker.zimzip.bzip2-archive</string>
 				<string>public.bzip2-archive</string>
 			</array>
 		</dict>
@@ -324,7 +313,6 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.k0nker.zimzip.xz-archive</string>
 				<string>org.tukaani.xz-archive</string>
 			</array>
 		</dict>
@@ -343,11 +331,7 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.k0nker.zimzip.zstd-archive</string>
-				<!-- No dyn.ah62d4rv4ge81y65y here: macOS content-sniffs zstd (and
-				     tar.zst) files to that same dyn UTI, and a UTI match here would
-				     shadow the tar.zst/tzst extension entries and give them the
-				     plain .zst icon. Extension matching alone serves both. -->
+				<string>org.zstd.zstd-archive</string>
 			</array>
 		</dict>
 		<dict>
@@ -365,9 +349,7 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.k0nker.zimzip.lzma-archive</string>
 				<string>org.tukaani.lzma-archive</string>
-				<string>dyn.ah62d4rv4ge8028xrqe</string>
 			</array>
 		</dict>
 		<dict>
@@ -385,8 +367,7 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.k0nker.zimzip.brotli-archive</string>
-				<string>dyn.ah62d4rv4ge80e6u</string>
+				<string>org.brotli.brotli-archive</string>
 			</array>
 		</dict>
 		<dict>
@@ -404,7 +385,7 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>com.k0nker.zimzip.cab-archive</string>
+				<string>com.microsoft.cab-archive</string>
 				<string>com.microsoft.cab</string>
 			</array>
 		</dict>
@@ -431,275 +412,451 @@
 			<array>
 				<string>wim</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipWimFile</string>
-			<key>CFBundleTypeName</key><string>Windows Imaging Format</string>
-			<key>CFBundleTypeRole</key><string>Editor</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.wim-image</string><string>dyn.ah62d4rv4ge81s4pr</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipWimFile</string>
+			<key>CFBundleTypeName</key>
+			<string>Windows Imaging Format</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.microsoft.wim-image</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>swm</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipSwmFile</string>
-			<key>CFBundleTypeName</key><string>Windows Split Image</string>
-			<key>CFBundleTypeRole</key><string>Editor</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.wim-image</string><string>dyn.ah62d4rv4ge81g75r</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipSwmFile</string>
+			<key>CFBundleTypeName</key>
+			<string>Windows Split Image</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.microsoft.wim-image</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>esd</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipEsdFile</string>
-			<key>CFBundleTypeName</key><string>Windows Compressed Install Image</string>
-			<key>CFBundleTypeRole</key><string>Editor</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.wim-image</string><string>dyn.ah62d4rv4ge80n65e</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipEsdFile</string>
+			<key>CFBundleTypeName</key>
+			<string>Windows Compressed Install Image</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.microsoft.wim-image</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
-				<string>squashfs</string><string>sqfs</string>
+				<string>squashfs</string>
+				<string>sqfs</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipSquashfsFile</string>
-			<key>CFBundleTypeName</key><string>SquashFS Image</string>
-			<key>CFBundleTypeRole</key><string>Viewer</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.squashfs-image</string><string>dyn.ah62d4rv4ge81g6pzqf30u3xx</string><string>dyn.ah62d4rv4ge81g6pgsq</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipSquashfsFile</string>
+			<key>CFBundleTypeName</key>
+			<string>SquashFS Image</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.squashfs.squashfs-image</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>snap</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
-			<key>CFBundleTypeName</key><string>Snap Package</string>
-			<key>CFBundleTypeRole</key><string>Viewer</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.squashfs-image</string><string>dyn.ah62d4rv4ge81g5xbsa</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipArchiveFile</string>
+			<key>CFBundleTypeName</key>
+			<string>Snap Package</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.squashfs.squashfs-image</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>appimage</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
-			<key>CFBundleTypeName</key><string>AppImage</string>
-			<key>CFBundleTypeRole</key><string>Viewer</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.appimage-image</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipArchiveFile</string>
+			<key>CFBundleTypeName</key>
+			<string>AppImage</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.appimage.appimage</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>cpio</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipCpioFile</string>
-			<key>CFBundleTypeName</key><string>CPIO Archive</string>
-			<key>CFBundleTypeRole</key><string>Editor</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>public.cpio-archive</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipCpioFile</string>
+			<key>CFBundleTypeName</key>
+			<string>CPIO Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.cpio-archive</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>rpm</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipRpmFile</string>
-			<key>CFBundleTypeName</key><string>RPM Package</string>
-			<key>CFBundleTypeRole</key><string>Viewer</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.rpm-package</string><string>dyn.ah62d4rv4ge81e6dr</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipRpmFile</string>
+			<key>CFBundleTypeName</key>
+			<string>RPM Package</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.rpm.rpm-package</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>ar</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipArFile</string>
-			<key>CFBundleTypeName</key><string>Unix ar Archive</string>
-			<key>CFBundleTypeRole</key><string>Editor</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.ar-archive</string><string>dyn.ah62d4rv4ge80c6u</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipArFile</string>
+			<key>CFBundleTypeName</key>
+			<string>Unix ar Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.gnu.ar-archive</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>a</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipAFile</string>
-			<key>CFBundleTypeName</key><string>Unix Library Archive</string>
-			<key>CFBundleTypeRole</key><string>Editor</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.ar-archive</string><string>dyn.ah62d4rv4ge80c</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipAFile</string>
+			<key>CFBundleTypeName</key>
+			<string>Unix Library Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.gnu.ar-archive</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>deb</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipDebFile</string>
-			<key>CFBundleTypeName</key><string>Debian Package</string>
-			<key>CFBundleTypeRole</key><string>Viewer</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.deb-package</string><string>dyn.ah62d4rv4ge80k3pc</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipDebFile</string>
+			<key>CFBundleTypeName</key>
+			<string>Debian Package</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.debian.deb-package</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>lib</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipLibFile</string>
-			<key>CFBundleTypeName</key><string>Library Archive</string>
-			<key>CFBundleTypeRole</key><string>Editor</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.ar-archive</string><string>dyn.ah62d4rv4ge8024pc</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipLibFile</string>
+			<key>CFBundleTypeName</key>
+			<string>Library Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.gnu.ar-archive</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>sit</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipSitFile</string>
-			<key>CFBundleTypeName</key><string>StuffIt Archive</string>
-			<key>CFBundleTypeRole</key><string>Viewer</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.classic-mac-archive</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipSitFile</string>
+			<key>CFBundleTypeName</key>
+			<string>StuffIt Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.classic-mac-archive</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>sitx</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipSitxFile</string>
-			<key>CFBundleTypeName</key><string>StuffIt X Archive</string>
-			<key>CFBundleTypeRole</key><string>Viewer</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.classic-mac-archive</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipSitxFile</string>
+			<key>CFBundleTypeName</key>
+			<string>StuffIt X Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.classic-mac-archive</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>hqx</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipHqxFile</string>
-			<key>CFBundleTypeName</key><string>BinHex Archive</string>
-			<key>CFBundleTypeRole</key><string>Viewer</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.classic-mac-archive</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipHqxFile</string>
+			<key>CFBundleTypeName</key>
+			<string>BinHex Archive</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.classic-mac-archive</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>bin</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipBinFile</string>
-			<key>CFBundleTypeName</key><string>Binary Disk Image</string>
-			<key>CFBundleTypeRole</key><string>Viewer</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.classic-mac-archive</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipBinFile</string>
+			<key>CFBundleTypeName</key>
+			<string>Binary Disk Image</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.classic-mac-archive</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>vhd</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipVhdFile</string>
-			<key>CFBundleTypeName</key><string>Virtual Hard Disk</string>
-			<key>CFBundleTypeRole</key><string>Viewer</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.vhd-image</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipVhdFile</string>
+			<key>CFBundleTypeName</key>
+			<string>Virtual Hard Disk</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.vhd-image</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>vhdx</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipVhdxFile</string>
-			<key>CFBundleTypeName</key><string>Virtual Hard Disk v2</string>
-			<key>CFBundleTypeRole</key><string>Viewer</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.vhd-image</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipVhdxFile</string>
+			<key>CFBundleTypeName</key>
+			<string>Virtual Hard Disk v2</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.vhd-image</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>qcow</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipQcowFile</string>
-			<key>CFBundleTypeName</key><string>QEMU Disk Image</string>
-			<key>CFBundleTypeRole</key><string>Viewer</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.qcow-image</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipQcowFile</string>
+			<key>CFBundleTypeName</key>
+			<string>QEMU Disk Image</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.qcow-image</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>qcow2</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipQcow2File</string>
-			<key>CFBundleTypeName</key><string>QEMU Disk Image v2</string>
-			<key>CFBundleTypeRole</key><string>Viewer</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.qcow-image</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipQcow2File</string>
+			<key>CFBundleTypeName</key>
+			<string>QEMU Disk Image v2</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.qcow-image</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>vmdk</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipVmdkFile</string>
-			<key>CFBundleTypeName</key><string>VMware Disk Image</string>
-			<key>CFBundleTypeRole</key><string>Viewer</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.vmdk-image</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipVmdkFile</string>
+			<key>CFBundleTypeName</key>
+			<string>VMware Disk Image</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.vmdk-image</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>vdi</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipVdiFile</string>
-			<key>CFBundleTypeName</key><string>VirtualBox Disk Image</string>
-			<key>CFBundleTypeRole</key><string>Viewer</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.vdi-image</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipVdiFile</string>
+			<key>CFBundleTypeName</key>
+			<string>VirtualBox Disk Image</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.k0nker.zimzip.vdi-image</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>msi</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipMsiFile</string>
-			<key>CFBundleTypeName</key><string>Windows Installer Package</string>
-			<key>CFBundleTypeRole</key><string>Viewer</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.installer-container</string><string>dyn.ah62d4rv4ge80465m</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipMsiFile</string>
+			<key>CFBundleTypeName</key>
+			<string>Windows Installer Package</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.microsoft.msi-package</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>msp</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipMspFile</string>
-			<key>CFBundleTypeName</key><string>Windows Installer Patch</string>
-			<key>CFBundleTypeRole</key><string>Viewer</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.installer-container</string><string>dyn.ah62d4rv4ge80465u</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipMspFile</string>
+			<key>CFBundleTypeName</key>
+			<string>Windows Installer Patch</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.microsoft.msi-package</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>nsis</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipNsisFile</string>
-			<key>CFBundleTypeName</key><string>NSIS Installer</string>
-			<key>CFBundleTypeRole</key><string>Viewer</string>
-			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.installer-container</string></array>
+			<key>CFBundleTypeIconFile</key>
+			<string>ZimZipNsisFile</string>
+			<key>CFBundleTypeName</key>
+			<string>NSIS Installer</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.microsoft.msi-package</string>
+			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeIconFile</key>
@@ -802,16 +959,49 @@
 			<dict/>
 			<key>NSSendFileTypes</key>
 			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+				<string>public.iso-image</string>
+				<string>public.disk-image</string>
 				<string>public.zip-archive</string>
-				<string>public.tar-archive</string>
-				<string>org.gnu.gnu-tar-archive</string>
-				<string>org.gnu.gnu-zip-archive</string>
 				<string>org.7-zip.7-zip-archive</string>
-				<string>com.k0nker.zimzip.7z-archive</string>
-				<string>public.bzip2-archive</string>
+				<string>com.rarlab.rar-archive</string>
+				<string>public.tar-archive</string>
+				<string>org.gnu.gnu-zip-tar-archive</string>
+				<string>public.tar-bzip2-archive</string>
 				<string>org.tukaani.xz-archive</string>
-				<string>org.7-zip.xz</string>
-				<string>org.zstd.zst</string>
+				<string>org.tukaani.tar-xz-archive</string>
+				<string>com.k0nker.zimzip.tar-zstd-archive</string>
+				<string>org.gnu.gnu-zip-archive</string>
+				<string>public.bzip2-archive</string>
+				<string>org.zstd.zstd-archive</string>
+				<string>org.tukaani.lzma-archive</string>
+				<string>org.brotli.brotli-archive</string>
+				<string>com.microsoft.cab-archive</string>
+				<string>com.microsoft.cab</string>
+				<string>com.microsoft.wim-image</string>
+				<string>org.squashfs.squashfs-image</string>
+				<string>org.appimage.appimage</string>
+				<string>public.cpio-archive</string>
+				<string>org.rpm.rpm-package</string>
+				<string>org.gnu.ar-archive</string>
+				<string>org.debian.deb-package</string>
+				<string>com.k0nker.zimzip.classic-mac-archive</string>
+				<string>com.k0nker.zimzip.vhd-image</string>
+				<string>com.k0nker.zimzip.qcow-image</string>
+				<string>com.k0nker.zimzip.vmdk-image</string>
+				<string>com.k0nker.zimzip.vdi-image</string>
+				<string>com.microsoft.msi-package</string>
+				<string>com.apple.installer-package-archive</string>
+				<string>com.apple.installer-package</string>
+				<string>com.apple.archive</string>
+				<string>com.k0nker.zimzip.package-project</string>
+				<string>com.k0nker.zimzip.wim-image</string>
+				<string>com.k0nker.zimzip.squashfs-image</string>
+				<string>com.k0nker.zimzip.deb-package</string>
+				<string>com.k0nker.zimzip.rpm-package</string>
+				<string>com.k0nker.zimzip.ar-archive</string>
+				<string>com.k0nker.zimzip.installer-container</string>
 			</array>
 			<key>NSServiceDescription</key>
 			<string>Extract the selected archive(s) into the folder containing them.</string>
@@ -828,16 +1018,49 @@
 			<dict/>
 			<key>NSSendFileTypes</key>
 			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+				<string>public.iso-image</string>
+				<string>public.disk-image</string>
 				<string>public.zip-archive</string>
-				<string>public.tar-archive</string>
-				<string>org.gnu.gnu-tar-archive</string>
-				<string>org.gnu.gnu-zip-archive</string>
 				<string>org.7-zip.7-zip-archive</string>
-				<string>com.k0nker.zimzip.7z-archive</string>
-				<string>public.bzip2-archive</string>
+				<string>com.rarlab.rar-archive</string>
+				<string>public.tar-archive</string>
+				<string>org.gnu.gnu-zip-tar-archive</string>
+				<string>public.tar-bzip2-archive</string>
 				<string>org.tukaani.xz-archive</string>
-				<string>org.7-zip.xz</string>
-				<string>org.zstd.zst</string>
+				<string>org.tukaani.tar-xz-archive</string>
+				<string>com.k0nker.zimzip.tar-zstd-archive</string>
+				<string>org.gnu.gnu-zip-archive</string>
+				<string>public.bzip2-archive</string>
+				<string>org.zstd.zstd-archive</string>
+				<string>org.tukaani.lzma-archive</string>
+				<string>org.brotli.brotli-archive</string>
+				<string>com.microsoft.cab-archive</string>
+				<string>com.microsoft.cab</string>
+				<string>com.microsoft.wim-image</string>
+				<string>org.squashfs.squashfs-image</string>
+				<string>org.appimage.appimage</string>
+				<string>public.cpio-archive</string>
+				<string>org.rpm.rpm-package</string>
+				<string>org.gnu.ar-archive</string>
+				<string>org.debian.deb-package</string>
+				<string>com.k0nker.zimzip.classic-mac-archive</string>
+				<string>com.k0nker.zimzip.vhd-image</string>
+				<string>com.k0nker.zimzip.qcow-image</string>
+				<string>com.k0nker.zimzip.vmdk-image</string>
+				<string>com.k0nker.zimzip.vdi-image</string>
+				<string>com.microsoft.msi-package</string>
+				<string>com.apple.installer-package-archive</string>
+				<string>com.apple.installer-package</string>
+				<string>com.apple.archive</string>
+				<string>com.k0nker.zimzip.package-project</string>
+				<string>com.k0nker.zimzip.wim-image</string>
+				<string>com.k0nker.zimzip.squashfs-image</string>
+				<string>com.k0nker.zimzip.deb-package</string>
+				<string>com.k0nker.zimzip.rpm-package</string>
+				<string>com.k0nker.zimzip.ar-archive</string>
+				<string>com.k0nker.zimzip.installer-container</string>
 			</array>
 			<key>NSServiceDescription</key>
 			<string>Extract the selected archive(s) using the current zimZip settings.</string>
@@ -854,16 +1077,49 @@
 			<dict/>
 			<key>NSSendFileTypes</key>
 			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+				<string>public.iso-image</string>
+				<string>public.disk-image</string>
 				<string>public.zip-archive</string>
-				<string>public.tar-archive</string>
-				<string>org.gnu.gnu-tar-archive</string>
-				<string>org.gnu.gnu-zip-archive</string>
 				<string>org.7-zip.7-zip-archive</string>
-				<string>com.k0nker.zimzip.7z-archive</string>
-				<string>public.bzip2-archive</string>
+				<string>com.rarlab.rar-archive</string>
+				<string>public.tar-archive</string>
+				<string>org.gnu.gnu-zip-tar-archive</string>
+				<string>public.tar-bzip2-archive</string>
 				<string>org.tukaani.xz-archive</string>
-				<string>org.7-zip.xz</string>
-				<string>org.zstd.zst</string>
+				<string>org.tukaani.tar-xz-archive</string>
+				<string>com.k0nker.zimzip.tar-zstd-archive</string>
+				<string>org.gnu.gnu-zip-archive</string>
+				<string>public.bzip2-archive</string>
+				<string>org.zstd.zstd-archive</string>
+				<string>org.tukaani.lzma-archive</string>
+				<string>org.brotli.brotli-archive</string>
+				<string>com.microsoft.cab-archive</string>
+				<string>com.microsoft.cab</string>
+				<string>com.microsoft.wim-image</string>
+				<string>org.squashfs.squashfs-image</string>
+				<string>org.appimage.appimage</string>
+				<string>public.cpio-archive</string>
+				<string>org.rpm.rpm-package</string>
+				<string>org.gnu.ar-archive</string>
+				<string>org.debian.deb-package</string>
+				<string>com.k0nker.zimzip.classic-mac-archive</string>
+				<string>com.k0nker.zimzip.vhd-image</string>
+				<string>com.k0nker.zimzip.qcow-image</string>
+				<string>com.k0nker.zimzip.vmdk-image</string>
+				<string>com.k0nker.zimzip.vdi-image</string>
+				<string>com.microsoft.msi-package</string>
+				<string>com.apple.installer-package-archive</string>
+				<string>com.apple.installer-package</string>
+				<string>com.apple.archive</string>
+				<string>com.k0nker.zimzip.package-project</string>
+				<string>com.k0nker.zimzip.wim-image</string>
+				<string>com.k0nker.zimzip.squashfs-image</string>
+				<string>com.k0nker.zimzip.deb-package</string>
+				<string>com.k0nker.zimzip.rpm-package</string>
+				<string>com.k0nker.zimzip.ar-archive</string>
+				<string>com.k0nker.zimzip.installer-container</string>
 			</array>
 			<key>NSServiceDescription</key>
 			<string>Choose a location and extract the selected archive(s).</string>
@@ -897,16 +1153,49 @@
 			<dict/>
 			<key>NSSendFileTypes</key>
 			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+				<string>public.iso-image</string>
+				<string>public.disk-image</string>
 				<string>public.zip-archive</string>
-				<string>public.tar-archive</string>
-				<string>org.gnu.gnu-tar-archive</string>
-				<string>org.gnu.gnu-zip-archive</string>
 				<string>org.7-zip.7-zip-archive</string>
-				<string>com.k0nker.zimzip.7z-archive</string>
-				<string>public.bzip2-archive</string>
+				<string>com.rarlab.rar-archive</string>
+				<string>public.tar-archive</string>
+				<string>org.gnu.gnu-zip-tar-archive</string>
+				<string>public.tar-bzip2-archive</string>
 				<string>org.tukaani.xz-archive</string>
-				<string>org.7-zip.xz</string>
-				<string>org.zstd.zst</string>
+				<string>org.tukaani.tar-xz-archive</string>
+				<string>com.k0nker.zimzip.tar-zstd-archive</string>
+				<string>org.gnu.gnu-zip-archive</string>
+				<string>public.bzip2-archive</string>
+				<string>org.zstd.zstd-archive</string>
+				<string>org.tukaani.lzma-archive</string>
+				<string>org.brotli.brotli-archive</string>
+				<string>com.microsoft.cab-archive</string>
+				<string>com.microsoft.cab</string>
+				<string>com.microsoft.wim-image</string>
+				<string>org.squashfs.squashfs-image</string>
+				<string>org.appimage.appimage</string>
+				<string>public.cpio-archive</string>
+				<string>org.rpm.rpm-package</string>
+				<string>org.gnu.ar-archive</string>
+				<string>org.debian.deb-package</string>
+				<string>com.k0nker.zimzip.classic-mac-archive</string>
+				<string>com.k0nker.zimzip.vhd-image</string>
+				<string>com.k0nker.zimzip.qcow-image</string>
+				<string>com.k0nker.zimzip.vmdk-image</string>
+				<string>com.k0nker.zimzip.vdi-image</string>
+				<string>com.microsoft.msi-package</string>
+				<string>com.apple.installer-package-archive</string>
+				<string>com.apple.installer-package</string>
+				<string>com.apple.archive</string>
+				<string>com.k0nker.zimzip.package-project</string>
+				<string>com.k0nker.zimzip.wim-image</string>
+				<string>com.k0nker.zimzip.squashfs-image</string>
+				<string>com.k0nker.zimzip.deb-package</string>
+				<string>com.k0nker.zimzip.rpm-package</string>
+				<string>com.k0nker.zimzip.ar-archive</string>
+				<string>com.k0nker.zimzip.installer-container</string>
 			</array>
 			<key>NSServiceDescription</key>
 			<string>Open the selected archive in the zimZip explorer.</string>
@@ -957,568 +1246,6 @@
 		<dict>
 			<key>UTTypeConformsTo</key>
 			<array>
-				<string>public.archive</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>7-Zip Archive</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.7z-archive</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>7z</string>
-					<string>7za</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.7z</string>
-				<string>.7za</string>
-				<string>.7z.001</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.archive</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>RAR Archive</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.rar-archive</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>rar</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.rar</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.tar-archive</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>Gzip-compressed Tar Archive</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.tar-gzip-archive</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>tar.gz</string>
-					<string>tgz</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.tar.gz</string>
-				<string>.tgz</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.tar-archive</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>Bzip2-compressed Tar Archive</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.tar-bzip2-archive</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>tar.bz2</string>
-					<string>tbz2</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.tar.bz2</string>
-				<string>.tbz2</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.tar-archive</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>XZ-compressed Tar Archive</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.tar-xz-archive</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>tar.xz</string>
-					<string>txz</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.tar.xz</string>
-				<string>.txz</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.tar-archive</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>Zstd-compressed Tar Archive</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.tar-zstd-archive</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>tar.zst</string>
-					<string>tzst</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.tar.zst</string>
-				<string>.tzst</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.archive</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>Gzip File</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.gzip-archive</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>gz</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.gz</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.archive</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>Bzip2 File</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.bzip2-archive</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>bz2</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.bz2</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.archive</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>XZ File</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.xz-archive</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>xz</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.xz</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.archive</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>Zstandard File</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.zstd-archive</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>zst</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.zst</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.archive</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>LZMA File</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.lzma-archive</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>lzma</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.lzma</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.archive</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>Brotli File</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.brotli-archive</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>br</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.br</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.archive</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>Windows Cabinet Archive</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.cab-archive</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>cab</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.cab</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.data</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>Windows Imaging Format Image</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.wim-image</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>wim</string>
-					<string>swm</string>
-					<string>esd</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.wim</string>
-				<string>.swm</string>
-				<string>.esd</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.data</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>SquashFS Image</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.squashfs-image</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>squashfs</string>
-					<string>sqfs</string>
-					<string>snap</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.squashfs</string>
-				<string>.sqfs</string>
-				<string>.snap</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.data</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>AppImage</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.appimage-image</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>appimage</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.appimage</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.data</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>RPM Package</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.rpm-package</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>rpm</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.rpm</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.archive</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>Unix ar Archive</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.ar-archive</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>ar</string>
-					<string>a</string>
-					<string>lib</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.ar</string>
-				<string>.a</string>
-				<string>.lib</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.data</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>Debian Package</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.deb-package</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>deb</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.deb</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.archive</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>Classic Mac Archive</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.classic-mac-archive</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>sit</string>
-					<string>sitx</string>
-					<string>hqx</string>
-					<string>bin</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.sit</string>
-				<string>.sitx</string>
-				<string>.hqx</string>
-				<string>.bin</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.data</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>Virtual Hard Disk Image</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.vhd-image</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>vhd</string>
-					<string>vhdx</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.vhd</string>
-				<string>.vhdx</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.data</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>QEMU Disk Image</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.qcow-image</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>qcow</string>
-					<string>qcow2</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.qcow</string>
-				<string>.qcow2</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.data</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>VMware Disk Image</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.vmdk-image</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>vmdk</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.vmdk</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.data</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>VirtualBox Disk Image</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.vdi-image</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>vdi</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.vdi</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.data</string>
-			</array>
-			<key>UTTypeDescription</key>
-			<string>Installer Container</string>
-			<key>UTTypeIdentifier</key>
-			<string>com.k0nker.zimzip.installer-container</string>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>msi</string>
-					<string>msp</string>
-					<string>nsis</string>
-				</array>
-			</dict>
-			<key>UTTypeTags</key>
-			<array>
-				<string>.msi</string>
-				<string>.msp</string>
-<string>.nsis</string>
-			</array>
-		</dict>
-		<dict>
-			<key>UTTypeConformsTo</key>
-			<array>
 				<string>com.apple.package</string>
 			</array>
 			<key>UTTypeDescription</key>
@@ -1536,6 +1263,484 @@
 			<array>
 				<string>.zimpkg</string>
 			</array>
+		</dict>
+	</array>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.rarlab.rar-archive</string>
+			<key>UTTypeDescription</key>
+			<string>RAR Archive</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>rar</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.7-zip.7-zip-archive</string>
+			<key>UTTypeDescription</key>
+			<string>7-Zip Archive</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>7z</string>
+					<string>7za</string>
+					<string>7z.001</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.zstd.zstd-archive</string>
+			<key>UTTypeDescription</key>
+			<string>Zstandard File</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>zst</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.tar-zstd-archive</string>
+			<key>UTTypeDescription</key>
+			<string>Zstandard Compressed Tar Archive</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.tar-archive</string>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>tar.zst</string>
+					<string>tzst</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.tukaani.lzma-archive</string>
+			<key>UTTypeDescription</key>
+			<string>LZMA File</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>lzma</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.brotli.brotli-archive</string>
+			<key>UTTypeDescription</key>
+			<string>Brotli File</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>br</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.microsoft.cab-archive</string>
+			<key>UTTypeDescription</key>
+			<string>Windows Cabinet Archive</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>cab</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.microsoft.wim-image</string>
+			<key>UTTypeDescription</key>
+			<string>Windows Imaging Format Image</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>wim</string>
+					<string>swm</string>
+					<string>esd</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.squashfs.squashfs-image</string>
+			<key>UTTypeDescription</key>
+			<string>SquashFS Image</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>squashfs</string>
+					<string>sqfs</string>
+					<string>snap</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.appimage.appimage</string>
+			<key>UTTypeDescription</key>
+			<string>AppImage</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>appimage</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.rpm.rpm-package</string>
+			<key>UTTypeDescription</key>
+			<string>RPM Package</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>rpm</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.gnu.ar-archive</string>
+			<key>UTTypeDescription</key>
+			<string>Unix ar Archive</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>ar</string>
+					<string>a</string>
+					<string>lib</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.debian.deb-package</string>
+			<key>UTTypeDescription</key>
+			<string>Debian Package</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>deb</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.microsoft.msi-package</string>
+			<key>UTTypeDescription</key>
+			<string>Windows Installer Container</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>msi</string>
+					<string>msp</string>
+					<string>nsis</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.classic-mac-archive</string>
+			<key>UTTypeDescription</key>
+			<string>Classic Mac Archive</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>sit</string>
+					<string>sitx</string>
+					<string>hqx</string>
+					<string>bin</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.vhd-image</string>
+			<key>UTTypeDescription</key>
+			<string>Virtual Hard Disk Image</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>vhd</string>
+					<string>vhdx</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.qcow-image</string>
+			<key>UTTypeDescription</key>
+			<string>QEMU Disk Image</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>qcow</string>
+					<string>qcow2</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.vmdk-image</string>
+			<key>UTTypeDescription</key>
+			<string>VMware Disk Image</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>vmdk</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.vdi-image</string>
+			<key>UTTypeDescription</key>
+			<string>VirtualBox Disk Image</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>vdi</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.wim-image</string>
+			<key>UTTypeDescription</key>
+			<string>Windows Imaging Format</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>wim</string>
+					<string>swm</string>
+					<string>esd</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.squashfs-image</string>
+			<key>UTTypeDescription</key>
+			<string>SquashFS Image</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>squashfs</string>
+					<string>sqfs</string>
+					<string>snap</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.deb-package</string>
+			<key>UTTypeDescription</key>
+			<string>Debian Package</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>deb</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.rpm-package</string>
+			<key>UTTypeDescription</key>
+			<string>RPM Package</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>rpm</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.ar-archive</string>
+			<key>UTTypeDescription</key>
+			<string>Unix ar Archive</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>ar</string>
+					<string>a</string>
+					<string>lib</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.installer-container</string>
+			<key>UTTypeDescription</key>
+			<string>Windows Installer Container</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>msi</string>
+					<string>msp</string>
+					<string>nsis</string>
+				</array>
+			</dict>
 		</dict>
 	</array>
 </dict>
