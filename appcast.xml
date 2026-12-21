@@ -2,6 +2,27 @@
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
     <channel>
         <item>
+            <title>Version 0.1.0-beta.6</title>
+            <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.6</link>
+            <sparkle:version>12</sparkle:version>
+            <sparkle:shortVersionString>0.1.0-beta.6</sparkle:shortVersionString>
+            <sparkle:channel>beta</sparkle:channel>
+            <description><![CDATA[
+        <h2>What's New in v0.1.0-beta.6</h2>
+        <h3>Added</h3>
+        <ul>
+            <li>Archive Options panel to modify the options available to the selected format+binary pair.</li>
+            <li>Wiring to supported binaries for archives along with options</li>
+        </ul>
+        <h3>Removed</h3>
+        <ul>
+            <li>The following Apple exclusive containers and archives: .pkg, .dmg, .sparse*, .xar</li>
+        </ul>
+    ]]></description>
+            <pubDate>Mon, 21 Dec 2026 06:10:04 +0000</pubDate>
+            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.6/zimZip-0.1.0-beta.6.dmg" sparkle:version="12" sparkle:shortVersionString="0.1.0-beta.6" sparkle:edSignature="6/JIEk4nMwz7Q5NnA1DFchxo6rsOdZr/oQLMpKBY9X03tuTXOvUlVSFpJg5wDvkwj9YPmFS1U8fo66gxt36VBQ==" length="4732928" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 0.1.0-beta.5</title>
             <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.5</link>
             <sparkle:version>11</sparkle:version>

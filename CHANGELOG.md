@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.1.0-beta.6] - 2026-12-20
+
+### Added
+- Archive Options panel to modify the options available to the selected format+binary pair.
+- Wiring to supported binaries for archives along with options
+
+### Removed
+- The following Apple exclusive containers and archives: .pkg, .dmg, .sparse*, .xar
+
 ## [0.1.0-beta.5] - 2026-12-20
 
 ### Test
