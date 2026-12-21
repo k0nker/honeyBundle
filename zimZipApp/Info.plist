@@ -419,38 +419,81 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
-				<string>public.disk-image</string>
 				<string>public.iso-image</string>
 			</array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
-				<string>wim</string><string>swm</string><string>esd</string>
+				<string>wim</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
+			<key>CFBundleTypeIconFile</key><string>ZimZipWimFile</string>
 			<key>CFBundleTypeName</key><string>Windows Imaging Format</string>
 			<key>CFBundleTypeRole</key><string>Editor</string>
 			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.microsoft.wim</string></array>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.wim-image</string><string>dyn.ah62d4rv4ge81s4pr</string></array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
-				<string>squashfs</string><string>sqfs</string><string>snap</string><string>appimage</string>
+				<string>swm</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
+			<key>CFBundleTypeIconFile</key><string>ZimZipSwmFile</string>
+			<key>CFBundleTypeName</key><string>Windows Split Image</string>
+			<key>CFBundleTypeRole</key><string>Editor</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.wim-image</string><string>dyn.ah62d4rv4ge81g75r</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>esd</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipEsdFile</string>
+			<key>CFBundleTypeName</key><string>Windows Compressed Install Image</string>
+			<key>CFBundleTypeRole</key><string>Editor</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.wim-image</string><string>dyn.ah62d4rv4ge80n65e</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>squashfs</string><string>sqfs</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipSquashfsFile</string>
 			<key>CFBundleTypeName</key><string>SquashFS Image</string>
 			<key>CFBundleTypeRole</key><string>Viewer</string>
 			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.squashfs-image</string></array>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.squashfs-image</string><string>dyn.ah62d4rv4ge81g6pzqf30u3xx</string><string>dyn.ah62d4rv4ge81g6pgsq</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>snap</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
+			<key>CFBundleTypeName</key><string>Snap Package</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.squashfs-image</string><string>dyn.ah62d4rv4ge81g5xbsa</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>appimage</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
+			<key>CFBundleTypeName</key><string>AppImage</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.appimage-image</string></array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
 				<string>cpio</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
+			<key>CFBundleTypeIconFile</key><string>ZimZipCpioFile</string>
 			<key>CFBundleTypeName</key><string>CPIO Archive</string>
 			<key>CFBundleTypeRole</key><string>Editor</string>
 			<key>LSHandlerRank</key><string>Owner</string>
@@ -461,30 +504,63 @@
 			<array>
 				<string>rpm</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
+			<key>CFBundleTypeIconFile</key><string>ZimZipRpmFile</string>
 			<key>CFBundleTypeName</key><string>RPM Package</string>
 			<key>CFBundleTypeRole</key><string>Viewer</string>
 			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>com.redhat.rpm-archive</string></array>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.rpm-package</string><string>dyn.ah62d4rv4ge81e6dr</string></array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
-				<string>ar</string><string>a</string><string>deb</string><string>lib</string>
+				<string>ar</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
-			<key>CFBundleTypeName</key><string>Unix Archive</string>
+			<key>CFBundleTypeIconFile</key><string>ZimZipArFile</string>
+			<key>CFBundleTypeName</key><string>Unix ar Archive</string>
 			<key>CFBundleTypeRole</key><string>Editor</string>
 			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>public.archive</string></array>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.ar-archive</string><string>dyn.ah62d4rv4ge80c6u</string></array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
-				<string>sit</string><string>sitx</string><string>hqx</string><string>bin</string>
+				<string>a</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
-			<key>CFBundleTypeName</key><string>Classic Mac Archive</string>
+			<key>CFBundleTypeIconFile</key><string>ZimZipAFile</string>
+			<key>CFBundleTypeName</key><string>Unix Library Archive</string>
+			<key>CFBundleTypeRole</key><string>Editor</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.ar-archive</string><string>dyn.ah62d4rv4ge80c</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>deb</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipDebFile</string>
+			<key>CFBundleTypeName</key><string>Debian Package</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.deb-package</string><string>dyn.ah62d4rv4ge80k3pc</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>lib</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipLibFile</string>
+			<key>CFBundleTypeName</key><string>Library Archive</string>
+			<key>CFBundleTypeRole</key><string>Editor</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.ar-archive</string><string>dyn.ah62d4rv4ge8024pc</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>sit</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipSitFile</string>
+			<key>CFBundleTypeName</key><string>StuffIt Archive</string>
 			<key>CFBundleTypeRole</key><string>Viewer</string>
 			<key>LSHandlerRank</key><string>Owner</string>
 			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.classic-mac-archive</string></array>
@@ -492,21 +568,131 @@
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
-				<string>vhd</string><string>vhdx</string><string>qcow</string><string>qcow2</string><string>vmdk</string><string>vdi</string><string>img</string><string>raw</string>
+				<string>sitx</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
-			<key>CFBundleTypeName</key><string>Virtual Disk Image</string>
+			<key>CFBundleTypeIconFile</key><string>ZimZipSitxFile</string>
+			<key>CFBundleTypeName</key><string>StuffIt X Archive</string>
 			<key>CFBundleTypeRole</key><string>Viewer</string>
 			<key>LSHandlerRank</key><string>Owner</string>
-			<key>LSItemContentTypes</key><array><string>public.disk-image</string></array>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.classic-mac-archive</string></array>
 		</dict>
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
-				<string>msi</string><string>msp</string><string>nsis</string>
+				<string>hqx</string>
 			</array>
-			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
-			<key>CFBundleTypeName</key><string>Installer Container</string>
+			<key>CFBundleTypeIconFile</key><string>ZimZipHqxFile</string>
+			<key>CFBundleTypeName</key><string>BinHex Archive</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.classic-mac-archive</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>bin</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipBinFile</string>
+			<key>CFBundleTypeName</key><string>Binary Disk Image</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.classic-mac-archive</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>vhd</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipVhdFile</string>
+			<key>CFBundleTypeName</key><string>Virtual Hard Disk</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.vhd-image</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>vhdx</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipVhdxFile</string>
+			<key>CFBundleTypeName</key><string>Virtual Hard Disk v2</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.vhd-image</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>qcow</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipQcowFile</string>
+			<key>CFBundleTypeName</key><string>QEMU Disk Image</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.qcow-image</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>qcow2</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipQcow2File</string>
+			<key>CFBundleTypeName</key><string>QEMU Disk Image v2</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.qcow-image</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>vmdk</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipVmdkFile</string>
+			<key>CFBundleTypeName</key><string>VMware Disk Image</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.vmdk-image</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>vdi</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipVdiFile</string>
+			<key>CFBundleTypeName</key><string>VirtualBox Disk Image</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.vdi-image</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>msi</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipMsiFile</string>
+			<key>CFBundleTypeName</key><string>Windows Installer Package</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.installer-container</string><string>dyn.ah62d4rv4ge80465m</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>msp</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipMspFile</string>
+			<key>CFBundleTypeName</key><string>Windows Installer Patch</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.installer-container</string><string>dyn.ah62d4rv4ge80465u</string></array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>nsis</string>
+			</array>
+			<key>CFBundleTypeIconFile</key><string>ZimZipNsisFile</string>
+			<key>CFBundleTypeName</key><string>NSIS Installer</string>
 			<key>CFBundleTypeRole</key><string>Viewer</string>
 			<key>LSHandlerRank</key><string>Owner</string>
 			<key>LSItemContentTypes</key><array><string>com.k0nker.zimzip.installer-container</string></array>
@@ -1046,6 +1232,284 @@
 			<key>UTTypeTags</key>
 			<array>
 				<string>.cab</string>
+			</array>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Windows Imaging Format Image</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.wim-image</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>wim</string>
+					<string>swm</string>
+					<string>esd</string>
+				</array>
+			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.wim</string>
+				<string>.swm</string>
+				<string>.esd</string>
+			</array>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>SquashFS Image</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.squashfs-image</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>squashfs</string>
+					<string>sqfs</string>
+					<string>snap</string>
+				</array>
+			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.squashfs</string>
+				<string>.sqfs</string>
+				<string>.snap</string>
+			</array>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>AppImage</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.appimage-image</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>appimage</string>
+				</array>
+			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.appimage</string>
+			</array>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>RPM Package</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.rpm-package</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>rpm</string>
+				</array>
+			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.rpm</string>
+			</array>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Unix ar Archive</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.ar-archive</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>ar</string>
+					<string>a</string>
+					<string>lib</string>
+				</array>
+			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.ar</string>
+				<string>.a</string>
+				<string>.lib</string>
+			</array>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Debian Package</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.deb-package</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>deb</string>
+				</array>
+			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.deb</string>
+			</array>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.archive</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Classic Mac Archive</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.classic-mac-archive</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>sit</string>
+					<string>sitx</string>
+					<string>hqx</string>
+					<string>bin</string>
+				</array>
+			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.sit</string>
+				<string>.sitx</string>
+				<string>.hqx</string>
+				<string>.bin</string>
+			</array>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Virtual Hard Disk Image</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.vhd-image</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>vhd</string>
+					<string>vhdx</string>
+				</array>
+			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.vhd</string>
+				<string>.vhdx</string>
+			</array>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>QEMU Disk Image</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.qcow-image</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>qcow</string>
+					<string>qcow2</string>
+				</array>
+			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.qcow</string>
+				<string>.qcow2</string>
+			</array>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>VMware Disk Image</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.vmdk-image</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>vmdk</string>
+				</array>
+			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.vmdk</string>
+			</array>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>VirtualBox Disk Image</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.vdi-image</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>vdi</string>
+				</array>
+			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.vdi</string>
+			</array>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Installer Container</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.k0nker.zimzip.installer-container</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>msi</string>
+					<string>msp</string>
+					<string>nsis</string>
+				</array>
+			</dict>
+			<key>UTTypeTags</key>
+			<array>
+				<string>.msi</string>
+				<string>.msp</string>
+<string>.nsis</string>
 			</array>
 		</dict>
 		<dict>

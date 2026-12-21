@@ -6,3 +6,4 @@ build
 zimZipKit/.build/
 AGENTS.md
 build*
+__pycache__

@@ -23,10 +23,25 @@ enum FileTypeAssociations {
         "cpio", "rpm", "ar", "a", "deb", "lib",
         "sit", "sitx", "hqx", "bin",
         "wim", "swm", "esd", "squashfs", "sqfs", "snap",
-        "vhd", "vhdx", "qcow", "qcow2", "vmdk", "vdi",
+        "vhdx", "qcow", "qcow2", "vmdk", "vdi",
         "msi", "msp",
-        "img", "raw",
-        // Apple-owned formats are deliberately omitted: dmg, pkg, aar.
+        // Deliberately omitted:
+        // - Apple-owned formats: dmg, pkg, aar.
+        // - img: indistinguishable from dmg/udif (same content type);
+        //   claiming it would steal DiskImageMounter's files.
+        // - raw: resolves to a third-party Panasonic camera format.
+        // - vhd: an empty probe file resolves to BBEdit's Verilog HDL
+        //   source type; claiming would steal source files. Still listed
+        //   in Info.plist so real .vhd images open with zimZip.
+    ]
+
+    /// Content types zimZip must never claim, even if a probe resolves to
+    /// them. Guards against stealing Apple- or third-party-owned territory.
+    static let neverClaimTypes: Set<String> = [
+        "com.apple.disk-image-udif",   // .dmg/.udif — DiskImageMounter's
+        "public.disk-image",           // umbrella disk-image family
+        "com.panasonic.raw-image",     // Panasonic RAW camera files
+        "com.barebones.bbedit.vhdl-source", // Verilog source files
     ]
 
     /// Asks macOS to make zimZip the default app for the supported archive
@@ -52,7 +67,7 @@ enum FileTypeAssociations {
             let values = try? probe.resourceValues(forKeys: [.contentTypeKey])
             let type = values?.contentType ?? UTType(filenameExtension: ext)
             try? fileManager.removeItem(at: probe)
-            if let type {
+            if let type, !neverClaimTypes.contains(type.identifier) {
                 types.append((ext, type))
             }
         }

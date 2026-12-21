@@ -632,17 +632,20 @@ struct CreateFormatOption: Identifiable, Hashable {
         var types: [UTType] = []
         for identifier in [
             "public.zip-archive", "public.archive", "public.tar-archive",
-            "public.disk-image", "com.apple.installer-package-archive",
+            "com.apple.installer-package-archive",
         ] {
             if let type = UTType(identifier) {
                 types.append(type)
             }
         }
+        // img/raw/vhd omitted on purpose: img is indistinguishable from
+        // dmg, raw is a Panasonic camera format, and vhd probes as Verilog
+        // source. See FileTypeAssociations.neverClaimTypes.
         for ext in ["7z", "gz", "bz2", "xz", "zst", "tgz", "tbz2", "txz", "tzst",
-                    "rar", "cab", "iso", "img", "raw", "pkg", "aar", "wim",
+                    "rar", "cab", "iso", "pkg", "aar", "wim",
                     "swm", "esd", "squashfs", "sqfs", "snap", "appimage",
                     "cpio", "rpm", "ar", "a", "deb", "lib", "sit", "sitx",
-                    "hqx", "bin", "vhd", "vhdx", "qcow", "qcow2", "vmdk",
+                    "hqx", "bin", "vhdx", "qcow", "qcow2", "vmdk",
                     "vdi", "msi", "msp", "exe", "nsis"] {
             if let type = UTType(filenameExtension: ext) {
                 types.append(type)
