@@ -41,7 +41,7 @@ struct SettingsView: View {
 
         /// Width the settings window keeps for every pane (Safari-style:
         /// one fixed width, so the tab strip never shifts under the mouse).
-        static let windowWidth: CGFloat = 480
+        static let windowWidth: CGFloat = 650
 
         /// Panes size themselves to their natural content height (the
         /// window adopts whatever fits), so adding rows to a pane never
@@ -202,6 +202,10 @@ final class SettingsModel: ObservableObject {
     @Published var showExtractionDetails: Bool {
         didSet { settings.showExtractionDetails = showExtractionDetails }
     }
+    /// Per-format tool choices (`ArchiveFormat.rawValue → tool id`).
+    @Published var preferredTools: [String: String] {
+        didSet { settings.preferredTools = preferredTools }
+    }
 
     private var settings = ZimZipSettings()
 
@@ -215,6 +219,7 @@ final class SettingsModel: ObservableObject {
         extraSearchDirectories = settings.extraSearchDirectories
         hideWelcomeOnArchiveOpen = settings.hideWelcomeOnArchiveOpen
         showExtractionDetails = settings.showExtractionDetails
+        preferredTools = settings.preferredTools
     }
 
     func saveExtractFolder(url: URL) -> Bool {
@@ -586,16 +591,20 @@ struct ToolsSettingsPane: View {
     @StateObject private var model = ToolsModel()
     @StateObject private var settingsModel = SettingsModel()
 
-    /// Width of the left "Tool" column in the status list.
-    static let toolColumnWidth: CGFloat = 130
+    /// Width of the left "Archive Format" column.
+    static let formatColumnWidth: CGFloat = 130
+    /// Width of the middle "Tool" picker column.
+    static let toolColumnWidth: CGFloat = 190
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Column headers.
             HStack(spacing: SettingsLayout.spacing) {
+                Text("Archive Format")
+                    .frame(width: Self.formatColumnWidth, alignment: .leading)
                 Text("Tool")
                     .frame(width: Self.toolColumnWidth, alignment: .leading)
-                Text("Status")
+                Text("Installed")
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .font(.subheadline.weight(.semibold))
@@ -604,18 +613,26 @@ struct ToolsSettingsPane: View {
 
             Divider()
 
-            // Tool rows. A plain VStack (instead of Table) so the pane has a
-            // real intrinsic height: Table is scroll-view backed and never
+            // One row per archive format: the tool dropdown lists only the
+            // tools that can handle the format (FormatToolSupport), the
+            // right column shows the resolved tool's path or — in red —
+            // install commands when the chosen tool is not discovered.
+            // A plain VStack (instead of Table) so the pane has a real
+            // intrinsic height: Table is scroll-view backed and never
             // reports a natural height, which pinned the window at the
-            // min-height floor and forced an internal scroll (the title bar
-            // flicker during pane transitions). With intrinsic rows the
-            // window always fits every tool without scrolling.
-            ForEach(Array(ToolCatalog.all.enumerated()), id: \.element.id) { index, descriptor in
+            // min-height floor and forced an internal scroll (the title
+            // bar flicker during pane transitions).
+            ForEach(Array(ArchiveFormat.allCases.enumerated()), id: \.element.rawValue) { index, format in
                 if index > 0 {
                     Divider()
                 }
-                ToolStatusRow(descriptor: descriptor,
-                              tool: model.installed[descriptor])
+                FormatToolRow(format: format,
+                              installed: model.installed,
+                              preferredTools: settingsModel.preferredTools,
+                              formatColumnWidth: Self.formatColumnWidth,
+                              toolColumnWidth: Self.toolColumnWidth) { toolID in
+                    settingsModel.preferredTools[format.rawValue] = toolID
+                }
             }
 
             HStack {
@@ -681,56 +698,99 @@ struct ToolsSettingsPane: View {
     }
 }
 
-/// One row of the Tools status list: tool name (left column) and its
-/// install status (right column). Plain stacked views so the row — and
+/// One row of the Tools list: format name, tool dropdown (only tools that
+/// can handle the format), and the resolved tool's status — path when
+/// discovered, red "Not found" plus Homebrew/MacPorts install commands
+/// when the chosen tool is missing. Plain stacked views so the row — and
 /// therefore the whole pane — has a natural intrinsic height.
-private struct ToolStatusRow: View {
-    let descriptor: ToolDescriptor
-    let tool: InstalledTool?
+private struct FormatToolRow: View {
+    let format: ArchiveFormat
+    let installed: [ToolDescriptor: InstalledTool]
+    let preferredTools: [String: String]
+    let formatColumnWidth: CGFloat
+    let toolColumnWidth: CGFloat
+    let onToolChange: (String) -> Void
+
+    private var tools: [ToolDescriptor] {
+        FormatToolSupport.tools(for: format)
+    }
+
+    /// Stored choice when still valid, otherwise the default (first).
+    private var selectedID: String {
+        if let stored = preferredTools[format.rawValue],
+           tools.contains(where: { $0.id == stored }) {
+            return stored
+        }
+        return tools.first?.id ?? ""
+    }
+
+    private var selectedDescriptor: ToolDescriptor? {
+        tools.first { $0.id == selectedID }
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: SettingsLayout.spacing) {
-            HStack(spacing: 6) {
-                Text(descriptor.displayName)
-                if descriptor.isCritical {
-                    Text("core")
-                        .font(.caption2)
-                        .padding(.horizontal, 4)
-                        .background(.quaternary, in: .capsule)
-                }
-            }
-            .frame(width: ToolsSettingsPane.toolColumnWidth,
-                   alignment: .leading)
+            Text(format.displayName)
+                .frame(width: formatColumnWidth, alignment: .leading)
 
             Group {
-                if let tool {
-                    VStack(alignment: .leading) {
-                        Text(tool.path)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        if let version = tool.versionLine {
-                            Text(version)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                if tools.count > 1 {
+                    Picker("", selection: Binding(
+                        get: { selectedID },
+                        set: { onToolChange($0) }
+                    )) {
+                        ForEach(tools) { descriptor in
+                            Text(descriptor.displayName)
+                                .tag(descriptor.id)
                         }
                     }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
                 } else {
-                    VStack(alignment: .leading) {
-                        Text("Not found")
-                            .foregroundStyle(.secondary)
-                        if let formula = descriptor.brewFormula {
-                            Text("brew install \(formula)")
-                                .font(.caption)
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
+                    // Single-tool format (RAR, 7-Zip, ISO): no choice to make.
+                    Text(tools.first?.displayName ?? "—")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(width: toolColumnWidth, alignment: .leading)
+
+            statusCell
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 6)
+    }
+
+    @ViewBuilder
+    private var statusCell: some View {
+        if let descriptor = selectedDescriptor,
+           let tool = installed[descriptor] {
+            Text(tool.path)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        } else {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Not found")
+                    .foregroundStyle(.red)
+                if let brew = selectedDescriptor?.brewInstallCommand {
+                    Text(brew)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if let macports = selectedDescriptor?.macportsInstallCommand {
+                    Text(macports)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if selectedDescriptor?.brewInstallCommand == nil,
+                   selectedDescriptor?.macportsInstallCommand == nil {
+                    Text("Included with macOS")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 }
 

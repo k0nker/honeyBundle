@@ -125,12 +125,29 @@ enum EntryExporter {
         }
 
         let result: ProcessResult
-        if format?.isTarVariant == true, let tar = registry.locate(ToolCatalog.tar) {
-            result = try ProcessRunner().run(executable: tar.path,
-                                             arguments: ["-xf", archivePath,
-                                                         "-C", destination.path,
-                                                         sourcePath],
-                                             timeout: .seconds(300))
+        if format?.isTarVariant == true {
+            // Honor the per-format tool choice: bsdtar by default (it
+            // extracts the tar inside the compression layer), 7-Zip when
+            // the user selected it (strips only the outer layer).
+            let installed = registry.locateAll()
+            let chosen = FormatToolSupport.resolve(
+                for: format!, installed: installed,
+                preferences: ToolPreferences.stored)
+            if let chosen, chosen.descriptor.id == ToolCatalog.sevenZip.id {
+                result = try ProcessRunner().run(executable: chosen.path,
+                                                 arguments: ["x", "-y",
+                                                             "-o" + destination.path,
+                                                             archivePath, sourcePath],
+                                                 timeout: .seconds(300))
+            } else if let tar = installed[ToolCatalog.tar] {
+                result = try ProcessRunner().run(executable: tar.path,
+                                                 arguments: ["-xf", archivePath,
+                                                             "-C", destination.path,
+                                                             sourcePath],
+                                                 timeout: .seconds(300))
+            } else {
+                throw ArchiveWriteError.missingSevenZip
+            }
         } else {
             guard let sevenZip = registry.locate(ToolCatalog.sevenZip) else {
                 throw ArchiveWriteError.missingSevenZip

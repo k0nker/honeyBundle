@@ -9,8 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Added
 - Drag and drop archive files onto the welcome window to explore them
 - Settings → Behavior pane with "Hide Welcome" (keep the welcome window open when an archive opens) and "Show extraction details" (keep the extraction summary window after finishing) toggles
+- Settings → Tools: per-format tool selection — every archive format lists the tools that can handle it, the chosen tool drives extraction and listing, and missing tools show Homebrew and MacPorts install commands
+- xorriso detection for ISO archives (extraction wiring still pending)
 ### Changed
+- Tools are now searched for in MacPorts locations (`/opt/local/bin`, `/opt/local/sbin`) as well as Homebrew and system paths
 - Settings window rearranged: General now holds Theme, Default handler, Manual setup, and Window size; Behavior now holds Hide Welcome, Extraction details, Double-click, Extract to, and Extract folder (formerly "Layout")
+- Settings window is wider (650pt) to fit the Tools format/tool/status layout
 - Settings window now keeps one fixed width across all panes and glides (instead of snapping) to each pane's height when switching tabs, anchored at the top so the title bar never moves; pane content fades in once the window settles instead of sliding behind the title bar (Safari-style, via macOS 26 `windowResizeAnchor`); pane heights are now driven by content (with a minimum height) instead of fixed per-pane values, and the Tools pane lists tools without an internal scroll area so the title bar no longer flickers while resizing
 - Long option descriptions under Hide Welcome, Extraction details, and Default handler are now hover tooltips instead of inline text
 ### Fixed

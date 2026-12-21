@@ -2,19 +2,24 @@ import Foundation
 
 /// Lists archive contents by driving detected command-line tools.
 ///
-/// Tool preference: 7-Zip (`7z l -slt`) whenever available — consistent,
-/// machine-readable output across formats — with `unzip -l` / `tar tvf`
-/// fallbacks. Standalone compression streams (gz/bz2/xz/zstd) produce a
-/// single synthetic entry naming the decompressed output file.
+/// Tool choice per format follows `FormatToolSupport` (bsdtar for tar
+/// variants, 7-Zip (`7z l -slt`) otherwise, `unzip -l` fallback for zip),
+/// overridden by the user's per-format preference (`ToolPreferences`).
+/// RAR always goes to lsar. Standalone compression streams (gz/bz2/xz/
+/// zstd/lzma/brotli) produce a single synthetic entry naming the
+/// decompressed output file — no tool needed.
 public struct ArchiveLister: Sendable {
 
     private let registry: ToolRegistry
     private let runner: ProcessRunner
+    private let preferences: ToolPreferences
 
     public init(registry: ToolRegistry = ToolRegistry(),
-                runner: ProcessRunner = ProcessRunner()) {
+                runner: ProcessRunner = ProcessRunner(),
+                preferences: ToolPreferences = .stored) {
         self.registry = registry
         self.runner = runner
+        self.preferences = preferences
     }
 
     // MARK: - Public API
@@ -74,11 +79,16 @@ public struct ArchiveLister: Sendable {
                                   archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
         }
 
-        // Tar variants go to bsdtar FIRST: it sees through the compression
-        // layer (gz/bz2/xz/zst) to the tar inside, while `7z l` on e.g.
-        // `x.tar.xz` only reports the single xz stream as one entry — which
-        // used to surface as an "empty" archive.
-        if format.isTarVariant, let tar = installed[ToolCatalog.tar] {
+        // Tar variants go to bsdtar by default: it sees through the
+        // compression layer (gz/bz2/xz/zst) to the tar inside, while
+        // `7z l` on e.g. `x.tar.xz` only reports the single xz stream as
+        // one entry — which used to surface as an "empty" archive. A
+        // 7-Zip selection falls through to the generic path below.
+        if format.isTarVariant,
+           let tar = FormatToolSupport.resolve(for: format,
+                                               installed: installed,
+                                               preferences: preferences),
+           tar.descriptor.id == ToolCatalog.tar.id {
             let output = try run(tar.path, ["tvf", path], tool: "tar")
             return ArchiveListing(format: format,
                                   entries: Self.parseTarList(output),
@@ -86,16 +96,25 @@ public struct ArchiveLister: Sendable {
                                   archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
         }
         // 7z handles everything else — uniform output across formats.
-        if let sevenZip = installed[ToolCatalog.sevenZip] {
-            return try listWithSevenZip(sevenZip.path, archive: path, format: format,
+        // ISO carve-out: xorriso listing wiring is pending; ISOs keep
+        // listing through 7-Zip. Cab listings always use 7-Zip too:
+        // cabextract has no implemented listing parser here.
+        let resolutionFormat = (format == .iso || format == .cab)
+            ? ArchiveFormat.sevenZip : format
+        let chosen = FormatToolSupport.resolve(for: resolutionFormat,
+                                               installed: installed,
+                                               preferences: preferences)
+        if let chosen, chosen.descriptor.id == ToolCatalog.sevenZip.id {
+            return try listWithSevenZip(chosen.path, archive: path, format: format,
                                         archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
         }
         // Fallbacks per container family.
-        if format == .zip, let unzip = installed[ToolCatalog.unzip] {
-            let output = try run(unzip.path, ["-l", path], tool: "unzip")
+        if format == .zip,
+           let chosen, chosen.descriptor.id == ToolCatalog.unzip.id {
+            let output = try run(chosen.path, ["-l", path], tool: "unzip")
             return ArchiveListing(format: format,
                                   entries: Self.parseUnzipList(output),
-                                  toolPath: unzip.path,
+                                  toolPath: chosen.path,
                                   archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
         }
         throw ArchiveListError.missingTool(format.displayName)

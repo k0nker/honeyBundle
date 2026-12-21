@@ -53,6 +53,9 @@ public struct ZimZipSettings: @unchecked Sendable {
         static let theme = "settings.theme"
         static let hideWelcomeOnArchiveOpen = "settings.hideWelcomeOnArchiveOpen"
         static let showExtractionDetails = "settings.showExtractionDetails"
+        // Mirrors ToolRegistry.ToolPreferences.defaultsKey (the SharedSettings
+        // target deliberately does not depend on ToolRegistry).
+        static let preferredTools = "settings.preferredTools"
     }
 
     // MARK: - Behavior
@@ -246,10 +249,21 @@ public struct ZimZipSettings: @unchecked Sendable {
     // MARK: - Tool search
 
     /// User-configured extra directories searched for tool binaries before
-    /// the standard locations (Homebrew, system, CLT).
+    /// the standard locations (Homebrew, MacPorts, system, CLT).
     public var extraSearchDirectories: [String] {
         get { defaults.stringArray(forKey: Keys.extraSearchDirectories) ?? [] }
         set { defaults.set(newValue, forKey: Keys.extraSearchDirectories) }
+    }
+
+    // MARK: - Per-format tool preferences
+
+    /// Per-format tool choices (Settings → Tools) as
+    /// `ArchiveFormat.rawValue → ToolDescriptor.id`. Engines read the same
+    /// store via `ToolPreferences`; consult `FormatToolSupport` for the
+    /// valid tool ids per format.
+    public var preferredTools: [String: String] {
+        get { defaults.dictionary(forKey: Keys.preferredTools) as? [String: String] ?? [:] }
+        set { defaults.set(newValue, forKey: Keys.preferredTools) }
     }
 
     // MARK: - Reset
@@ -267,5 +281,6 @@ public struct ZimZipSettings: @unchecked Sendable {
         defaults.removeObject(forKey: Keys.theme)
         defaults.removeObject(forKey: Keys.hideWelcomeOnArchiveOpen)
         defaults.removeObject(forKey: Keys.showExtractionDetails)
+        defaults.removeObject(forKey: Keys.preferredTools)
     }
 }

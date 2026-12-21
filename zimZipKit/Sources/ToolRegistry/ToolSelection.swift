@@ -1,0 +1,111 @@
+import Foundation
+import ArchiveKit
+
+/// User-selected tool per archive format (Settings → Tools).
+///
+/// Stored as a `format raw value → tool id` dictionary under the shared
+/// App Group defaults so both the app and its Quick Action extension see
+/// the same choices. Reads/writes go through `ZimZipSettings.preferredTools`
+/// on the settings side; engines construct this type to consult them.
+public struct ToolPreferences: Sendable {
+
+    /// App Group defaults identifier — mirrored from `ZimZipSettings`
+    /// (the SharedSettings target deliberately does not depend on
+    /// ToolRegistry, so the constant lives in both places).
+    public static let appGroupIdentifier = "group.com.k0nker.zimzip"
+
+    /// UserDefaults key holding the dictionary (mirrors `ZimZipSettings`).
+    public static let defaultsKey = "settings.preferredTools"
+
+    private let map: [String: String]
+
+    /// - Parameter map: `ArchiveFormat.rawValue → ToolDescriptor.id`.
+    public init(map: [String: String] = [:]) {
+        self.map = map
+    }
+
+    /// Loads from an explicit defaults store (tests).
+    public init(defaults: UserDefaults) {
+        self.map = (defaults.dictionary(forKey: Self.defaultsKey)
+            as? [String: String]) ?? [:]
+    }
+
+    /// Loads from the app's shared App Group defaults — the same store the
+    /// settings UI writes. Falls back to standard defaults when the suite
+    /// is unavailable (e.g. unit tests without provisioning).
+    public static let stored = ToolPreferences(
+        defaults: UserDefaults(
+            suiteName: appGroupIdentifier) ?? .standard)
+
+    /// The tool id the user picked for `format`, if any.
+    public func preferredToolID(for format: ArchiveFormat) -> String? {
+        map[format.rawValue]
+    }
+
+    /// The user's preferred descriptor for `format`, or nil when unset or
+    /// when the stored id no longer exists in the catalog.
+    public func preferredDescriptor(for format: ArchiveFormat) -> ToolDescriptor? {
+        guard let id = preferredToolID(for: format) else { return nil }
+        return ToolCatalog.all.first { $0.id == id }
+    }
+}
+
+/// Which tools can handle each archive format, in default preference order.
+///
+/// This is the single source of truth for the Tools settings pane (the
+/// per-format dropdown) and for engine tool resolution when the user has
+/// not expressed a preference.
+public enum FormatToolSupport {
+
+    /// Tools that can handle `format`, first entry being the default.
+    ///
+    /// Notable choices:
+    /// - RAR is The Unarchiver's exclusive domain (proprietary format).
+    /// - tar variants default to bsdtar: it sees through the compression
+    ///   layer to the tar inside, while 7-Zip only strips the outer layer.
+    /// - ISO lists xorriso per the project's ISO policy, with 7-Zip as the
+    ///   interim reading path (xorriso extraction wiring is pending).
+    /// - Standalone streams default to 7-Zip with the format's dedicated
+    ///   decompressor as the alternative.
+    public static func tools(for format: ArchiveFormat) -> [ToolDescriptor] {
+        switch format {
+        case .sevenZip:
+            return [ToolCatalog.sevenZip]
+        case .zip:
+            return [ToolCatalog.sevenZip, ToolCatalog.unzip]
+        case .tar, .tarGz, .tarBz2, .tarXz, .tarZst:
+            return [ToolCatalog.tar, ToolCatalog.sevenZip]
+        case .cab:
+            return [ToolCatalog.sevenZip, ToolCatalog.cabextract]
+        case .iso:
+            return [ToolCatalog.sevenZip, ToolCatalog.xorriso]
+        case .rar:
+            return [ToolCatalog.unar]
+        case .gzip:
+            return [ToolCatalog.sevenZip, ToolCatalog.gzip]
+        case .bzip2:
+            return [ToolCatalog.sevenZip, ToolCatalog.bzip2]
+        case .xz, .lzma:
+            // xz also decodes legacy .lzma streams.
+            return [ToolCatalog.sevenZip, ToolCatalog.xz]
+        case .zstd:
+            return [ToolCatalog.sevenZip, ToolCatalog.zstd]
+        case .brotli:
+            return [ToolCatalog.sevenZip, ToolCatalog.brotli]
+        }
+    }
+
+    /// Resolves which installed tool should operate on `format`: the user's
+    /// preference when installed, otherwise the first installed tool in the
+    /// default preference order. Nil when no candidate is installed.
+    public static func resolve(for format: ArchiveFormat,
+                               installed: [ToolDescriptor: InstalledTool],
+                               preferences: ToolPreferences) -> InstalledTool? {
+        let candidates = tools(for: format)
+        if let preferred = preferences.preferredDescriptor(for: format),
+           let tool = installed[preferred] {
+            return tool
+        }
+        return candidates.compactMap { installed[$0] }.first
+    }
+}

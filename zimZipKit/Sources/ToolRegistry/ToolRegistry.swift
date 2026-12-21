@@ -10,6 +10,10 @@ public struct ToolDescriptor: Sendable, Hashable, Identifiable {
     public let candidateNames: [String]
     /// Homebrew formula a user could install to get this tool.
     public let brewFormula: String?
+    /// MacPorts port a user could install to get this tool. The binaries
+    /// MacPorts and Homebrew ship are identical; only the package names
+    /// differ (e.g. 7-Zip: `sevenzip` vs `7zip`).
+    public let macportsPort: String?
     /// Arguments that make the tool print its version info; first line is parsed.
     public let versionProbeArgs: [String]
     /// Whether absence of this tool degrades a core feature (7z) vs. a niche one (brotli).
@@ -19,14 +23,26 @@ public struct ToolDescriptor: Sendable, Hashable, Identifiable {
                 displayName: String,
                 candidateNames: [String],
                 brewFormula: String?,
+                macportsPort: String? = nil,
                 versionProbeArgs: [String],
                 isCritical: Bool) {
         self.id = id
         self.displayName = displayName
         self.candidateNames = candidateNames
         self.brewFormula = brewFormula
+        self.macportsPort = macportsPort
         self.versionProbeArgs = versionProbeArgs
         self.isCritical = isCritical
+    }
+
+    /// `brew install <formula>` hint, or nil when the tool ships with macOS.
+    public var brewInstallCommand: String? {
+        brewFormula.map { "brew install \($0)" }
+    }
+
+    /// `sudo port install <port>` hint, or nil when the tool ships with macOS.
+    public var macportsInstallCommand: String? {
+        macportsPort.map { "sudo port install \($0)" }
     }
 }
 
@@ -50,90 +66,111 @@ public enum ToolCatalog {
         id: "7z", displayName: "7-Zip",
         candidateNames: ["7zz", "7z"],
         brewFormula: "sevenzip",
+        macportsPort: "7zip",
         versionProbeArgs: ["i"], isCritical: true)
 
     public static let zip = ToolDescriptor(
         id: "zip", displayName: "Info-ZIP",
         candidateNames: ["zip"],
-        brewFormula: nil,
+        brewFormula: "zip",
+        macportsPort: "zip",
         versionProbeArgs: ["-v"], isCritical: false)
 
     public static let unzip = ToolDescriptor(
         id: "unzip", displayName: "Info-ZIP unzip",
         candidateNames: ["unzip"],
-        brewFormula: nil,
+        brewFormula: "unzip",
+        macportsPort: "unzip",
         versionProbeArgs: ["-v"], isCritical: false)
 
     public static let tar = ToolDescriptor(
         id: "tar", displayName: "bsdtar",
         candidateNames: ["tar"],
         brewFormula: nil,
+        macportsPort: nil,
         versionProbeArgs: ["--version"], isCritical: false)
 
     public static let gzip = ToolDescriptor(
         id: "gzip", displayName: "gzip",
         candidateNames: ["gzip"],
-        brewFormula: nil,
+        brewFormula: "gzip",
+        macportsPort: "gzip",
         versionProbeArgs: ["--version"], isCritical: false)
 
     public static let bzip2 = ToolDescriptor(
         id: "bzip2", displayName: "bzip2",
         candidateNames: ["bzip2"],
-        brewFormula: nil,
+        brewFormula: "bzip2",
+        macportsPort: "bzip2",
         versionProbeArgs: ["--help"], isCritical: false)
 
     public static let xz = ToolDescriptor(
         id: "xz", displayName: "XZ Utils",
         candidateNames: ["xz"],
         brewFormula: "xz",
+        macportsPort: "xz",
         versionProbeArgs: ["--version"], isCritical: false)
 
     public static let zstd = ToolDescriptor(
         id: "zstd", displayName: "Zstandard",
         candidateNames: ["zstd"],
         brewFormula: "zstd",
+        macportsPort: "zstd",
         versionProbeArgs: ["--version"], isCritical: false)
 
     public static let ditto = ToolDescriptor(
         id: "ditto", displayName: "ditto",
         candidateNames: ["ditto"],
         brewFormula: nil,
+        macportsPort: nil,
         versionProbeArgs: [], isCritical: false)
 
     public static let unar = ToolDescriptor(
         id: "unar", displayName: "The Unarchiver (unar/lsar)",
         candidateNames: ["lsar", "unar"],
         brewFormula: "unar",
+        macportsPort: "unar",
         versionProbeArgs: [], isCritical: false)
 
     public static let cabextract = ToolDescriptor(
         id: "cabextract", displayName: "CABextract",
         candidateNames: ["cabextract"],
         brewFormula: "cabextract",
+        macportsPort: "cabextract",
         versionProbeArgs: [], isCritical: false)
 
     public static let zpaq = ToolDescriptor(
         id: "zpaq", displayName: "Zpaq",
         candidateNames: ["zpaq"],
         brewFormula: "zpaq",
+        macportsPort: "zpaq",
         versionProbeArgs: [], isCritical: false)
 
     public static let lrzip = ToolDescriptor(
         id: "lrzip", displayName: "LRZip",
         candidateNames: ["lrzip"],
         brewFormula: "lrzip",
+        macportsPort: "lrzip",
         versionProbeArgs: [], isCritical: false)
 
     public static let brotli = ToolDescriptor(
         id: "brotli", displayName: "Brotli",
         candidateNames: ["brotli"],
         brewFormula: "brotli",
+        macportsPort: "brotli",
         versionProbeArgs: [], isCritical: false)
+
+    public static let xorriso = ToolDescriptor(
+        id: "xorriso", displayName: "xorriso",
+        candidateNames: ["xorriso"],
+        brewFormula: "xorriso",
+        macportsPort: "xorriso",
+        versionProbeArgs: ["-version"], isCritical: false)
 
     /// All known tools, in display order.
     public static let all: [ToolDescriptor] = [
         sevenZip, zip, unzip, tar, gzip, bzip2, xz, zstd,
-        ditto, unar, cabextract, zpaq, lrzip, brotli,
+        ditto, unar, cabextract, zpaq, lrzip, brotli, xorriso,
     ]
 }
 
@@ -142,7 +179,8 @@ public enum ToolCatalog {
 /// Search order (first hit wins per tool):
 /// 1. User-configured override directories (settings), expanded
 /// 2. `/opt/homebrew/bin`, `/usr/local/bin` (Apple Silicon / Intel Homebrew)
-/// 3. `/usr/bin`, `/bin`, `/usr/sbin`, `/sbin` (system + CLT)
+/// 3. `/opt/local/bin`, `/opt/local/sbin` (MacPorts)
+/// 4. `/usr/bin`, `/bin`, `/usr/sbin`, `/sbin` (system + CLT)
 ///
 /// Never installs anything; presence is all that matters.
 public struct ToolRegistry: Sendable {
@@ -151,6 +189,8 @@ public struct ToolRegistry: Sendable {
     public static let defaultExtraDirectories = [
         "/opt/homebrew/bin",
         "/usr/local/bin",
+        "/opt/local/bin",
+        "/opt/local/sbin",
         "/usr/bin",
         "/bin",
         "/usr/sbin",

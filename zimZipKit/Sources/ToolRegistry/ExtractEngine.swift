@@ -3,19 +3,23 @@ import Foundation
 /// Runs extractions through detected system binaries, streaming progress
 /// and honoring cancellation.
 ///
-/// Tool preference: 7-Zip whenever installed (uniform flags across formats,
-/// password support), with `unzip`/`tar` fallbacks and per-format
-/// decompressors for standalone streams. Command construction is pure and
-/// unit-testable; execution goes through `ProcessRunner`.
+/// Tool choice per format comes from `FormatToolSupport` (bsdtar for tar
+/// variants, 7-Zip otherwise, dedicated decompressors for standalone
+/// streams), overridden by the user's per-format preference
+/// (`ToolPreferences`). RAR is always The Unarchiver. Command construction
+/// is pure and unit-testable; execution goes through `ProcessRunner`.
 public struct ExtractEngine: Sendable {
 
     private let registry: ToolRegistry
     private let runner: ProcessRunner
+    private let preferences: ToolPreferences
 
     public init(registry: ToolRegistry = ToolRegistry(),
-                runner: ProcessRunner = ProcessRunner()) {
+                runner: ProcessRunner = ProcessRunner(),
+                preferences: ToolPreferences = .stored) {
         self.registry = registry
         self.runner = runner
+        self.preferences = preferences
     }
 
     // MARK: - Public API
@@ -73,21 +77,34 @@ public struct ExtractEngine: Sendable {
                 progress: progress, shouldCancel: shouldCancel)
         }
 
-        // Standalone compression stream without 7z: decompress to a file.
-        if !format.isContainer,
-           installed[ToolCatalog.sevenZip] == nil {
-            return try extractStandalone(
-                request: request, format: format,
-                installed: installed,
-                progress: progress, shouldCancel: shouldCancel)
+        // Standalone compression stream: the resolved tool (7-Zip by
+        // default) either decompresses through the generic container path
+        // below or runs as a dedicated decompressor writing to a file.
+        if !format.isContainer {
+            guard let chosen = FormatToolSupport.resolve(
+                    for: format, installed: installed,
+                    preferences: preferences) else {
+                throw ExtractError.missingTool(format.displayName)
+            }
+            if chosen.descriptor.id != ToolCatalog.sevenZip.id {
+                return try extractStandalone(
+                    request: request, format: format, tool: chosen,
+                    progress: progress, shouldCancel: shouldCancel)
+            }
+            // Chosen tool is 7-Zip: fall through to the generic path.
         }
 
-        // Tar variants go to bsdtar FIRST: it sees through the compression
-        // layer (gz/bz2/xz/zst) to the tar inside, while `7z x` on e.g.
-        // `x.tar.xz` only strips the outer layer and leaves a `.tar` file
-        // behind instead of the tar's contents. (The lister makes the same
-        // choice for the same reason.)
-        if format.isTarVariant, let tar = installed[ToolCatalog.tar] {
+        // Tar variants go to bsdtar by default: it sees through the
+        // compression layer (gz/bz2/xz/zst) to the tar inside, while
+        // `7z x` on e.g. `x.tar.xz` only strips the outer layer and leaves
+        // a `.tar` file behind instead of the tar's contents. (The lister
+        // makes the same choice for the same reason.) A 7-Zip selection —
+        // default or user preference — falls through to the generic path.
+        if format.isTarVariant,
+           let tar = FormatToolSupport.resolve(
+               for: format, installed: installed,
+               preferences: preferences),
+           tar.descriptor.id == ToolCatalog.tar.id {
             return try runExtract(
                 toolPath: tar.path,
                 arguments: Self.tarArgs(
@@ -98,36 +115,51 @@ public struct ExtractEngine: Sendable {
                 progress: progress, shouldCancel: shouldCancel)
         }
 
-        guard let sevenZip = installed[ToolCatalog.sevenZip] else {
-            if format == .zip, let unzip = installed[ToolCatalog.unzip] {
-                return try runExtract(
-                    toolPath: unzip.path,
-                    arguments: Self.unzipArgs(
-                        archive: request.archiveURL.path,
-                        destination: request.destinationURL.path,
-                        mode: request.existingFileMode,
-                        password: request.password),
-                    request: request, family: .unzip,
-                    progress: progress, shouldCancel: shouldCancel)
-            }
-            throw ExtractError.missingTool(
-                format.displayName)
+        // Everything else (7z, zip, cab, iso): the resolved tool runs it.
+        // ISO carve-out: xorriso extraction wiring is pending, so ISOs
+        // keep reading through 7-Zip regardless of the Tools-pane choice.
+        let resolutionFormat = format == .iso ? ArchiveFormat.sevenZip : format
+        guard let chosen = FormatToolSupport.resolve(
+                for: resolutionFormat, installed: installed,
+                preferences: preferences) else {
+            throw ExtractError.missingTool(format.displayName)
         }
 
-        return try runExtract(
-            toolPath: sevenZip.path,
-            arguments: Self.sevenZipArgs(
-                archive: request.archiveURL.path,
-                destination: request.destinationURL.path,
-                mode: request.existingFileMode,
-                password: request.password),
-            request: request, family: .sevenZip,
-            progress: progress, shouldCancel: shouldCancel)
+        switch chosen.descriptor.id {
+        case ToolCatalog.unzip.id:
+            return try runExtract(
+                toolPath: chosen.path,
+                arguments: Self.unzipArgs(
+                    archive: request.archiveURL.path,
+                    destination: request.destinationURL.path,
+                    mode: request.existingFileMode,
+                    password: request.password),
+                request: request, family: .unzip,
+                progress: progress, shouldCancel: shouldCancel)
+        case ToolCatalog.cabextract.id:
+            return try runExtract(
+                toolPath: chosen.path,
+                arguments: Self.cabextractArgs(
+                    archive: request.archiveURL.path,
+                    destination: request.destinationURL.path),
+                request: request, family: .cabextract,
+                progress: progress, shouldCancel: shouldCancel)
+        default:
+            return try runExtract(
+                toolPath: chosen.path,
+                arguments: Self.sevenZipArgs(
+                    archive: request.archiveURL.path,
+                    destination: request.destinationURL.path,
+                    mode: request.existingFileMode,
+                    password: request.password),
+                request: request, family: .sevenZip,
+                progress: progress, shouldCancel: shouldCancel)
+        }
     }
 
     // MARK: - Command construction (pure)
 
-    enum ToolFamily { case sevenZip, unzip, tar, unar }
+    enum ToolFamily { case sevenZip, unzip, tar, unar, cabextract }
 
     static func sevenZipArgs(archive: String, destination: String,
                              mode: FileExistsMode,
@@ -199,6 +231,13 @@ public struct ExtractEngine: Sendable {
         return args
     }
 
+    /// `cabextract` arguments. No password support (cab files are
+    /// effectively unencrypted); collision handling is left to the tool's
+    /// defaults.
+    static func cabextractArgs(archive: String, destination: String) -> [String] {
+        ["-d", destination, archive]
+    }
+
     /// Decompressor arguments for standalone streams (stdout carries the
     /// decompressed bytes); nil for container formats.
     static func decompressArgs(format: ArchiveFormat, archive: String) -> [String]? {
@@ -207,6 +246,10 @@ public struct ExtractEngine: Sendable {
         case .bzip2: return ["-d", "-c", archive]
         case .xz: return ["-d", "-c", archive]
         case .zstd: return ["-d", "-c", archive]
+        // xz decodes legacy .lzma streams natively; brotli uses the same
+        // decompress-to-stdout shape as the others.
+        case .lzma: return ["-d", "-c", archive]
+        case .brotli: return ["-d", "-c", archive]
         default: return nil
         }
     }
@@ -262,19 +305,11 @@ public struct ExtractEngine: Sendable {
 
     private func extractStandalone(request: ExtractRequest,
                                    format: ArchiveFormat,
-                                   installed: [ToolDescriptor: InstalledTool],
+                                   tool: InstalledTool,
                                    progress: ((ExtractProgress) -> Void)?,
                                    shouldCancel: @escaping () -> Bool) throws -> ExtractReport {
-        let descriptor: ToolDescriptor
-        switch format {
-        case .gzip: descriptor = ToolCatalog.gzip
-        case .bzip2: descriptor = ToolCatalog.bzip2
-        case .xz: descriptor = ToolCatalog.xz
-        case .zstd: descriptor = ToolCatalog.zstd
-        default: throw ExtractError.unsupportedFormat(request.archiveURL.lastPathComponent)
-        }
-        guard let tool = installed[descriptor],
-              let args = Self.decompressArgs(format: format,
+        let descriptor = tool.descriptor
+        guard let args = Self.decompressArgs(format: format,
                                              archive: request.archiveURL.path) else {
             throw ExtractError.missingTool(format.displayName)
         }
@@ -337,6 +372,13 @@ public struct ExtractEngine: Sendable {
             // `tar -x -v` prints one line per extracted entry.
             if !line.trimmingCharacters(in: .whitespaces).isEmpty {
                 currentFile = line.trimmingCharacters(in: .whitespaces)
+                filesDone += 1
+            }
+        case .cabextract:
+            // cabextract prints one " extracting <file>" line per entry.
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.lowercased().hasPrefix("extracting ") {
+                currentFile = String(trimmed.dropFirst("extracting ".count))
                 filesDone += 1
             }
         case .unar:
