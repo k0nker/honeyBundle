@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="184 96 628 832" width="1024" height="1024">
   <defs>
     <!-- Signature zimZip Purple Page Gradient -->
     <linearGradient id="zimPurplePage" x1="0" y1="0" x2="0" y2="1">
@@ -46,7 +46,7 @@
     <text x="0" y="-30" text-anchor="middle"
           font-family="'Helvetica Neue', Helvetica, Arial, sans-serif"
           font-weight="bold" font-size="200" letter-spacing="6"
-          fill="#F3E8FF" fill-opacity="0.95">.zip</text>
+          fill="#F3E8FF" fill-opacity="0.95"></text>
   </g>
 
   <!-- 3. Closed Lower Zipper Track (Extended downward with rounded bottom cap) -->
