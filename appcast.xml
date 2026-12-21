@@ -9,6 +9,10 @@
             <sparkle:channel>beta</sparkle:channel>
             <description><![CDATA[
         <h2>What's New in v0.1.0-beta.12</h2>
+        <h3>Fixed</h3>
+        <ul>
+            <li>Fixed build number</li>
+        </ul>
     ]]></description>
             <pubDate>Mon, 21 Dec 2026 23:00:04 +0000</pubDate>
             <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.12/zimZip-0.1.0-beta.12.dmg" sparkle:version="18" sparkle:shortVersionString="0.1.0-beta.12" sparkle:edSignature="jOb+GHKvx1H6+GygC209azMGNRyV0sbCw3X94tPq32CJXra/ahWVzzIf4dnQQpZi/CVDAXrdO/eOZ7n4YexvCA==" length="4584448" type="application/octet-stream" />

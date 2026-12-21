@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "D2A8F6DFEB1C2670A2F3EAE4"
+               BlueprintIdentifier = "2694C63A0CB6A86901C2DDA7"
                BuildableName = "zimZipApp.app"
                BlueprintName = "zimZipApp"
                ReferencedContainer = "container:zimZip.xcodeproj">
@@ -30,7 +30,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "D2A8F6DFEB1C2670A2F3EAE4"
+            BlueprintIdentifier = "2694C63A0CB6A86901C2DDA7"
             BuildableName = "zimZipApp.app"
             BlueprintName = "zimZipApp"
             ReferencedContainer = "container:zimZip.xcodeproj">
@@ -53,7 +53,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "D2A8F6DFEB1C2670A2F3EAE4"
+            BlueprintIdentifier = "2694C63A0CB6A86901C2DDA7"
             BuildableName = "zimZipApp.app"
             BlueprintName = "zimZipApp"
             ReferencedContainer = "container:zimZip.xcodeproj">
@@ -70,7 +70,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "D2A8F6DFEB1C2670A2F3EAE4"
+            BlueprintIdentifier = "2694C63A0CB6A86901C2DDA7"
             BuildableName = "zimZipApp.app"
             BlueprintName = "zimZipApp"
             ReferencedContainer = "container:zimZip.xcodeproj">
