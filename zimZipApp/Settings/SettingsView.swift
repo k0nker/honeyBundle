@@ -74,6 +74,12 @@ struct SettingsView: View {
     /// window has settled at the new pane's final size (Safari-style).
     @State private var contentVisible = true
 
+    /// The pending fade-in for the current pane switch. Each new switch
+    /// cancels the previous one: a leftover delayed transaction firing
+    /// mid-flight overlaps the next pane's window-resize animation and
+    /// can glitch the layout for a frame when tabs are clicked quickly.
+    @State private var fadeTask: Task<Void, Never>?
+
     private var selection: Binding<Pane> {
         Binding(
             get: { Pane(rawValue: selectedPaneRaw) ?? .general },
@@ -91,11 +97,19 @@ struct SettingsView: View {
                     contentVisible = false
                     selectedPaneRaw = newValue.rawValue
                 }
-                withAnimation(
-                    .easeIn(duration: 0.2)
-                        .delay(Self.resizeDuration + 0.05)
-                ) {
-                    contentVisible = true
+                // Cancellable delayed fade instead of withAnimation(
+                // .delay(...)): a delayed transaction can't be cancelled,
+                // so rapid clicks would fire a stale fade-in on top of the
+                // next pane's in-flight resize animation.
+                fadeTask?.cancel()
+                fadeTask = Task { @MainActor in
+                    try? await Task.sleep(
+                        for: .seconds(Self.resizeDuration + 0.05)
+                    )
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.easeIn(duration: 0.2)) {
+                        contentVisible = true
+                    }
                 }
             }
         )
