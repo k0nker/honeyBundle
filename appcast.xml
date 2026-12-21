@@ -2,6 +2,22 @@
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
     <channel>
         <item>
+            <title>Version 1.0.0</title>
+            <link>https://github.com/k0nker/zimzip/releases/tag/v1.0.0</link>
+            <sparkle:version>19</sparkle:version>
+            <sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>
+
+            <description><![CDATA[
+        <h2>What's New in v1.0.0</h2>
+        <h3>Notes</h3>
+        <ul>
+            <li>First release outside of beta. Main functions for archives/containers are built. PKG system not yet started.</li>
+        </ul>
+    ]]></description>
+            <pubDate>Mon, 21 Dec 2026 23:18:05 +0000</pubDate>
+            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v1.0.0/zimZip-1.0.0.dmg" sparkle:version="19" sparkle:shortVersionString="1.0.0" sparkle:edSignature="1/+3IbBxcs45uS+Ijbu0Fzbop1i6VBre6bCavhnJl8gX62AYg4K2Bt2yvjul36GlY4oxRVc7nWCG4DjTRvhCCA==" length="4581376" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 0.1.0-beta.12</title>
             <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.12</link>
             <sparkle:version>18</sparkle:version>
