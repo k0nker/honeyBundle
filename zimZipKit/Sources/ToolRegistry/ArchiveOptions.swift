@@ -43,7 +43,6 @@ public enum ToolOptionKey: String, Sendable, Hashable, CaseIterable {
     case isoUID
     case isoGID
     case isoPadding
-    case udf
     case joliet
     case rockRidge
     case hfsPlus
@@ -158,7 +157,6 @@ public struct OperationOptions: Sendable, Equatable {
     public var isoUID: Int?
     public var isoGID: Int?
     public var isoPadding: Int64?
-    public var udf: Bool?
     /// Enable the Joliet filename extension on ISOs (xorriso `-joliet`).
     public var joliet: Bool?
     public var rockRidge: Bool?
@@ -184,11 +182,16 @@ public struct OperationOptions: Sendable, Equatable {
     public var squashfsExports: Bool?
 
     public init(compressionLevel: Int? = nil,
+                compressionMethod: String? = nil,
                 solid: Bool? = nil,
                 headerEncryption: Bool? = nil,
                 encryptionMethod: String? = nil,
                 dictionarySize: Int64? = nil,
                 volumeSize: Int64? = nil,
+                sfx: Bool? = nil,
+                storeSymlinks: Bool? = nil,
+                storeNTFSTimes: Bool? = nil,
+                updateMode: String? = nil,
                 password: String? = nil,
                 threads: Int? = nil,
                 keepOriginal: Bool? = nil,
@@ -197,15 +200,54 @@ public struct OperationOptions: Sendable, Equatable {
                 excludedPaths: [String] = [],
                 tarFormat: String? = nil,
                 blockSize: Int? = nil,
+                tarOwner: String? = nil,
+                tarGroup: String? = nil,
+                symlinks: Bool? = nil,
                 isoVolumeID: String? = nil,
+                isoVolumeSetID: String? = nil,
+                isoSystemID: String? = nil,
+                isoPublisherID: String? = nil,
+                isoApplicationID: String? = nil,
+                isoPreparerID: String? = nil,
+                isoCopyrightFile: String? = nil,
+                isoAbstractFile: String? = nil,
+                isoBiblioFile: String? = nil,
+                isoLevel: String? = nil,
+                isoCharacterSet: String? = nil,
+                isoUID: Int? = nil,
+                isoGID: Int? = nil,
+                isoPadding: Int64? = nil,
                 joliet: Bool? = nil,
-                compressionAlgorithm: String? = nil) {
+                rockRidge: Bool? = nil,
+                hfsPlus: Bool? = nil,
+                acl: Bool? = nil,
+                xattr: Bool? = nil,
+                zisofs: Bool? = nil,
+                bootImage: String? = nil,
+                bootEmulation: String? = nil,
+                bootLoadSize: Int64? = nil,
+                bootInfoTable: Bool? = nil,
+                bootSystemArea: String? = nil,
+                partitionTable: Bool? = nil,
+                compressionAlgorithm: String? = nil,
+                wimBoot: Bool? = nil,
+                wimSolid: Bool? = nil,
+                wimVerify: Bool? = nil,
+                wimUnixData: Bool? = nil,
+                squashfsFragments: Bool? = nil,
+                squashfsXattrs: Bool? = nil,
+                squashfsExports: Bool? = nil) {
         self.compressionLevel = compressionLevel
+        self.compressionMethod = compressionMethod
         self.solid = solid
         self.headerEncryption = headerEncryption
         self.encryptionMethod = encryptionMethod
         self.dictionarySize = dictionarySize
         self.volumeSize = volumeSize
+        self.sfx = sfx
+        self.storeSymlinks = storeSymlinks
+        self.storeNTFSTimes = storeNTFSTimes
+        self.updateMode = updateMode
         self.password = password
         self.threads = threads
         self.keepOriginal = keepOriginal
@@ -214,9 +256,43 @@ public struct OperationOptions: Sendable, Equatable {
         self.excludedPaths = excludedPaths
         self.tarFormat = tarFormat
         self.blockSize = blockSize
+        self.tarOwner = tarOwner
+        self.tarGroup = tarGroup
+        self.symlinks = symlinks
         self.isoVolumeID = isoVolumeID
+        self.isoVolumeSetID = isoVolumeSetID
+        self.isoSystemID = isoSystemID
+        self.isoPublisherID = isoPublisherID
+        self.isoApplicationID = isoApplicationID
+        self.isoPreparerID = isoPreparerID
+        self.isoCopyrightFile = isoCopyrightFile
+        self.isoAbstractFile = isoAbstractFile
+        self.isoBiblioFile = isoBiblioFile
+        self.isoLevel = isoLevel
+        self.isoCharacterSet = isoCharacterSet
+        self.isoUID = isoUID
+        self.isoGID = isoGID
+        self.isoPadding = isoPadding
         self.joliet = joliet
+        self.rockRidge = rockRidge
+        self.hfsPlus = hfsPlus
+        self.acl = acl
+        self.xattr = xattr
+        self.zisofs = zisofs
+        self.bootImage = bootImage
+        self.bootEmulation = bootEmulation
+        self.bootLoadSize = bootLoadSize
+        self.bootInfoTable = bootInfoTable
+        self.bootSystemArea = bootSystemArea
+        self.partitionTable = partitionTable
         self.compressionAlgorithm = compressionAlgorithm
+        self.wimBoot = wimBoot
+        self.wimSolid = wimSolid
+        self.wimVerify = wimVerify
+        self.wimUnixData = wimUnixData
+        self.squashfsFragments = squashfsFragments
+        self.squashfsXattrs = squashfsXattrs
+        self.squashfsExports = squashfsExports
     }
 
     /// True when every field is nil/empty — the tool-default invocation.
@@ -229,11 +305,16 @@ public struct OperationOptions: Sendable, Equatable {
     public func restricted(to offered: [ToolOptionKey]) -> OperationOptions {
         OperationOptions(
             compressionLevel: offered.contains(.compressionLevel) ? compressionLevel : nil,
+            compressionMethod: offered.contains(.compressionMethod) ? compressionMethod : nil,
             solid: offered.contains(.solid) ? solid : nil,
             headerEncryption: offered.contains(.headerEncryption) ? headerEncryption : nil,
             encryptionMethod: offered.contains(.encryptionMethod) ? encryptionMethod : nil,
             dictionarySize: offered.contains(.dictionarySize) ? dictionarySize : nil,
             volumeSize: offered.contains(.volumeSize) ? volumeSize : nil,
+            sfx: offered.contains(.sfx) ? sfx : nil,
+            storeSymlinks: offered.contains(.storeSymlinks) ? storeSymlinks : nil,
+            storeNTFSTimes: offered.contains(.storeNTFSTimes) ? storeNTFSTimes : nil,
+            updateMode: offered.contains(.updateMode) ? updateMode : nil,
             password: offered.contains(.password) ? password : nil,
             threads: offered.contains(.threads) ? threads : nil,
             keepOriginal: offered.contains(.keepOriginal) ? keepOriginal : nil,
@@ -242,11 +323,45 @@ public struct OperationOptions: Sendable, Equatable {
             excludedPaths: offered.contains(.excludedPaths) ? excludedPaths : [],
             tarFormat: offered.contains(.tarFormat) ? tarFormat : nil,
             blockSize: offered.contains(.blockSize) ? blockSize : nil,
+            tarOwner: offered.contains(.tarOwner) ? tarOwner : nil,
+            tarGroup: offered.contains(.tarGroup) ? tarGroup : nil,
+            symlinks: offered.contains(.symlinks) ? symlinks : nil,
             isoVolumeID: offered.contains(.isoVolumeID) ? isoVolumeID : nil,
+            isoVolumeSetID: offered.contains(.isoVolumeSetID) ? isoVolumeSetID : nil,
+            isoSystemID: offered.contains(.isoSystemID) ? isoSystemID : nil,
+            isoPublisherID: offered.contains(.isoPublisherID) ? isoPublisherID : nil,
+            isoApplicationID: offered.contains(.isoApplicationID) ? isoApplicationID : nil,
+            isoPreparerID: offered.contains(.isoPreparerID) ? isoPreparerID : nil,
+            isoCopyrightFile: offered.contains(.isoCopyrightFile) ? isoCopyrightFile : nil,
+            isoAbstractFile: offered.contains(.isoAbstractFile) ? isoAbstractFile : nil,
+            isoBiblioFile: offered.contains(.isoBiblioFile) ? isoBiblioFile : nil,
+            isoLevel: offered.contains(.isoLevel) ? isoLevel : nil,
+            isoCharacterSet: offered.contains(.isoCharacterSet) ? isoCharacterSet : nil,
+            isoUID: offered.contains(.isoUID) ? isoUID : nil,
+            isoGID: offered.contains(.isoGID) ? isoGID : nil,
+            isoPadding: offered.contains(.isoPadding) ? isoPadding : nil,
             joliet: offered.contains(.joliet) ? joliet : nil,
+            rockRidge: offered.contains(.rockRidge) ? rockRidge : nil,
+            hfsPlus: offered.contains(.hfsPlus) ? hfsPlus : nil,
+            acl: offered.contains(.acl) ? acl : nil,
+            xattr: offered.contains(.xattr) ? xattr : nil,
+            zisofs: offered.contains(.zisofs) ? zisofs : nil,
+            bootImage: offered.contains(.bootImage) ? bootImage : nil,
+            bootEmulation: offered.contains(.bootEmulation) ? bootEmulation : nil,
+            bootLoadSize: offered.contains(.bootLoadSize) ? bootLoadSize : nil,
+            bootInfoTable: offered.contains(.bootInfoTable) ? bootInfoTable : nil,
+            bootSystemArea: offered.contains(.bootSystemArea) ? bootSystemArea : nil,
+            partitionTable: offered.contains(.partitionTable) ? partitionTable : nil,
             compressionAlgorithm:
                 offered.contains(.compressionAlgorithm)
-                    ? compressionAlgorithm : nil)
+                    ? compressionAlgorithm : nil,
+            wimBoot: offered.contains(.wimBoot) ? wimBoot : nil,
+            wimSolid: offered.contains(.wimSolid) ? wimSolid : nil,
+            wimVerify: offered.contains(.wimVerify) ? wimVerify : nil,
+            wimUnixData: offered.contains(.wimUnixData) ? wimUnixData : nil,
+            squashfsFragments: offered.contains(.squashfsFragments) ? squashfsFragments : nil,
+            squashfsXattrs: offered.contains(.squashfsXattrs) ? squashfsXattrs : nil,
+            squashfsExports: offered.contains(.squashfsExports) ? squashfsExports : nil)
     }
 }
 
@@ -321,6 +436,18 @@ public enum OptionSchema {
                            label: "Compression",
                            hint: "wimlib `--compress` mode; default LZX.",
                            control: .menu(wimAlgorithms)),
+                ToolOption(key: .wimSolid, label: "Solid compression",
+                           hint: "Compress WIM resources as a solid archive.",
+                           control: .toggle),
+                ToolOption(key: .wimBoot, label: "Bootable image",
+                           hint: "Mark the first image as bootable.",
+                           control: .toggle),
+                ToolOption(key: .wimVerify, label: "Verify integrity",
+                           hint: "Verify resources while writing.",
+                           control: .toggle),
+                ToolOption(key: .wimUnixData, label: "Preserve Unix data",
+                           hint: "Capture Unix ownership, permissions, and timestamps.",
+                           control: .toggle),
                 ToolOption(key: .threads, label: "Threads",
                            control: .level(1, 64)),
             ]
@@ -334,6 +461,15 @@ public enum OptionSchema {
                            hint: "SquashFS block size in bytes (`-b`).",
                            control: .byteSizes([65_536, 131_072, 262_144,
                                                 1_048_576])),
+                ToolOption(key: .squashfsFragments, label: "Fragment blocks",
+                           hint: "Disable fragment block storage.",
+                           control: .toggle),
+                ToolOption(key: .squashfsXattrs, label: "Preserve xattrs",
+                           hint: "Preserve extended attributes.",
+                           control: .toggle),
+                ToolOption(key: .squashfsExports, label: "Exportable image",
+                           hint: "Make the image exportable via NFS.",
+                           control: .toggle),
             ]
         case (.cpio, "cpio"):
             return [
@@ -371,9 +507,78 @@ public enum OptionSchema {
         ToolOption(key: .isoVolumeID, label: "Volume name",
                    hint: "ISO 9660 volume identifier (xorriso `-volid`).",
                    control: .text),
+        ToolOption(key: .isoVolumeSetID, label: "Volume set ID",
+                   control: .text),
+        ToolOption(key: .isoSystemID, label: "System ID",
+                   control: .text),
+        ToolOption(key: .isoPublisherID, label: "Publisher",
+                   control: .text),
+        ToolOption(key: .isoApplicationID, label: "Application",
+                   control: .text),
+        ToolOption(key: .isoPreparerID, label: "Preparer",
+                   control: .text),
+        ToolOption(key: .isoCopyrightFile, label: "Copyright file",
+                   hint: "ISO 9660 path to a copyright statement.",
+                   control: .text),
+        ToolOption(key: .isoAbstractFile, label: "Abstract file",
+                   hint: "ISO 9660 path to an abstract statement.",
+                   control: .text),
+        ToolOption(key: .isoBiblioFile, label: "Bibliographic file",
+                   hint: "ISO 9660 path to a bibliographic statement.",
+                   control: .text),
+        ToolOption(key: .isoLevel, label: "ISO 9660 level",
+                   hint: "ISO level 1, 2, or 3.",
+                   control: .menu(["1", "2", "3"])),
+        ToolOption(key: .isoCharacterSet, label: "Output character set",
+                   hint: "xorriso character set name.",
+                   control: .text),
+        ToolOption(key: .isoUID, label: "File owner UID",
+                   hint: "User ID written for every file.",
+                   control: .level(0, 65535)),
+        ToolOption(key: .isoGID, label: "File owner GID",
+                   hint: "Group ID written for every file.",
+                   control: .level(0, 65535)),
+        ToolOption(key: .isoPadding, label: "Padding",
+                   hint: "Safe default is 300k. Use 0 for disk-only images.",
+                   control: .byteSizes([0, 300_000, 1_048_576, 16_777_216,
+                                        100_000_000])),
         ToolOption(key: .joliet, label: "Joliet filenames",
                    hint: "Windows-friendly long filenames (on by default "
                        + "in xorriso).",
+                   control: .toggle),
+        ToolOption(key: .rockRidge, label: "Rock Ridge",
+                   hint: "POSIX names, permissions, links, and timestamps.",
+                   control: .toggle),
+        ToolOption(key: .hfsPlus, label: "HFS+ filesystem",
+                   hint: "Add an Apple HFS+ tree inside the ISO.",
+                   control: .toggle),
+        ToolOption(key: .acl, label: "Preserve ACLs",
+                   hint: "Record POSIX ACL metadata.",
+                   control: .toggle),
+        ToolOption(key: .xattr, label: "Preserve xattrs",
+                   hint: "Record extended attributes.",
+                   control: .toggle),
+        ToolOption(key: .zisofs, label: "zisofs compression",
+                   hint: "Enable xorriso's transparent ISO content compression.",
+                   control: .toggle),
+        ToolOption(key: .bootImage, label: "Boot image",
+                   hint: "El Torito BIOS or EFI boot image path.",
+                   control: .text),
+        ToolOption(key: .bootEmulation, label: "Boot emulation",
+                   hint: "El Torito boot-medium emulation.",
+                   control: .menu(["no_emulation", "hard_disk", "diskette"])),
+        ToolOption(key: .bootLoadSize, label: "Boot load size",
+                   hint: "El Torito load size in 2 KiB blocks.",
+                   control: .byteSizes([2048, 4096, 8192, 16_384, 32_768,
+                                        33_552_384])),
+        ToolOption(key: .bootInfoTable, label: "Boot info table",
+                   hint: "Patch ISOLINUX/GRUB address information.",
+                   control: .toggle),
+        ToolOption(key: .bootSystemArea, label: "System area / MBR",
+                   hint: "Disk path containing MBR or other system-area data.",
+                   control: .text),
+        ToolOption(key: .partitionTable, label: "Partition table",
+                   hint: "Enable the ISO hybrid partition table.",
                    control: .toggle),
     ]
 
@@ -390,6 +595,10 @@ public enum OptionSchema {
 
     private static let sevenZipFormatOptions: [ToolOption] = [
         compressionLevelOption(0...9),
+        ToolOption(key: .compressionMethod, label: "Compression method",
+                   hint: "Seven-Zip method for 7z containers.",
+                   control: .menu(["LZMA2", "LZMA", "PPMd", "BZip2", "Deflate",
+                                   "Deflate64", "Copy"])),
         ToolOption(key: .solid, label: "Solid archive", control: .toggle),
         ToolOption(key: .dictionarySize, label: "Dictionary size",
                    control: .byteSizes([Int64(1) << 20, Int64(1) << 22,
@@ -405,6 +614,18 @@ public enum OptionSchema {
                    hint: "7z-format only (-mhe); requires a password.",
                    control: .toggle),
         encryptionMethodOption,
+        ToolOption(key: .sfx, label: "Create self-extracting archive",
+                   hint: "Adds 7-Zip self-extracting wrapper (`-sfx`).",
+                   control: .toggle),
+        ToolOption(key: .storeSymlinks, label: "Store symbolic links",
+                   hint: "Preserve symlinks instead of following them.",
+                   control: .toggle),
+        ToolOption(key: .storeNTFSTimes, label: "Store NTFS timestamps",
+                   hint: "Store NTFS alternate timestamp metadata.",
+                   control: .toggle),
+        ToolOption(key: .updateMode, label: "Update mode",
+                   hint: "Controls how existing members are updated.",
+                   control: .menu(["Add", "Update", "Freshen", "Synchronize"]))
     ]
 
     private static let zipViaSevenZipOptions: [ToolOption] = [
@@ -421,6 +642,9 @@ public enum OptionSchema {
                    control: .toggle),
         ToolOption(key: .junkPaths, label: "Junk paths",
                    hint: "Store file names without folder structure (-j).",
+                   control: .toggle),
+        ToolOption(key: .symlinks, label: "Store symbolic links",
+                   hint: "Preserve symbolic links where supported.",
                    control: .toggle),
         ToolOption(key: .excludedPaths, label: "Exclude",
                    hint: "Patterns excluded from the archive (-x).",
@@ -455,6 +679,12 @@ public enum OptionSchema {
             key: .blockSize, label: "Block size (512-byte records)",
             hint: "Mostly relevant for tape archives.",
             control: .level(1, 126)))
+        options.append(ToolOption(key: .tarOwner, label: "Owner",
+                                  hint: "Override owner name.",
+                                  control: .text))
+        options.append(ToolOption(key: .tarGroup, label: "Group",
+                                  hint: "Override group name.",
+                                  control: .text))
         return options
     }
 
@@ -493,6 +723,9 @@ public enum ArchiveOptionCommand {
         case .sevenZip:
             var args = ["a", output]
             args.append(contentsOf: levelFlags(options.compressionLevel))
+            if let method = options.compressionMethod {
+                args.append("-m0=" + sevenZipMethodToken(method))
+            }
             if let solid = options.solid {
                 args.append(solid ? "-ms=on" : "-ms=off")
             }
@@ -511,6 +744,15 @@ public enum ArchiveOptionCommand {
                     args.append("-mem=" + encryptionMethodToken(method))
                 }
             }
+            if options.sfx == true { args.append("-sfx") }
+            if options.storeSymlinks == true { args.append("-snl") }
+            if options.storeNTFSTimes == true { args.append("-stl") }
+            switch options.updateMode {
+            case "Update": args.append("-u-")
+            case "Freshen": args.append("-uf")
+            case "Synchronize": args.append("-u=+")
+            default: break
+            }
             args.append(contentsOf: inputs)
             return args
         case .zip:
@@ -522,6 +764,7 @@ public enum ArchiveOptionCommand {
                     args.append("-mem=" + encryptionMethodToken(method))
                 }
             }
+            if options.storeSymlinks == true { args.append("-snl") }
             args.append(contentsOf: inputs)
             return args
         default:
@@ -543,6 +786,7 @@ public enum ArchiveOptionCommand {
         if let password = options.password, !password.isEmpty {
             args.append("-P" + password)
         }
+        if options.symlinks == true { args.append("-y") }
         args.append(output)
         args.append(contentsOf: inputs)
         for pattern in options.excludedPaths where !pattern.isEmpty {
@@ -572,6 +816,12 @@ public enum ArchiveOptionCommand {
         if let block = options.blockSize {
             args.append(contentsOf: ["-b", String(block)])
         }
+        if let owner = options.tarOwner, !owner.isEmpty {
+            args.append(contentsOf: ["--owner", owner])
+        }
+        if let group = options.tarGroup, !group.isEmpty {
+            args.append(contentsOf: ["--group", group])
+        }
         let optionKeys = tarOptionKeys(for: format, options: options)
         if !optionKeys.isEmpty {
             args.append(contentsOf: ["--options", optionKeys.joined(separator: ",")])
@@ -594,8 +844,82 @@ public enum ArchiveOptionCommand {
         if let volid = options.isoVolumeID, !volid.isEmpty {
             args.append(contentsOf: ["-volid", volid])
         }
+        if let setID = options.isoVolumeSetID, !setID.isEmpty {
+            args.append(contentsOf: ["-volset_id", setID])
+        }
+        if let systemID = options.isoSystemID, !systemID.isEmpty {
+            args.append(contentsOf: ["-system_id", systemID])
+        }
+        if let publisher = options.isoPublisherID, !publisher.isEmpty {
+            args.append(contentsOf: ["-publisher", publisher])
+        }
+        if let application = options.isoApplicationID, !application.isEmpty {
+            args.append(contentsOf: ["-application_id", application])
+        }
+        if let preparer = options.isoPreparerID, !preparer.isEmpty {
+            args.append(contentsOf: ["-preparer_id", preparer])
+        }
+        if let copyright = options.isoCopyrightFile, !copyright.isEmpty {
+            args.append(contentsOf: ["-copyright_file", copyright])
+        }
+        if let abstract = options.isoAbstractFile, !abstract.isEmpty {
+            args.append(contentsOf: ["-abstract_file", abstract])
+        }
+        if let biblio = options.isoBiblioFile, !biblio.isEmpty {
+            args.append(contentsOf: ["-biblio_file", biblio])
+        }
+        if let level = options.isoLevel {
+            args.append(contentsOf: ["-compliance", "iso_9660_level=\(level)"])
+        }
+        if let charset = options.isoCharacterSet, !charset.isEmpty {
+            args.append(contentsOf: ["-out_charset", charset])
+        }
+        if let uid = options.isoUID {
+            args.append(contentsOf: ["-uid", String(uid)])
+        }
+        if let gid = options.isoGID {
+            args.append(contentsOf: ["-gid", String(gid)])
+        }
+        if let padding = options.isoPadding {
+            args.append(contentsOf: ["-padding", String(padding)])
+        }
         if let joliet = options.joliet {
             args.append(contentsOf: ["-joliet", joliet ? "on" : "off"])
+        }
+        if let rockRidge = options.rockRidge {
+            args.append(contentsOf: ["-rockridge", rockRidge ? "on" : "off"])
+        }
+        if let hfsPlus = options.hfsPlus {
+            args.append(contentsOf: ["-hfsplus", hfsPlus ? "on" : "off"])
+        }
+        if let acl = options.acl {
+            args.append(contentsOf: ["-acl", acl ? "on" : "off"])
+        }
+        if let xattr = options.xattr {
+            args.append(contentsOf: ["-xattr", xattr ? "on" : "off"])
+        }
+        if options.zisofs == true {
+            args.append(contentsOf: ["-zisofs", "on"])
+        }
+        if let systemArea = options.bootSystemArea, !systemArea.isEmpty {
+            args.append(contentsOf: ["-boot_image", "any", "system_area=\(systemArea)"])
+        }
+        if let boot = options.bootImage, !boot.isEmpty {
+            let emulation = options.bootEmulation ?? "no_emulation"
+            args.append(contentsOf: [
+                "-boot_image", "any",
+                "bin_path=\(boot)",
+                "emul_type=\(emulation)"
+            ])
+            if let loadSize = options.bootLoadSize {
+                args.append(contentsOf: ["-boot_image", "any", "load_size=\(loadSize)"])
+            }
+            if options.bootInfoTable == true {
+                args.append(contentsOf: ["-boot_image", "any", "boot_info_table=on"])
+            }
+        }
+        if options.partitionTable == true {
+            args.append(contentsOf: ["-boot_image", "any", "part_like_isohybrid=on"])
         }
         args.append(contentsOf: ["-commit", "-add"])
         args.append(contentsOf: inputs.isEmpty ? ["."] : inputs)
@@ -661,6 +985,15 @@ public enum ArchiveOptionCommand {
         if let block = options.blockSize {
             args.append(contentsOf: ["-b", String(block)])
         }
+        if options.squashfsFragments == true {
+            args.append("-no-fragments")
+        }
+        if options.squashfsXattrs == true {
+            args.append("-xattrs")
+        }
+        if options.squashfsExports == true {
+            args.append("-exports")
+        }
         return args
     }
 
@@ -677,10 +1010,13 @@ public enum ArchiveOptionCommand {
         if let algo = options.compressionAlgorithm, !algo.isEmpty {
             args.append(contentsOf: ["--compress=" + algo])
         }
+        if options.wimSolid == true { args.append("--solid") }
+        if options.wimBoot == true { args.append("--boot") }
+        if options.wimVerify == true { args.append("--check") }
         if let threads = options.threads {
             args.append(contentsOf: ["--threads=" + String(threads)])
         }
-        args.append("--unix-data")
+        if options.wimUnixData != false { args.append("--unix-data") }
         return args
     }
 
@@ -777,6 +1113,17 @@ public enum ArchiveOptionCommand {
         case "aes-128": return "aes-128"
         case "plain":   return "zipcrypto"
         default:        return "aes-256"
+        }
+    }
+
+    static func sevenZipMethodToken(_ method: String) -> String {
+        switch method.lowercased() {
+        case "lzma": return "lzma"
+        case "ppmd": return "ppmd"
+        case "bzip2": return "bzip2"
+        case "deflate64": return "deflate64"
+        case "copy": return "copy"
+        default: return "lzma2"
         }
     }
 

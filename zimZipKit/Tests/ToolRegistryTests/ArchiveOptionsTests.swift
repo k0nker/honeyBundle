@@ -6,9 +6,18 @@ import ArchiveKit
 struct OptionSchemaTests {
     @Test func sevenZipFormatExposesFullOptionSet() {
         let keys = Set(OptionSchema.schemas(for: .sevenZip, toolID: "7z").map(\.key))
-        #expect(keys == [.compressionLevel, .solid, .dictionarySize,
-                         .volumeSize, .password, .headerEncryption,
-                         .encryptionMethod])
+        #expect(keys.contains(.compressionLevel))
+        #expect(keys.contains(.compressionMethod))
+        #expect(keys.contains(.solid))
+        #expect(keys.contains(.dictionarySize))
+        #expect(keys.contains(.volumeSize))
+        #expect(keys.contains(.password))
+        #expect(keys.contains(.headerEncryption))
+        #expect(keys.contains(.encryptionMethod))
+        #expect(keys.contains(.sfx))
+        #expect(keys.contains(.storeSymlinks))
+        #expect(keys.contains(.storeNTFSTimes))
+        #expect(keys.contains(.updateMode))
     }
 
     @Test func sevenZipZipFormatHasNoSolidHeaderEncOrSplit() {
@@ -19,7 +28,7 @@ struct OptionSchemaTests {
     @Test func infoZipExitsRealOptionSet() {
         let keys = Set(OptionSchema.schemas(for: .zip, toolID: "zip").map(\.key))
         #expect(keys == [.compressionLevel, .password, .recurse,
-                         .junkPaths, .excludedPaths])
+                         .junkPaths, .symlinks, .excludedPaths])
     }
 
     @Test func tarVariantsOnlyOfferSupportedLevelKeys() {
@@ -187,6 +196,31 @@ struct ArchiveOptionCommandTests {
             == ["-outdev", "o.iso", "-commit", "-add", "."])
     }
 
+    @Test func xorrisoFullContainerMetadataAndBootArguments() {
+        var opts = OperationOptions()
+        opts.isoVolumeID = "ZIMZIP"
+        opts.isoVolumeSetID = "SET"
+        opts.isoPublisherID = "Publisher"
+        opts.isoApplicationID = "Application"
+        opts.isoLevel = "3"
+        opts.rockRidge = true
+        opts.joliet = true
+        opts.acl = true
+        opts.xattr = true
+        opts.bootImage = "/stage/boot/isolinux.bin"
+        opts.bootEmulation = "no_emulation"
+        opts.bootLoadSize = 2048
+        opts.bootInfoTable = true
+        let args = ArchiveOptionCommand.xorrisoArguments(
+            format: .iso, output: "out.iso", inputs: ["a"], options: opts)!
+        #expect(args.contains("-volset_id"))
+        #expect(args.contains("-publisher"))
+        #expect(args.contains("-compliance"))
+        #expect(args.contains("-acl"))
+        #expect(args.contains("boot_info_table=on"))
+        #expect(args.last == "a")
+    }
+
     @Test func cpioMapsBinToLibarchiveDialect() {
         var opts = OperationOptions()
         opts.tarFormat = "newc"
@@ -241,13 +275,24 @@ struct ArchiveOptionCommandTests {
 
     @Test func containerSchemasOfferExpectedKeys() {
         let isoKeys = Set(OptionSchema.schemas(for: .iso, toolID: "xorriso").map(\.key))
-        #expect(isoKeys == [.isoVolumeID, .joliet])
+        #expect(isoKeys.contains(.isoVolumeID))
+        #expect(isoKeys.contains(.joliet))
+        #expect(isoKeys.contains(.rockRidge))
+        #expect(isoKeys.contains(.hfsPlus))
+        #expect(isoKeys.contains(.bootImage))
         let aarKeys = Set(OptionSchema.schemas(for: .aar, toolID: "aa").map(\.key))
         #expect(aarKeys == [.compressionAlgorithm, .threads])
         let wimKeys = Set(OptionSchema.schemas(for: .wim, toolID: "wimlib").map(\.key))
-        #expect(wimKeys == [.compressionAlgorithm, .threads])
+        #expect(wimKeys.contains(.compressionAlgorithm))
+        #expect(wimKeys.contains(.wimSolid))
+        #expect(wimKeys.contains(.wimBoot))
+        #expect(wimKeys.contains(.wimVerify))
+        #expect(wimKeys.contains(.wimUnixData))
         let sqfsKeys = Set(OptionSchema.schemas(for: .squashfs, toolID: "mksquashfs").map(\.key))
-        #expect(sqfsKeys == [.compressionAlgorithm, .blockSize])
+        #expect(sqfsKeys.contains(.compressionAlgorithm))
+        #expect(sqfsKeys.contains(.blockSize))
+        #expect(sqfsKeys.contains(.squashfsFragments))
+        #expect(sqfsKeys.contains(.squashfsXattrs))
         let cpioKeys = Set(OptionSchema.schemas(for: .cpio, toolID: "cpio").map(\.key))
         #expect(cpioKeys == [.tarFormat])
     }

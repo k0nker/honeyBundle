@@ -118,6 +118,18 @@ struct ArchiveOptionsPane: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .disabled(optionDisabled(option))
+    }
+
+    private func optionDisabled(_ option: ToolOption) -> Bool {
+        switch option.key {
+        case .headerEncryption:
+            return model.options.password?.isEmpty != false
+        case .bootEmulation, .bootLoadSize, .bootInfoTable:
+            return model.options.bootImage?.isEmpty != false
+        default:
+            return false
+        }
     }
 
     @ViewBuilder
@@ -220,6 +232,8 @@ struct ArchiveOptionsPane: View {
         case .compressionLevel: return model.options.compressionLevel ?? fallback
         case .threads: return model.options.threads ?? fallback
         case .blockSize: return model.options.blockSize ?? fallback
+        case .isoUID: return model.options.isoUID ?? fallback
+        case .isoGID: return model.options.isoGID ?? fallback
         default: return fallback
         }
     }
@@ -232,6 +246,8 @@ struct ArchiveOptionsPane: View {
                 case .compressionLevel: model.options.compressionLevel = newValue
                 case .threads: model.options.threads = newValue
                 case .blockSize: model.options.blockSize = newValue
+                case .isoUID: model.options.isoUID = newValue
+                case .isoGID: model.options.isoGID = newValue
                 default: break
                 }
             })
@@ -247,6 +263,24 @@ struct ArchiveOptionsPane: View {
                 case .recurse: return model.options.recurse ?? false
                 case .junkPaths: return model.options.junkPaths ?? false
                 case .joliet: return model.options.joliet ?? false
+                case .rockRidge: return model.options.rockRidge ?? false
+                case .hfsPlus: return model.options.hfsPlus ?? false
+                case .acl: return model.options.acl ?? false
+                case .xattr: return model.options.xattr ?? false
+                case .zisofs: return model.options.zisofs ?? false
+                case .bootInfoTable: return model.options.bootInfoTable ?? false
+                case .partitionTable: return model.options.partitionTable ?? false
+                case .sfx: return model.options.sfx ?? false
+                case .storeSymlinks: return model.options.storeSymlinks ?? false
+                case .storeNTFSTimes: return model.options.storeNTFSTimes ?? false
+                case .symlinks: return model.options.symlinks ?? false
+                case .wimBoot: return model.options.wimBoot ?? false
+                case .wimSolid: return model.options.wimSolid ?? false
+                case .wimVerify: return model.options.wimVerify ?? false
+                case .wimUnixData: return model.options.wimUnixData ?? true
+                case .squashfsFragments: return model.options.squashfsFragments ?? false
+                case .squashfsXattrs: return model.options.squashfsXattrs ?? false
+                case .squashfsExports: return model.options.squashfsExports ?? false
                 default: return false
                 }
             },
@@ -258,6 +292,24 @@ struct ArchiveOptionsPane: View {
                 case .recurse: model.options.recurse = newValue
                 case .junkPaths: model.options.junkPaths = newValue
                 case .joliet: model.options.joliet = newValue
+                case .rockRidge: model.options.rockRidge = newValue
+                case .hfsPlus: model.options.hfsPlus = newValue
+                case .acl: model.options.acl = newValue
+                case .xattr: model.options.xattr = newValue
+                case .zisofs: model.options.zisofs = newValue
+                case .bootInfoTable: model.options.bootInfoTable = newValue
+                case .partitionTable: model.options.partitionTable = newValue
+                case .sfx: model.options.sfx = newValue
+                case .storeSymlinks: model.options.storeSymlinks = newValue
+                case .storeNTFSTimes: model.options.storeNTFSTimes = newValue
+                case .symlinks: model.options.symlinks = newValue
+                case .wimBoot: model.options.wimBoot = newValue
+                case .wimSolid: model.options.wimSolid = newValue
+                case .wimVerify: model.options.wimVerify = newValue
+                case .wimUnixData: model.options.wimUnixData = newValue
+                case .squashfsFragments: model.options.squashfsFragments = newValue
+                case .squashfsXattrs: model.options.squashfsXattrs = newValue
+                case .squashfsExports: model.options.squashfsExports = newValue
                 default: break
                 }
             })
@@ -280,6 +332,23 @@ struct ArchiveOptionsPane: View {
                     return model.options.tarFormat ?? fallback
                 case .isoVolumeID:
                     return model.options.isoVolumeID ?? fallback
+                case .isoVolumeSetID: return model.options.isoVolumeSetID ?? fallback
+                case .isoSystemID: return model.options.isoSystemID ?? fallback
+                case .isoPublisherID: return model.options.isoPublisherID ?? fallback
+                case .isoApplicationID: return model.options.isoApplicationID ?? fallback
+                case .isoPreparerID: return model.options.isoPreparerID ?? fallback
+                case .isoCopyrightFile: return model.options.isoCopyrightFile ?? fallback
+                case .isoAbstractFile: return model.options.isoAbstractFile ?? fallback
+                case .isoBiblioFile: return model.options.isoBiblioFile ?? fallback
+                case .isoLevel: return model.options.isoLevel ?? fallback
+                case .isoCharacterSet: return model.options.isoCharacterSet ?? fallback
+                case .bootImage: return model.options.bootImage ?? fallback
+                case .bootEmulation: return model.options.bootEmulation ?? fallback
+                case .bootSystemArea: return model.options.bootSystemArea ?? fallback
+                case .tarOwner: return model.options.tarOwner ?? fallback
+                case .tarGroup: return model.options.tarGroup ?? fallback
+                case .compressionMethod: return model.options.compressionMethod ?? fallback
+                case .updateMode: return model.options.updateMode ?? fallback
                 case .compressionAlgorithm:
                     return model.options.compressionAlgorithm ?? fallback
                 default:
@@ -292,6 +361,40 @@ struct ArchiveOptionsPane: View {
                 case .tarFormat: model.options.tarFormat = newValue
                 case .isoVolumeID:
                     model.options.isoVolumeID = newValue.isEmpty ? nil : newValue
+                case .isoVolumeSetID:
+                    model.options.isoVolumeSetID = newValue.isEmpty ? nil : newValue
+                case .isoSystemID:
+                    model.options.isoSystemID = newValue.isEmpty ? nil : newValue
+                case .isoPublisherID:
+                    model.options.isoPublisherID = newValue.isEmpty ? nil : newValue
+                case .isoApplicationID:
+                    model.options.isoApplicationID = newValue.isEmpty ? nil : newValue
+                case .isoPreparerID:
+                    model.options.isoPreparerID = newValue.isEmpty ? nil : newValue
+                case .isoCopyrightFile:
+                    model.options.isoCopyrightFile = newValue.isEmpty ? nil : newValue
+                case .isoAbstractFile:
+                    model.options.isoAbstractFile = newValue.isEmpty ? nil : newValue
+                case .isoBiblioFile:
+                    model.options.isoBiblioFile = newValue.isEmpty ? nil : newValue
+                case .isoLevel:
+                    model.options.isoLevel = newValue.isEmpty ? nil : newValue
+                case .isoCharacterSet:
+                    model.options.isoCharacterSet = newValue.isEmpty ? nil : newValue
+                case .bootImage:
+                    model.options.bootImage = newValue.isEmpty ? nil : newValue
+                case .bootEmulation:
+                    model.options.bootEmulation = newValue.isEmpty ? nil : newValue
+                case .bootSystemArea:
+                    model.options.bootSystemArea = newValue.isEmpty ? nil : newValue
+                case .tarOwner:
+                    model.options.tarOwner = newValue.isEmpty ? nil : newValue
+                case .tarGroup:
+                    model.options.tarGroup = newValue.isEmpty ? nil : newValue
+                case .compressionMethod:
+                    model.options.compressionMethod = newValue.isEmpty ? nil : newValue
+                case .updateMode:
+                    model.options.updateMode = newValue.isEmpty ? nil : newValue
                 case .compressionAlgorithm:
                     model.options.compressionAlgorithm =
                         newValue.isEmpty ? nil : newValue
@@ -307,6 +410,8 @@ struct ArchiveOptionsPane: View {
                 case .dictionarySize: return model.options.dictionarySize
                 case .volumeSize: return model.options.volumeSize
                 case .blockSize: return model.options.blockSize.map(Int64.init)
+                case .isoPadding: return model.options.isoPadding
+                case .bootLoadSize: return model.options.bootLoadSize
                 default: return nil
                 }
             },
@@ -315,6 +420,8 @@ struct ArchiveOptionsPane: View {
                 case .dictionarySize: model.options.dictionarySize = newValue
                 case .volumeSize: model.options.volumeSize = newValue
                 case .blockSize: model.options.blockSize = newValue.map(Int.init)
+                case .isoPadding: model.options.isoPadding = newValue
+                case .bootLoadSize: model.options.bootLoadSize = newValue
                 default: break
                 }
             })
