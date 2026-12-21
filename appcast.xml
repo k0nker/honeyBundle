@@ -2,6 +2,24 @@
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
     <channel>
         <item>
+            <title>Version 0.1.0-beta.7</title>
+            <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.7</link>
+            <sparkle:version>13</sparkle:version>
+            <sparkle:shortVersionString>0.1.0-beta.7</sparkle:shortVersionString>
+            <sparkle:channel>beta</sparkle:channel>
+            <description><![CDATA[
+        <h2>What's New in v0.1.0-beta.7</h2>
+        <h3>Added</h3>
+        <ul>
+            <li>New Archive builder flow: pick a format and tool, stage adds/removes/renames/folders, set options, then save to build the archive where you choose</li>
+            <li>Settings → Behavior → "Strip macOS Specific Files" (default on): removes .DS_Store, AppleDouble ._* sidecars, __MACOSX, .Spotlight-V100, .Trashes and similar junk from archives zimZip builds or saves</li>
+            <li>"Add to Archive" Finder quick action: pick an archive type, choose where to save, and the New Archive builder opens with the selected files pre-staged</li>
+        </ul>
+    ]]></description>
+            <pubDate>Mon, 21 Dec 2026 06:43:23 +0000</pubDate>
+            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.7/zimZip-0.1.0-beta.7.dmg" sparkle:version="13" sparkle:shortVersionString="0.1.0-beta.7" sparkle:edSignature="YMkX8DElqeNUaOuHAt6Nifa/xXbjUxhFEBwUfwd6LqK5LLu7SJcnnvXyDFmUol1T2Kx3v+7qTq3LdZTd/sDLCQ==" length="4770304" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 0.1.0-beta.6</title>
             <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.6</link>
             <sparkle:version>12</sparkle:version>
