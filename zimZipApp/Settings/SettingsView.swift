@@ -193,8 +193,14 @@ final class SettingsModel: ObservableObject {
             if clamped != exploreWindowHeight { exploreWindowHeight = clamped }
         }
     }
-    @Published var extraSearchDirectories: [String] {
-        didSet { settings.extraSearchDirectories = extraSearchDirectories }
+    /// The unified tool search path (Tools pane → Search paths…). Every
+    /// mutation persists, applies to the process environment, and updates
+    /// `ToolSearchPath` so discovery and spawned-tool PATH stay in sync.
+    @Published var toolSearchPath: [String] {
+        didSet {
+            settings.toolSearchPath = toolSearchPath
+            ToolPathManager.apply(toolSearchPath)
+        }
     }
     @Published var hideWelcomeOnArchiveOpen: Bool {
         didSet { settings.hideWelcomeOnArchiveOpen = hideWelcomeOnArchiveOpen }
@@ -219,7 +225,7 @@ final class SettingsModel: ObservableObject {
         extractLayout = settings.extractLayout
         exploreWindowWidth = Double(settings.exploreWindowWidth)
         exploreWindowHeight = Double(settings.exploreWindowHeight)
-        extraSearchDirectories = settings.extraSearchDirectories
+        toolSearchPath = ToolPathManager.currentDirectories
         hideWelcomeOnArchiveOpen = settings.hideWelcomeOnArchiveOpen
         showExtractionDetails = settings.showExtractionDetails
         stripMacOSFiles = settings.stripMacOSFiles
@@ -591,16 +597,28 @@ struct DefaultHandlerHelpSheet: View {
 final class ToolsModel: ObservableObject {
     @Published var installed: [ToolDescriptor: InstalledTool] = [:]
     @Published var isScanning = false
+    /// A rescan requested while one is running; honored when it finishes so
+    /// rapid edits (e.g. reordering paths in the search-path sheet) are
+    /// never silently dropped.
+    private var pendingRescan = false
 
-    func rescan(extraDirectories: [String]) {
-        guard !isScanning else { return }
+    func rescan() {
+        guard !isScanning else {
+            pendingRescan = true
+            return
+        }
         isScanning = true
         Task.detached(priority: .userInitiated) { [weak self] in
-            let registry = ToolRegistry(extraDirectories: extraDirectories)
+            // Built against the currently configured search path.
+            let registry = ToolRegistry()
             let found = registry.locateAll()
             await MainActor.run {
                 self?.installed = found
                 self?.isScanning = false
+                if self?.pendingRescan == true {
+                    self?.pendingRescan = false
+                    self?.rescan()
+                }
             }
         }
     }
@@ -610,6 +628,7 @@ struct ToolsSettingsPane: View {
     @StateObject private var model = ToolsModel()
     @StateObject private var settingsModel = SettingsModel()
     @State private var currentPage = 0
+    @State private var showSearchPathSheet = false
 
     /// Width of the left "Archive Format" column.
     static let formatColumnWidth: CGFloat = 110
@@ -713,7 +732,7 @@ struct ToolsSettingsPane: View {
 
             HStack {
                 Button {
-                    model.rescan(extraDirectories: settingsModel.extraSearchDirectories)
+                    model.rescan()
                 } label: {
                     Label("Re-scan", systemImage: "arrow.clockwise")
                 }
@@ -721,22 +740,7 @@ struct ToolsSettingsPane: View {
 
                 Spacer()
 
-                if !settingsModel.extraSearchDirectories.isEmpty {
-                    Menu {
-                        ForEach(settingsModel.extraSearchDirectories, id: \.self) { dir in
-                            Button {
-                                removeSearchDirectory(dir)
-                            } label: {
-                                Label(dir, systemImage: "trash")
-                            }
-                        }
-                    } label: {
-                        Label("Custom paths (\(settingsModel.extraSearchDirectories.count))",
-                              systemImage: "folder.badge.gearshape")
-                    }
-                }
-
-                Button("Add path…") { addSearchDirectory() }
+                Button("Search paths…") { showSearchPathSheet = true }
             }
             .padding(.horizontal, 32)
             .padding(.top, 8)
@@ -744,34 +748,220 @@ struct ToolsSettingsPane: View {
         .padding(20)
         .onAppear {
             if model.installed.isEmpty {
-                model.rescan(extraDirectories: settingsModel.extraSearchDirectories)
+                model.rescan()
+            }
+        }
+        .onChange(of: showSearchPathSheet) { _, isPresented in
+            // Every edit in the sheet is persisted and applied as it
+            // happens; refresh the installed-tool list once it closes.
+            if !isPresented { model.rescan() }
+        }
+        .sheet(isPresented: $showSearchPathSheet) {
+            ToolSearchPathSheet(directories: settingsModel.toolSearchPath) { updated in
+                settingsModel.toolSearchPath = updated
             }
         }
     }
+}
 
-    private func addSearchDirectory() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = true
-        panel.canCreateDirectories = true
-        panel.prompt = "Add"
-        panel.message = "Choose folders zimZip should search first for tool binaries."
-        if panel.runModal() == .OK {
-            var updated = settingsModel.extraSearchDirectories
-            for url in panel.urls where !updated.contains(url.path) {
-                updated.append(url.path)
-            }
-            settingsModel.extraSearchDirectories = updated
-            model.rescan(extraDirectories: updated)
+/// Backing state for the search-path sheet. Every mutation persists and
+/// applies through `onCommit` immediately; the pane re-scans when the
+/// sheet closes.
+@MainActor
+final class ToolSearchPathEditor: ObservableObject {
+    @Published var directories: [String]
+    @Published var selection: String?
+    @Published var newDirectory = ""
+    @Published var isResetting = false
+
+    private let onCommit: ([String]) -> Void
+
+    init(directories: [String], onCommit: @escaping ([String]) -> Void) {
+        self.directories = directories
+        self.onCommit = onCommit
+    }
+
+    var canRemove: Bool {
+        selection.map { directories.contains($0) } ?? false
+    }
+
+    func canMove(_ offset: Int) -> Bool {
+        guard let selection,
+              let index = directories.firstIndex(of: selection) else { return false }
+        return directories.indices.contains(index + offset)
+    }
+
+    /// Expand `~` and resolve to a standard absolute path. Nonexistent
+    /// directories are allowed (the list shows a warning icon) — they may
+    /// be created later.
+    private func normalized(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let expanded = (trimmed as NSString).expandingTildeInPath
+        return (expanded as NSString).standardizingPath
+    }
+
+    func addDirectory() {
+        guard let dir = normalized(newDirectory) else { return }
+        newDirectory = ""
+        if directories.contains(dir) {
+            // Already present: select it instead of duplicating.
+            selection = dir
+            return
+        }
+        // Shell-profile mental model: new entries go on top.
+        directories.insert(dir, at: 0)
+        selection = dir
+        commit()
+    }
+
+    func removeSelected() {
+        guard let selection,
+              let index = directories.firstIndex(of: selection) else { return }
+        directories.remove(at: index)
+        // Keep the selection on a sensible neighbor after removal.
+        self.selection = directories.indices.contains(index)
+            ? directories[index]
+            : directories.last
+        commit()
+    }
+
+    func moveSelected(by offset: Int) {
+        guard let selection,
+              let index = directories.firstIndex(of: selection) else { return }
+        let target = index + offset
+        guard directories.indices.contains(target) else { return }
+        directories.swapAt(index, target)
+        commit()
+    }
+
+    /// "Reset to defaults": recompute the seed from a fresh discovery
+    /// scan (no legacy extras) off the main actor.
+    func resetToDefaults() {
+        isResetting = true
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let seed = ToolPathManager.computeSeed(legacyExtras: [])
+            await MainActor.run { self?.applySeed(seed) }
         }
     }
 
-    private func removeSearchDirectory(_ dir: String) {
-        var updated = settingsModel.extraSearchDirectories
-        updated.removeAll { $0 == dir }
-        settingsModel.extraSearchDirectories = updated
-        model.rescan(extraDirectories: updated)
+    private func applySeed(_ seed: [String]) {
+        directories = seed
+        selection = seed.first
+        isResetting = false
+        commit()
+    }
+
+    private func commit() {
+        onCommit(directories)
+    }
+}
+
+/// Editor for the unified tool search path (Tools pane → Search paths…).
+/// One ordered list of directories that drives both tool discovery and
+/// the `PATH` handed to spawned tools. "+" inserts at the top — the
+/// mental model of a shell profile prepending to `$PATH`.
+private struct ToolSearchPathSheet: View {
+    @StateObject private var editor: ToolSearchPathEditor
+    @State private var showAddPrompt = false
+    @Environment(\.dismiss) private var dismiss
+
+    init(directories: [String], onCommit: @escaping ([String]) -> Void) {
+        _editor = StateObject(
+            wrappedValue: ToolSearchPathEditor(directories: directories,
+                                               onCommit: onCommit))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 16) {
+                Text("zimZip searches these directories for tool binaries — first match wins — and passes them to archive tools as their PATH.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Spacer(minLength: 8)
+
+                Button("Reset to defaults") { editor.resetToDefaults() }
+                    .disabled(editor.isResetting)
+            }
+
+            // System-bordered table: ListStyle.bordered draws the frame as
+            // part of the table itself (the SwiftUI face of AppKit's
+            // NSTableView), so the selection highlight can never paint
+            // over it. The classic +/− footer strip sits below the box,
+            // as in pre-Tahoe system preference panes.
+            List(selection: $editor.selection) {
+                ForEach(editor.directories, id: \.self) { dir in
+                    HStack(spacing: 6) {
+                        Text(dir)
+                        if !FileManager.default.fileExists(atPath: dir) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.yellow)
+                                .help("This directory does not exist")
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .tag(dir)
+                }
+            }
+            .listStyle(.bordered)
+            .frame(minWidth: 460, minHeight: 200)
+
+            HStack(spacing: 16) {
+                footerButton("plus", help: "Add a path…") {
+                    showAddPrompt = true
+                }
+                footerButton("minus", help: "Remove selected",
+                             enabled: editor.canRemove) {
+                    editor.removeSelected()
+                }
+                footerButton("arrow.up", help: "Move selected up",
+                             enabled: editor.canMove(-1)) {
+                    editor.moveSelected(by: -1)
+                }
+                footerButton("arrow.down", help: "Move selected down",
+                             enabled: editor.canMove(1)) {
+                    editor.moveSelected(by: 1)
+                }
+                Spacer()
+            }
+
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .alert("New Search Path", isPresented: $showAddPrompt) {
+            TextField("e.g. /opt/homebrew/bin or ~/bin",
+                      text: $editor.newDirectory)
+            Button("Add") { editor.addDirectory() }
+            Button("Cancel", role: .cancel) { editor.newDirectory = "" }
+        } message: {
+            Text("The path is added to the top of the list.")
+        }
+    }
+
+    /// Flat footer-strip button: borderless glyph on a uniform hit area,
+    /// matching the classic table footer (System Settings → Wi-Fi → DNS).
+    private func footerButton(_ systemImage: String,
+                              help: String,
+                              enabled: Bool = true,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 12, weight: .semibold))
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(enabled
+            ? Color(nsColor: .controlTextColor)
+            : Color(nsColor: .disabledControlTextColor))
+        .frame(width: 20, height: 20)
+        .contentShape(Rectangle())
+        .disabled(!enabled)
+        .help(help)
     }
 }
 

@@ -90,6 +90,19 @@ struct ZimZipSettingsTests {
         #expect(settings.extraSearchDirectories == [])
     }
 
+    @Test func toolSearchPathRoundTripAndReset() {
+        let defaults = makeDefaults()
+        var settings = ZimZipSettings(defaults: defaults)
+        #expect(settings.toolSearchPath == nil) // never configured
+        settings.toolSearchPath = ["/tmp/a", "/tmp/b"]
+        #expect(ZimZipSettings(defaults: defaults).toolSearchPath == ["/tmp/a", "/tmp/b"])
+        // An explicitly empty list is a deliberate user choice, not "unset".
+        settings.toolSearchPath = []
+        #expect(ZimZipSettings(defaults: defaults).toolSearchPath == [])
+        settings.resetToDefaults()
+        #expect(settings.toolSearchPath == nil)
+    }
+
     @Test func themeRoundTripAndReset() {
         let defaults = makeDefaults()
         var settings = ZimZipSettings(defaults: defaults)

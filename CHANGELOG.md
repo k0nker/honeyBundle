@@ -7,7 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Changed
-- PATH values are now modifyable via the `Add path...` button in Settings->Tools.
+- The tool search path is now fully manageable from Settings → Tools → `Search paths…`: a single ordered list of directories that zimZip searches for tool binaries (first match wins) and hands to spawned archive tools as their `PATH`, so tools like Apple tar can find Homebrew's `zstd` no matter where it lives
+- The new Search paths sheet presents the list in a native bordered table with a classic footer of flat + / − / ↑ / ↓ controls: **+** prompts for the new path in a dialog and adds it to the top of the list, **−** removes the selection, **↑/↓** reorder it, and **Reset to defaults** (top-right) re-derives the list from a fresh discovery scan; missing directories are flagged in place with a warning marker
+- Previously added custom paths are migrated into the list automatically on first launch
 
 ### Fixed
 - `.tzst, .tar.zst` archives are now correctly routing the compression portion to ZSTD or 7zz, whichever is selected.

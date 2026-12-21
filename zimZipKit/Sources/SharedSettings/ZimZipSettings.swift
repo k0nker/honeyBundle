@@ -48,6 +48,7 @@ public struct ZimZipSettings: @unchecked Sendable {
         static let extractLayout = "settings.extractLayout"
         static let extractFolderBookmark = "settings.extractFolderBookmark"
         static let extraSearchDirectories = "settings.extraSearchDirectories"
+        static let toolSearchPath = "settings.toolSearchPath"
         static let exploreWindowWidth = "settings.exploreWindowWidth"
         static let exploreWindowHeight = "settings.exploreWindowHeight"
         static let theme = "settings.theme"
@@ -263,9 +264,25 @@ public struct ZimZipSettings: @unchecked Sendable {
 
     /// User-configured extra directories searched for tool binaries before
     /// the standard locations (Homebrew, MacPorts, system, CLT).
+    ///
+    /// Superseded by `toolSearchPath`; kept only so the one-shot migration
+    /// at first launch can prepend its entries to the new unified list.
     public var extraSearchDirectories: [String] {
         get { defaults.stringArray(forKey: Keys.extraSearchDirectories) ?? [] }
         set { defaults.set(newValue, forKey: Keys.extraSearchDirectories) }
+    }
+
+    /// The full directory list zimZip searches for tool binaries *and*
+    /// hands to spawned tools as their `PATH` (Settings → Tools → Search
+    /// paths). Ordered: the first entry that contains a tool wins,
+    /// POSIX-style.
+    ///
+    /// `nil` means "never configured" — the app seeds the list from a
+    /// discovery scan on first launch. An empty (non-nil) array is a
+    /// deliberate user choice and is respected as-is.
+    public var toolSearchPath: [String]? {
+        get { defaults.stringArray(forKey: Keys.toolSearchPath) }
+        set { defaults.set(newValue, forKey: Keys.toolSearchPath) }
     }
 
     // MARK: - Per-format tool preferences
@@ -298,6 +315,7 @@ public struct ZimZipSettings: @unchecked Sendable {
         defaults.removeObject(forKey: Keys.extractLayout)
         defaults.removeObject(forKey: Keys.extractFolderBookmark)
         defaults.removeObject(forKey: Keys.extraSearchDirectories)
+        defaults.removeObject(forKey: Keys.toolSearchPath)
         defaults.removeObject(forKey: Keys.exploreWindowWidth)
         defaults.removeObject(forKey: Keys.exploreWindowHeight)
         defaults.removeObject(forKey: Keys.theme)

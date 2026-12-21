@@ -251,6 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // port before the timeout" (this is what Hammerspoon/BBEdit do too).
         NSApp.servicesProvider = self
         AppThemeManager.applyStored()
+        ToolPathManager.configureAtLaunch()
         scheduleWelcomeWindowIfLaunchedAlone()
     }
 

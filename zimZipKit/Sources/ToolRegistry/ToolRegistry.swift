@@ -218,16 +218,18 @@ public enum ToolCatalog {
 
 /// Detects installed command-line tools on the system.
 ///
-/// Search order (first hit wins per tool):
-/// 1. User-configured override directories (settings), expanded
-/// 2. `/opt/homebrew/bin`, `/usr/local/bin` (Apple Silicon / Intel Homebrew)
-/// 3. `/opt/local/bin`, `/opt/local/sbin` (MacPorts)
-/// 4. `/usr/bin`, `/bin`, `/usr/sbin`, `/sbin` (system + CLT)
+/// Search order (first hit wins per tool, POSIX-style):
+/// 1. Directories explicitly passed to `init(extraDirectories:)`
+/// 2. The user-configured tool search path (`ToolSearchPath.configured`),
+///    seeded from Settings → Tools and handed to spawned tools as their
+///    `PATH`; falls back to `defaultExtraDirectories` when never configured
 ///
 /// Never installs anything; presence is all that matters.
 public struct ToolRegistry: Sendable {
 
-    /// Default extra search directories beyond the standard locations.
+    /// Built-in search order used until the user configures a tool
+    /// search path: Homebrew, MacPorts, then the system locations.
+    /// Also the source for seeding / "Reset to defaults" discovery.
     public static let defaultExtraDirectories = [
         "/opt/homebrew/bin",
         "/usr/local/bin",
@@ -243,12 +245,23 @@ public struct ToolRegistry: Sendable {
     private let searchDirectories: [String]
 
     /// - Parameters:
-    ///   - extraDirectories: directories to search before the defaults
-    ///     (e.g. user overrides from settings).
+    ///   - extraDirectories: directories to search before the user-configured
+    ///     (or built-in default) list.
     ///   - runner: process runner used for version probes (injectable for tests).
     public init(extraDirectories: [String] = [],
                 runner: ProcessRunner = ProcessRunner()) {
-        self.searchDirectories = extraDirectories + Self.defaultExtraDirectories
+        self.searchDirectories = extraDirectories
+            + (ToolSearchPath.configured ?? Self.defaultExtraDirectories)
+        self.runner = runner
+    }
+
+    /// Creates a registry that searches exactly `searchDirectories`,
+    /// ignoring the user-configured path and the built-in defaults.
+    /// Used for seed / "Reset to defaults" discovery scans that must not
+    /// depend on current user state.
+    public init(searchDirectories: [String],
+                runner: ProcessRunner = ProcessRunner()) {
+        self.searchDirectories = searchDirectories
         self.runner = runner
     }
 

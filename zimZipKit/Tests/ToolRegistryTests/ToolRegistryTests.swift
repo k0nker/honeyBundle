@@ -96,3 +96,79 @@ struct ToolRegistryTests {
         #expect(tool?.versionLine == "FakeTool 1.2.3 — first line")
     }
 }
+
+@Suite(.serialized)
+struct ToolSearchPathTests {
+
+    /// Builds a throwaway directory containing executable stubs with the given names.
+    private func fakeBinDir(_ names: [String]) throws -> String {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("zimzip-search-path-tests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        for name in names {
+            let path = dir.appendingPathComponent(name).path
+            try "#!/bin/sh\necho fake\n".write(toFile: path, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755],
+                                                  ofItemAtPath: path)
+        }
+        return dir.path
+    }
+
+    /// Descriptor with a name guaranteed not to collide with real system tools.
+    private func fakeDescriptor(_ id: String) -> ToolDescriptor {
+        ToolDescriptor(id: id, displayName: id, candidateNames: [id],
+                       brewFormula: nil, versionProbeArgs: ["--version"],
+                       isCritical: false)
+    }
+
+    /// Other suites construct bare `ToolRegistry()` while this suite runs,
+    /// so every configured value here is a superset of the built-in
+    /// defaults to keep their view of the system intact.
+    private func superset(_ dir: String) -> [String] {
+        [dir] + ToolRegistry.defaultExtraDirectories
+    }
+
+    @Test func setConfiguredRoundTrip() {
+        let configured = superset("/tmp/zimzip-search-path-\(UUID().uuidString)")
+        ToolSearchPath.setConfigured(configured)
+        #expect(ToolSearchPath.configured == configured)
+        ToolSearchPath.setConfigured(nil)
+        #expect(ToolSearchPath.configured == nil)
+    }
+
+    @Test func nilConfiguredFallsBackToDefaults() {
+        ToolSearchPath.setConfigured(nil)
+        #expect(ToolSearchPath.configured == nil)
+        // A bare registry still sees the built-in default directories.
+        #expect(ToolRegistry().locate(ToolCatalog.tar) != nil)
+    }
+
+    @Test func bareInitUsesConfiguredPathFirst() throws {
+        let dir = try fakeBinDir(["fakez"])
+        ToolSearchPath.setConfigured(superset(dir))
+        defer { ToolSearchPath.setConfigured(nil) }
+        let tool = ToolRegistry().locate(fakeDescriptor("fakez"))
+        #expect(tool?.path == (dir as NSString).appendingPathComponent("fakez"))
+    }
+
+    @Test func extraDirectoriesTakePrecedenceOverConfiguredPath() throws {
+        let preferred = try fakeBinDir(["tar"])
+        let dir = try fakeBinDir(["fakez"])
+        ToolSearchPath.setConfigured(superset(dir))
+        defer { ToolSearchPath.setConfigured(nil) }
+        let registry = ToolRegistry(extraDirectories: [preferred])
+        // tar resolves in the explicit override dir, not the system one.
+        #expect(registry.locate(ToolCatalog.tar)?.path
+                == (preferred as NSString).appendingPathComponent("tar"))
+    }
+
+    @Test func exactSearchDirectoriesIgnoreConfiguredPath() throws {
+        let ignored = try fakeBinDir(["fakeignored"])
+        let exact = try fakeBinDir(["fakez"])
+        ToolSearchPath.setConfigured(superset(ignored))
+        defer { ToolSearchPath.setConfigured(nil) }
+        let registry = ToolRegistry(searchDirectories: [exact])
+        #expect(registry.locate(fakeDescriptor("fakez"))?.path.hasPrefix(exact) == true)
+        #expect(registry.locate(fakeDescriptor("fakeignored")) == nil)
+    }
+}
