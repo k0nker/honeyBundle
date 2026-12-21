@@ -2,6 +2,7 @@ import AppKit
 import ArchiveKit
 import Darwin
 import SharedSettings
+import ToolRegistry
 
 // Hosts jobs handed over from the Quick Action extension via the
 // zimzip-quickaction URL scheme (§1.6), with the transient auto-quit
@@ -111,8 +112,8 @@ final class QuickActionJobRouter {
             openExtractDialog(files: job.files)
             return
         case .addToArchive:
-            present(title: "Quick action received",
-                    message: "Add to Archive for: \(names). The add-to-archive pipeline arrives in Milestone 3.")
+            addFilesToNewArchive(files: job.files)
+            return
         case .openArchive:
             openExplore(files: job.files)
             return
@@ -242,6 +243,71 @@ final class QuickActionJobRouter {
             return
         }
         ExploreWindowManager.shared.open(url: url)
+    }
+
+    // "Add to Archive": ask which archive type to create, then where to save
+    // it, and open the New Archive builder with the selected items already
+    // staged so the user can review/tweak before saving. NSAlert (one button
+    // per format) rather than a sheet because a service invocation may
+    // arrive with no window to attach one to.
+    private func addFilesToNewArchive(files: [URL]) {
+        guard !files.isEmpty else {
+            present(title: "Add to Archive",
+                    message: "No items were selected to add.")
+            return
+        }
+        NSApp.activate(ignoringOtherApps: true)
+
+        let found = ToolRegistry().locateAll()
+        // Only formats the ArchiveWriter can create — the builder's Save
+        // must always be able to finish.
+        let formats = CreateFormatOption.allAvailable(in: found)
+            .filter { WelcomeModel.writerSupportedCreateIDs.contains($0.id) }
+        guard !formats.isEmpty else {
+            present(title: "Add to Archive",
+                    message: "No supported archive tools were detected. "
+                        + "Install 7-Zip with `brew install sevenzip` first.")
+            return
+        }
+
+        let alert = NSAlert()
+        alert.messageText = files.count == 1
+            ? "Add \(files[0].lastPathComponent) to a new archive"
+            : "Add \(files.count) items to a new archive"
+        alert.informativeText = "Pick the archive type:"
+        alert.addButton(withTitle: "Cancel")
+        for format in formats {
+            alert.addButton(withTitle: format.displayName)
+        }
+        // NSAlert numbers buttons from the right: Cancel (added first) is
+        // leftmost; format buttons follow in added order from 1001 up.
+        let response = alert.runModal()
+        guard response != .alertFirstButtonReturn else { return }
+        let index = Int(response.rawValue)
+            - Int(NSApplication.ModalResponse.alertSecondButtonReturn.rawValue)
+        guard formats.indices.contains(index) else { return }
+        let format = formats[index]
+
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "NewArchive.\(format.fileExtension)"
+        panel.allowedContentTypes = [format.contentType]
+        panel.message = files.count == 1
+            ? "Choose where to create the \(format.displayName) archive."
+            : "Choose where to create the \(format.displayName) archive containing \(files.count) items."
+        panel.prompt = "Create"
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+
+        guard let archiveFormat = WelcomeModel.archiveFormat(forCreateID: format.id) else { return }
+        // Default the builder's tool to the first installed tool that can
+        // handle the format (same rule as the welcome screen).
+        let installedIDs = Set(found.values.map { $0.descriptor.id })
+        let toolID = FormatToolSupport.tools(for: archiveFormat)
+            .first(where: { installedIDs.contains($0.id) })?.id ?? ""
+
+        ExploreWindowManager.shared.openNewArchive(url: destination,
+                                                   format: archiveFormat,
+                                                   toolID: toolID,
+                                                   initialFiles: files)
     }
 
     // §1.9: cloning always asks where the .zimpkg project folder is stored,

@@ -1,0 +1,573 @@
+import Foundation
+import ArchiveKit
+
+// MARK: - Option keys
+
+/// The option vocabulary shared by every writer tool. A format×tool pair
+/// exposes a subset of these (see `OptionSchema`); an option a binary does
+/// not support is never shown (plan decision D6).
+public enum ToolOptionKey: String, Sendable, Hashable, CaseIterable {
+    case compressionLevel
+    case solid
+    case headerEncryption
+    case encryptionMethod
+    case dictionarySize
+    case volumeSize
+    case password
+    case threads
+    case keepOriginal
+    case recurse
+    case junkPaths
+    case excludedPaths
+    case tarFormat
+    case blockSize
+}
+
+// MARK: - Descriptors
+
+/// A user-facing option offered by one format×tool pair.
+public struct ToolOption: Sendable, Hashable, Identifiable {
+    public var id: ToolOptionKey { key }
+
+    public let key: ToolOptionKey
+    public let label: String
+    /// Optional explanatory footnote (e.g. ZipCrypto weakness warning).
+    public let hint: String?
+    public let control: Control
+
+    public enum Control: Sendable, Hashable {
+        /// Integer stepper with an inclusive range (compression level,
+        /// thread count, 512-byte-record block size).
+        case level(Int, Int)
+        case toggle
+        /// Password entry; kept in memory only, never persisted.
+        case secureText
+        /// Fixed choice list (encryption method, tar format).
+        case menu([String])
+        /// Byte-denominated size picker (dictionary, volume).
+        case byteSizes([Int64])
+        /// Free-form list of exclude patterns.
+        case pathList
+    }
+
+    public init(key: ToolOptionKey,
+                label: String,
+                hint: String? = nil,
+                control: Control) {
+        self.key = key
+        self.label = label
+        self.hint = hint
+        self.control = control
+    }
+}
+
+// MARK: - Values
+
+/// User-selected option values. `nil` means "tool default" — the binary's
+/// own default is what runs when the value is absent, so a fresh
+/// `OperationOptions()` is always a valid, default invocation.
+///
+/// Value semantics give free dirty-checking: the Options pane compares the
+/// live struct against the baseline (defaults for a new archive, or the
+/// queried/last-applied values for an existing one).
+public struct OperationOptions: Sendable, Equatable {
+    public var compressionLevel: Int?
+    public var solid: Bool?
+    public var headerEncryption: Bool?
+    public var encryptionMethod: String?
+    public var dictionarySize: Int64?
+    public var volumeSize: Int64?
+    /// In memory only. Never written to settings, defaults, or disk.
+    public var password: String?
+    public var threads: Int?
+    /// App-level: delete the source file after a successful in-place
+    /// stream compression. Stream creation always compresses via `-c` to
+    /// a new file, so this is never a tool flag.
+    public var keepOriginal: Bool?
+    public var recurse: Bool?
+    public var junkPaths: Bool?
+    public var excludedPaths: [String]
+    public var tarFormat: String?
+    /// tar block size in 512-byte records.
+    public var blockSize: Int?
+
+    public init(compressionLevel: Int? = nil,
+                solid: Bool? = nil,
+                headerEncryption: Bool? = nil,
+                encryptionMethod: String? = nil,
+                dictionarySize: Int64? = nil,
+                volumeSize: Int64? = nil,
+                password: String? = nil,
+                threads: Int? = nil,
+                keepOriginal: Bool? = nil,
+                recurse: Bool? = nil,
+                junkPaths: Bool? = nil,
+                excludedPaths: [String] = [],
+                tarFormat: String? = nil,
+                blockSize: Int? = nil) {
+        self.compressionLevel = compressionLevel
+        self.solid = solid
+        self.headerEncryption = headerEncryption
+        self.encryptionMethod = encryptionMethod
+        self.dictionarySize = dictionarySize
+        self.volumeSize = volumeSize
+        self.password = password
+        self.threads = threads
+        self.keepOriginal = keepOriginal
+        self.recurse = recurse
+        self.junkPaths = junkPaths
+        self.excludedPaths = excludedPaths
+        self.tarFormat = tarFormat
+        self.blockSize = blockSize
+    }
+
+    /// True when every field is nil/empty — the tool-default invocation.
+    public var isDefault: Bool {
+        self == OperationOptions()
+    }
+
+    /// Drop values the pair does not offer, so switching tools never
+    /// leaks a stale flag into another tool's command line.
+    public func restricted(to offered: [ToolOptionKey]) -> OperationOptions {
+        OperationOptions(
+            compressionLevel: offered.contains(.compressionLevel) ? compressionLevel : nil,
+            solid: offered.contains(.solid) ? solid : nil,
+            headerEncryption: offered.contains(.headerEncryption) ? headerEncryption : nil,
+            encryptionMethod: offered.contains(.encryptionMethod) ? encryptionMethod : nil,
+            dictionarySize: offered.contains(.dictionarySize) ? dictionarySize : nil,
+            volumeSize: offered.contains(.volumeSize) ? volumeSize : nil,
+            password: offered.contains(.password) ? password : nil,
+            threads: offered.contains(.threads) ? threads : nil,
+            keepOriginal: offered.contains(.keepOriginal) ? keepOriginal : nil,
+            recurse: offered.contains(.recurse) ? recurse : nil,
+            junkPaths: offered.contains(.junkPaths) ? junkPaths : nil,
+            excludedPaths: offered.contains(.excludedPaths) ? excludedPaths : [],
+            tarFormat: offered.contains(.tarFormat) ? tarFormat : nil,
+            blockSize: offered.contains(.blockSize) ? blockSize : nil)
+    }
+}
+
+// MARK: - Schema
+
+/// Which options each writable format×tool pair exposes, plus the CLI
+/// argument builder. Seeded from the man-dump-verified Master Format
+/// Matrix (`_NonRepoFiles/_Planning/capability-matrix.md`, §3 + §6 log):
+///
+/// - 7zz 7z-format: level `-mx`, solid `-ms`, dict `-md`, volumes `-v`,
+///   password `-p`, header encryption `-mhe`, encrypt method `-mem`.
+/// - 7zz zip-format: level, password, method only — no solid/header-enc
+///   (`-mhe` is 7z-only) and no split volumes (`-v` is 7z-format).
+/// - Info-ZIP zip: level `-0..-9`, password `-P` (weak ZipCrypto),
+///   recurse, junk paths, exclude.
+/// - bsdtar: compression level via `--options <mod>:compression-level=N`
+///   (gzip/xz/zstd; bzip2 has no level key), `--format`, `-b` blocksize.
+///   No password/solid/split (D6).
+/// - Streams: per-tool level ranges, threads (pigz/pbzip2/xz/zstd),
+///   keep-original.
+public enum OptionSchema {
+
+    /// Options `toolID` offers when creating `format`. Empty when the
+    /// pair is not writable or the tool exposes no knobs.
+    public static func schemas(for format: ArchiveFormat,
+                               toolID: String) -> [ToolOption] {
+        if !ArchiveCapabilities.operations(for: format, toolID: toolID)
+                                .contains(.create) {
+            return []
+        }
+        switch (format, toolID) {
+        case (.sevenZip, "7z"):
+            return sevenZipFormatOptions
+        case (.zip, "7z"):
+            return zipViaSevenZipOptions
+        case (.zip, "zip"):
+            return infoZipOptions
+        case (.tar, "tar"), (.tarGz, "tar"), (.tarBz2, "tar"),
+             (.tarXz, "tar"), (.tarZst, "tar"):
+            return tarOptions(for: format)
+        case (.gzip, "gzip"), (.gzip, "pigz"):
+            return streamOptions(level: 1...9, threads: toolID == "pigz",
+                                 keep: true)
+        case (.bzip2, "bzip2"), (.bzip2, "pbzip2"):
+            return streamOptions(level: 1...9, threads: toolID == "pbzip2",
+                                 keep: true)
+        case (.xz, "xz"), (.lzma, "xz"):
+            return streamOptions(level: 0...9, threads: true, keep: true)
+        case (.zstd, "zstd"):
+            return streamOptions(level: 1...19, threads: true, keep: false)
+        case (.brotli, "brotli"):
+            return streamOptions(level: 0...11, threads: false, keep: false)
+        case (.gzip, "7z"), (.bzip2, "7z"), (.xz, "7z"), (.lzma, "7z"),
+             (.zstd, "7z"), (.brotli, "7z"):
+            return [compressionLevelOption(0...9,
+                        hint: "7-Zip compresses single files through its "
+                            + "generic codec pipeline.")]
+        default:
+            return []
+        }
+    }
+
+    // MARK: Shared descriptors
+
+    private static func compressionLevelOption(_ range: ClosedRange<Int>,
+                                               hint: String? = nil) -> ToolOption {
+        ToolOption(key: .compressionLevel, label: "Compression level",
+                   hint: hint,
+                   control: .level(range.lowerBound, range.upperBound))
+    }
+
+    private static let passwordOption = ToolOption(
+        key: .password, label: "Password", control: .secureText)
+
+    private static let zipCryptoWarning =
+        "Info-ZIP passwords use weak ZipCrypto encryption. "
+        + "Prefer 7-Zip for strong (AES) encryption."
+
+    private static let encryptionMethodOption = ToolOption(
+        key: .encryptionMethod, label: "Encryption method",
+        control: .menu(["AES-256", "AES-192", "AES-128", "Plain"]))
+
+    private static let sevenZipFormatOptions: [ToolOption] = [
+        compressionLevelOption(0...9),
+        ToolOption(key: .solid, label: "Solid archive", control: .toggle),
+        ToolOption(key: .dictionarySize, label: "Dictionary size",
+                   control: .byteSizes([Int64(1) << 20, Int64(1) << 22,
+                                        Int64(1) << 24, Int64(1) << 26])),
+        ToolOption(key: .volumeSize, label: "Split volumes",
+                   hint: "Creates .001/.002… parts of the given size.",
+                   control: .byteSizes([Int64(1_457_424_000), // 650 CD
+                                        Int64(1_457_424_000 * 4), // 4.7 GB DVD
+                                        Int64(25_000_000_000), // 25 GB BD
+                                        Int64(50_000_000_000)])),
+        passwordOption,
+        ToolOption(key: .headerEncryption, label: "Encrypt file names",
+                   hint: "7z-format only (-mhe); requires a password.",
+                   control: .toggle),
+        encryptionMethodOption,
+    ]
+
+    private static let zipViaSevenZipOptions: [ToolOption] = [
+        compressionLevelOption(0...9),
+        passwordOption,
+        encryptionMethodOption,
+    ]
+
+    private static let infoZipOptions: [ToolOption] = [
+        compressionLevelOption(0...9),
+        ToolOption(key: .password, label: "Password",
+                   hint: zipCryptoWarning, control: .secureText),
+        ToolOption(key: .recurse, label: "Recurse into subfolders",
+                   control: .toggle),
+        ToolOption(key: .junkPaths, label: "Junk paths",
+                   hint: "Store file names without folder structure (-j).",
+                   control: .toggle),
+        ToolOption(key: .excludedPaths, label: "Exclude",
+                   hint: "Patterns excluded from the archive (-x).",
+                   control: .pathList),
+    ]
+
+    private static func tarOptions(for format: ArchiveFormat) -> [ToolOption] {
+        var options: [ToolOption] = []
+        switch format {
+        case .tarGz:
+            options.append(compressionLevelOption(1...9,
+                hint: "Passed as gzip:compression-level."))
+        case .tarXz:
+            options.append(compressionLevelOption(0...9,
+                hint: "Passed as xz:compression-level."))
+        case .tarZst:
+            options.append(compressionLevelOption(1...22,
+                hint: "Passed as zstd:compression-level."))
+        case .tarBz2:
+            break // bsdtar exposes no bzip2 compression-level key.
+        default:
+            break
+        }
+        if format == .tarXz || format == .tarZst {
+            options.append(ToolOption(key: .threads, label: "Threads",
+                control: .level(1, 64)))
+        }
+        options.append(ToolOption(
+            key: .tarFormat, label: "tar format",
+            control: .menu(["pax", "gnu", "ustar"])))
+        options.append(ToolOption(
+            key: .blockSize, label: "Block size (512-byte records)",
+            hint: "Mostly relevant for tape archives.",
+            control: .level(1, 126)))
+        return options
+    }
+
+    private static func streamOptions(level: ClosedRange<Int>,
+                                      threads: Bool,
+                                      keep: Bool) -> [ToolOption] {
+        var options = [compressionLevelOption(level)]
+        if threads {
+            options.append(ToolOption(key: .threads, label: "Threads",
+                control: .level(1, 64)))
+        }
+        if keep {
+            options.append(ToolOption(
+                key: .keepOriginal, label: "Keep original file",
+                hint: "zimZip always writes a new file; this deletes the "
+                    + "source after a successful compression.",
+                control: .toggle))
+        }
+        return options
+    }
+}
+
+// MARK: - CLI argument building
+
+/// Pure command-line construction for writer invocations. No process is
+/// ever started here — tests assert the exact argument arrays.
+public enum ArchiveOptionCommand {
+
+    /// `7z a` arguments creating `outputPath` from `inputPaths`.
+    /// Returns nil when the pair has no supported create path.
+    public static func sevenZipArguments(format: ArchiveFormat,
+                                         output: String,
+                                         inputs: [String],
+                                         options: OperationOptions) -> [String]? {
+        switch format {
+        case .sevenZip:
+            var args = ["a", output]
+            args.append(contentsOf: levelFlags(options.compressionLevel))
+            if let solid = options.solid {
+                args.append(solid ? "-ms=on" : "-ms=off")
+            }
+            if let dict = options.dictionarySize {
+                args.append("-md" + formatBytes(dict))
+            }
+            if let volume = options.volumeSize {
+                args.append("-v" + formatBytes(volume))
+            }
+            if let password = options.password, !password.isEmpty {
+                args.append("-p" + password)
+                if options.headerEncryption == true {
+                    args.append("-mhe=on")
+                }
+                if let method = options.encryptionMethod {
+                    args.append("-mem=" + encryptionMethodToken(method))
+                }
+            }
+            args.append(contentsOf: inputs)
+            return args
+        case .zip:
+            var args = ["a", "-tzip", output]
+            args.append(contentsOf: levelFlags(options.compressionLevel))
+            if let password = options.password, !password.isEmpty {
+                args.append("-p" + password)
+                if let method = options.encryptionMethod {
+                    args.append("-mem=" + encryptionMethodToken(method))
+                }
+            }
+            args.append(contentsOf: inputs)
+            return args
+        default:
+            return nil
+        }
+    }
+
+    /// Apple/Info-ZIP `zip` arguments. Archive name comes first, then the
+    /// inputs, then `-x` exclusion patterns (zip's required order).
+    public static func infoZipArguments(output: String,
+                                        inputs: [String],
+                                        options: OperationOptions) -> [String]? {
+        var args: [String] = []
+        if options.recurse == true { args.append("-r") }
+        if let level = options.compressionLevel {
+            args.append("-\(level)")
+        }
+        if options.junkPaths == true { args.append("-j") }
+        if let password = options.password, !password.isEmpty {
+            args.append("-P" + password)
+        }
+        args.append(output)
+        args.append(contentsOf: inputs)
+        for pattern in options.excludedPaths where !pattern.isEmpty {
+            args.append(contentsOf: ["-x", pattern])
+        }
+        return args
+    }
+
+    /// bsdtar create arguments for `format` (tar and compressed variants).
+    /// Compression level/threads go through `--options` module keys.
+    public static func tarArguments(format: ArchiveFormat,
+                                    output: String,
+                                    inputs: [String],
+                                    options: OperationOptions) -> [String]? {
+        guard format.isTarVariant else { return nil }
+        var args = ["-c"]
+        switch format {
+        case .tarGz:  args.append("-z")
+        case .tarBz2: args.append("-j")
+        case .tarXz:  args.append("-J")
+        case .tarZst: args.append("--zstd")
+        default:      break
+        }
+        if let formatName = options.tarFormat {
+            args.append(contentsOf: ["--format", formatName])
+        }
+        if let block = options.blockSize {
+            args.append(contentsOf: ["-b", String(block)])
+        }
+        let optionKeys = tarOptionKeys(for: format, options: options)
+        if !optionKeys.isEmpty {
+            args.append(contentsOf: ["--options", optionKeys.joined(separator: ",")])
+        }
+        args.append(contentsOf: ["-f", output])
+        args.append(contentsOf: inputs)
+        return args
+    }
+
+    /// Dedicated stream-compressor arguments. Output goes to stdout
+    /// (`-c`); the caller redirects it to the destination file. The
+    /// original is therefore never touched, and `keepOriginal` is an
+    /// app-level decision rather than a flag.
+    public static func streamArguments(format: ArchiveFormat,
+                                       toolID: String,
+                                       input: String,
+                                       options: OperationOptions) -> [String]? {
+        switch (format, toolID) {
+        case (.gzip, "gzip"), (.gzip, "pigz"):
+            var args = ["-c"]
+            if let level = options.compressionLevel { args.append("-\(level)") }
+            if toolID == "pigz", let threads = options.threads {
+                args.append("-p\(threads)")
+            }
+            args.append(input)
+            return args
+        case (.bzip2, "bzip2"), (.bzip2, "pbzip2"):
+            var args = ["-c"]
+            if let level = options.compressionLevel { args.append("-\(level)") }
+            if toolID == "pbzip2", let threads = options.threads {
+                args.append("-p\(threads)")
+            }
+            args.append(input)
+            return args
+        case (.xz, "xz"), (.lzma, "xz"):
+            var args = ["-c"]
+            if let level = options.compressionLevel { args.append("-\(level)") }
+            if let threads = options.threads { args.append("-T\(threads)") }
+            args.append(input)
+            return args
+        case (.zstd, "zstd"):
+            var args = ["-c"]
+            if let level = options.compressionLevel { args.append("-\(level)") }
+            if let threads = options.threads { args.append("-T\(threads)") }
+            args.append(input)
+            return args
+        case (.brotli, "brotli"):
+            var args = ["-c"]
+            if let level = options.compressionLevel { args.append(contentsOf: ["-q", String(level)]) }
+            args.append(input)
+            return args
+        default:
+            return nil
+        }
+    }
+
+    // MARK: Helpers (pure)
+
+    private static func levelFlags(_ level: Int?) -> [String] {
+        guard let level else { return [] }
+        return ["-mx\(level)"]
+    }
+
+    /// `--options` module keys for the tar compression layer. bzip2 has
+    /// no level key in bsdtar (verified against tar.man).
+    static func tarOptionKeys(for format: ArchiveFormat,
+                              options: OperationOptions) -> [String] {
+        switch format {
+        case .tarGz:
+            if let level = options.compressionLevel {
+                return ["gzip:compression-level=\(level)"]
+            }
+        case .tarXz:
+            var keys: [String] = []
+            if let level = options.compressionLevel {
+                keys.append("xz:compression-level=\(level)")
+            }
+            if let threads = options.threads {
+                keys.append("xz:threads=\(threads)")
+            }
+            return keys
+        case .tarZst:
+            var keys: [String] = []
+            if let level = options.compressionLevel {
+                keys.append("zstd:compression-level=\(level)")
+            }
+            if let threads = options.threads {
+                keys.append("zstd:threads=\(threads)")
+            }
+            return keys
+        default:
+            return []
+        }
+        return []
+    }
+
+    static func encryptionMethodToken(_ method: String) -> String {
+        switch method.lowercased() {
+        case "aes-192": return "aes-192"
+        case "aes-128": return "aes-128"
+        case "plain":   return "zipcrypto"
+        default:        return "aes-256"
+        }
+    }
+
+    /// Human-readable binary size for `-md`/`-v` values, e.g.
+    /// 16777216 → "16m", 25_000_000_000 → "23g" (7zz rounds down).
+    public static func formatBytes(_ bytes: Int64) -> String {
+        let gb = Int64(1_000_000_000)
+        let mb = Int64(1_048_576)
+        if bytes >= gb {
+            return "\(bytes / gb)g"
+        }
+        if bytes >= mb {
+            return "\(bytes / mb)m"
+        }
+        return "\(max(1, bytes / 1024))k"
+    }
+}
+
+// MARK: - Read-back reflection (D13)
+
+/// Cheap facts zimZip can read back from an existing archive's `7z l -slt`
+/// output. Used by the Options pane for pairs whose settings cannot be
+/// queried any cheaper.
+public struct AppliedArchiveFacts: Sendable, Equatable {
+    /// Codec names seen across entries, e.g. ["LZMA2:24"].
+    public var methods: [String]
+    /// Any entry encrypted (`Encrypted = +`).
+    public var encrypted: Bool
+
+    public init(methods: [String] = [], encrypted: Bool = false) {
+        self.methods = methods
+        self.encrypted = encrypted
+    }
+}
+
+public extension ArchiveOptionCommand {
+    /// Parse `7z l -slt` stdout into the facts the pane can reflect.
+    /// Pure string parsing — no process involved.
+    static func parseAppliedFacts(listOutput: String) -> AppliedArchiveFacts {
+        var methods: [String] = []
+        var encrypted = false
+        for line in listOutput.split(separator: "\n") {
+            guard let eq = line.firstIndex(of: "=") else { continue }
+            let key = line[line.startIndex..<eq]
+                .trimmingCharacters(in: .whitespaces)
+            let value = line[line.index(after: eq)...]
+                .trimmingCharacters(in: .whitespaces)
+            switch key {
+            case "Method":
+                if !methods.contains(value) { methods.append(value) }
+            case "Encrypted":
+                if value == "+" { encrypted = true }
+            default:
+                break
+            }
+        }
+        return AppliedArchiveFacts(methods: methods, encrypted: encrypted)
+    }
+}

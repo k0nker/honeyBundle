@@ -1,0 +1,214 @@
+import Testing
+import Foundation
+@testable import ToolRegistry
+import ArchiveKit
+
+struct OptionSchemaTests {
+    @Test func sevenZipFormatExposesFullOptionSet() {
+        let keys = Set(OptionSchema.schemas(for: .sevenZip, toolID: "7z").map(\.key))
+        #expect(keys == [.compressionLevel, .solid, .dictionarySize,
+                         .volumeSize, .password, .headerEncryption,
+                         .encryptionMethod])
+    }
+
+    @Test func sevenZipZipFormatHasNoSolidHeaderEncOrSplit() {
+        let keys = Set(OptionSchema.schemas(for: .zip, toolID: "7z").map(\.key))
+        #expect(keys == [.compressionLevel, .password, .encryptionMethod])
+    }
+
+    @Test func infoZipExitsRealOptionSet() {
+        let keys = Set(OptionSchema.schemas(for: .zip, toolID: "zip").map(\.key))
+        #expect(keys == [.compressionLevel, .password, .recurse,
+                         .junkPaths, .excludedPaths])
+    }
+
+    @Test func tarVariantsOnlyOfferSupportedLevelKeys() {
+        // bzip2 has no compression-level key in bsdtar (tar.man).
+        let bz2Keys = Set(OptionSchema.schemas(for: .tarBz2, toolID: "tar").map(\.key))
+        #expect(!bz2Keys.contains(.compressionLevel))
+        let xzKeys = Set(OptionSchema.schemas(for: .tarXz, toolID: "tar").map(\.key))
+        #expect(xzKeys.contains(.compressionLevel))
+        #expect(xzKeys.contains(.threads))
+    }
+
+    @Test func tarNeverOffersPasswordSolidOrSplit() {
+        for format in [ArchiveFormat.tar, .tarGz, .tarBz2, .tarXz, .tarZst] {
+            let keys = Set(OptionSchema.schemas(for: format, toolID: "tar").map(\.key))
+            #expect(!keys.contains(.password))
+            #expect(!keys.contains(.solid))
+            #expect(!keys.contains(.volumeSize))
+        }
+    }
+
+    @Test func readOnlyPairsOfferNoOptions() {
+        // unar/cabextract are read-only (D6 + matrix §6).
+        #expect(OptionSchema.schemas(for: .rar, toolID: "unar").isEmpty)
+        #expect(OptionSchema.schemas(for: .cab, toolID: "cabextract").isEmpty)
+        // 7z cannot write tar variants in one step.
+        #expect(OptionSchema.schemas(for: .tarGz, toolID: "7z").isEmpty)
+    }
+
+    @Test func streamLevelRangesMatchTools() {
+        func levelRange(_ format: ArchiveFormat, _ tool: String) -> ClosedRange<Int>? {
+            guard case .level(let lo, let hi)? =
+                    OptionSchema.schemas(for: format, toolID: tool)
+                        .first(where: { $0.key == .compressionLevel })?.control
+            else { return nil }
+            return lo...hi
+        }
+        #expect(levelRange(.gzip, "gzip") == 1...9)
+        #expect(levelRange(.xz, "xz") == 0...9)
+        #expect(levelRange(.zstd, "zstd") == 1...19)
+        #expect(levelRange(.brotli, "brotli") == 0...11)
+    }
+}
+
+struct ArchiveOptionCommandTests {
+    @Test func sevenZip7zFormatArguments() {
+        var opts = OperationOptions()
+        opts.compressionLevel = 7
+        opts.solid = true
+        opts.dictionarySize = 16 * 1024 * 1024
+        opts.password = "secret"
+        opts.headerEncryption = true
+        opts.encryptionMethod = "AES-256"
+        #expect(ArchiveOptionCommand.sevenZipArguments(
+            format: .sevenZip, output: "out.7z", inputs: ["a", "b"],
+            options: opts)
+            == ["a", "out.7z", "-mx7", "-ms=on", "-md16m",
+                "-psecret", "-mhe=on", "-mem=aes-256", "a", "b"])
+    }
+
+    @Test func sevenZipVolumesAndDefaultSolidOff() {
+        var opts = OperationOptions()
+        opts.volumeSize = 4_700_000_000
+        opts.solid = false
+        #expect(ArchiveOptionCommand.sevenZipArguments(
+            format: .sevenZip, output: "out.7z", inputs: ["a"], options: opts)
+            == ["a", "out.7z", "-ms=off", "-v4g", "a"])
+    }
+
+    @Test func sevenZipZipFormatNoSolidOrHeaderEncryption() {
+        var opts = OperationOptions()
+        opts.compressionLevel = 9
+        opts.password = "pw"
+        // headerEncryption is not offered for zip via 7zz; even if stale
+        // values linger, restricted(to:) strips them before building.
+        opts.headerEncryption = true
+        let offered = OptionSchema.schemas(for: .zip, toolID: "7z").map(\.key)
+        opts = opts.restricted(to: offered)
+        #expect(ArchiveOptionCommand.sevenZipArguments(
+            format: .zip, output: "out.zip", inputs: ["f"], options: opts)
+            == ["a", "-tzip", "out.zip", "-mx9", "-ppw", "f"])
+    }
+
+    @Test func infoZipArgumentOrder() {
+        var opts = OperationOptions()
+        opts.recurse = true
+        opts.compressionLevel = 9
+        opts.junkPaths = true
+        opts.password = "pw"
+        opts.excludedPaths = ["*.o", "build/"]
+        #expect(ArchiveOptionCommand.infoZipArguments(
+            output: "out.zip", inputs: ["dir"], options: opts)
+            == ["-r", "-9", "-j", "-Ppw", "out.zip", "dir",
+                "-x", "*.o", "-x", "build/"])
+    }
+
+    @Test func tarGzLevelGoesThroughOptionsKey() {
+        var opts = OperationOptions()
+        opts.compressionLevel = 6
+        opts.tarFormat = "pax"
+        #expect(ArchiveOptionCommand.tarArguments(
+            format: .tarGz, output: "out.tar.gz", inputs: ["d"], options: opts)
+            == ["-c", "-z", "--format", "pax",
+                "--options", "gzip:compression-level=6",
+                "-f", "out.tar.gz", "d"])
+    }
+
+    @Test func tarXzThreadsCombineIntoOneOptionsArg() {
+        var opts = OperationOptions()
+        opts.compressionLevel = 9
+        opts.threads = 4
+        #expect(ArchiveOptionCommand.tarArguments(
+            format: .tarXz, output: "out.tar.xz", inputs: ["d"], options: opts)?
+            .contains("--options") == true)
+        let args = ArchiveOptionCommand.tarArguments(
+            format: .tarXz, output: "o.tar.xz", inputs: [], options: opts)!
+        let optionsValue = args[args.firstIndex(of: "--options")! + 1]
+        #expect(optionsValue == "xz:compression-level=9,xz:threads=4")
+    }
+
+    @Test func tarBz2HasNoLevelFlag() {
+        var opts = OperationOptions()
+        opts.compressionLevel = 9 // stale; bzip2 offers no level key
+        let args = ArchiveOptionCommand.tarArguments(
+            format: .tarBz2, output: "o.tar.bz2", inputs: [], options: opts)!
+        #expect(!args.contains { $0.contains("compression-level") })
+    }
+
+    @Test func streamArguments() {
+        var opts = OperationOptions()
+        opts.compressionLevel = 9
+        opts.threads = 4
+        #expect(ArchiveOptionCommand.streamArguments(
+            format: .gzip, toolID: "pigz", input: "f", options: opts)
+            == ["-c", "-9", "-p4", "f"])
+        #expect(ArchiveOptionCommand.streamArguments(
+            format: .xz, toolID: "xz", input: "f", options: opts)
+            == ["-c", "-9", "-T4", "f"])
+        #expect(ArchiveOptionCommand.streamArguments(
+            format: .brotli, toolID: "brotli", input: "f", options: opts)
+            == ["-c", "-q", "9", "f"])
+    }
+
+    @Test func byteFormatting() {
+        #expect(ArchiveOptionCommand.formatBytes(16 * 1024 * 1024) == "16m")
+        #expect(ArchiveOptionCommand.formatBytes(25_000_000_000) == "25g")
+    }
+
+    @Test func encryptionMethodTokens() {
+        #expect(ArchiveOptionCommand.encryptionMethodToken("AES-256") == "aes-256")
+        #expect(ArchiveOptionCommand.encryptionMethodToken("Plain") == "zipcrypto")
+        #expect(ArchiveOptionCommand.encryptionMethodToken("nonsense") == "aes-256")
+    }
+
+    @Test func restrictedStripsUnsupportedKeys() {
+        var opts = OperationOptions()
+        opts.password = "pw"
+        opts.solid = true
+        opts.excludedPaths = ["*.o"]
+        let stripped = opts.restricted(to: [.password])
+        #expect(stripped.password == "pw")
+        #expect(stripped.solid == nil)
+        #expect(stripped.excludedPaths.isEmpty)
+    }
+}
+
+struct AppliedFactsParseTests {
+    @Test func parsesMethodAndEncryption() {
+        let sample = """
+        Listing archive: out.7z
+
+        Path = a.txt
+        Method = LZMA2:24
+        Encrypted = -
+
+        Path = b.txt
+        Method = AES-256
+        Encrypted = +
+
+        Attributes = D....
+        """
+        let facts = ArchiveOptionCommand.parseAppliedFacts(listOutput: sample)
+        #expect(facts.methods == ["LZMA2:24", "AES-256"])
+        #expect(facts.encrypted)
+    }
+
+    @Test func plainArchiveIsNotEncrypted() {
+        let facts = ArchiveOptionCommand.parseAppliedFacts(
+            listOutput: "Path = a.txt\nMethod = Store\nEncrypted = -\n")
+        #expect(facts.methods == ["Store"])
+        #expect(!facts.encrypted)
+    }
+}

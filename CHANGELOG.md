@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased]
+
+### Added
+- New Archive builder flow: pick a format and tool, stage adds/removes/renames/folders, set options, then save to build the archive where you choose
+- Settings → Behavior → "Strip macOS Specific Files" (default on): removes .DS_Store, AppleDouble ._* sidecars, __MACOSX, .Spotlight-V100, .Trashes and similar junk from archives zimZip builds or saves
+- "Add to Archive" Finder quick action: pick an archive type, choose where to save, and the New Archive builder opens with the selected files pre-staged
+
 ## [0.1.0-beta.6] - 2026-12-20
 
 ### Added

@@ -2,20 +2,12 @@ import SwiftUI
 import ArchiveKit
 import ToolRegistry
 
+/// The explore window's Options pane. Fully dynamic (D5/D6): renders only
+/// what the resolved format×tool pair actually offers, from the shared
+/// `OptionSchema` table in ToolRegistry. Read-only pairs reflect whatever
+/// zimZip could read back about the archive (D13) with explanatory text.
 struct ArchiveOptionsPane: View {
-    let format: ArchiveFormat?
-
-    @State private var selectedFormatID: String = ""
-    @State private var selectedToolID: String = ""
-    @State private var compressionLevel: Int = 5
-    @State private var password: String = ""
-    @State private var encryptHeaders = false
-    @State private var splitVolumes = false
-    @State private var solid = true
-    @State private var isoJoliet = true
-    @State private var isoRockRidge = true
-    @State private var isoUDF = false
-    @State private var isoBootable = false
+    let model: ExploreModel
 
     var body: some View {
         ScrollView {
@@ -23,32 +15,42 @@ struct ArchiveOptionsPane: View {
                 Text("Archive Options")
                     .font(.headline)
 
-                optionPicker(label: "Format", selection: $selectedFormatID,
+                optionPicker(label: "Format",
+                             selection: formatSelection,
                              options: formatOptions)
-                optionPicker(label: "Tool", selection: $selectedToolID,
+                optionPicker(label: "Tool",
+                             selection: toolSelection,
                              options: toolOptions)
 
                 Divider()
 
-                switch formatForSelection {
-                case .sevenZip, .zip, .tar, .tarGz, .tarBz2, .tarXz, .tarZst:
-                    sevenZipAndTarOptions
-                case .iso:
-                    isoOptions
-                case .dmg:
-                    dmgOptions
-                case .wim:
-                    wimOptions
-                case .squashfs:
-                    squashOptions
-                case .gzip, .bzip2, .xz, .lzma, .zstd, .brotli:
-                    streamOptions
-                case .rar:
-                    Text("RAR is read-only. Password and extraction options are available in the Extract dialog.")
+                if model.offeredOptions.isEmpty {
+                    Text(emptyPairMessage)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                default:
-                    Text("Options for this format are inherited from its primary tool.")
+                } else {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(model.offeredOptions) { option in
+                            optionRow(option)
+                        }
+                    }
+                }
+
+                if let facts = model.appliedFacts {
+                    readBackSection(facts)
+                }
+
+                Divider()
+
+                HStack {
+                    Button("Reset") { model.resetOptions() }
+                        .disabled(!model.optionsDirty)
+                    Spacer()
+                }
+
+                if model.offeredOptions.contains(where: { $0.key == .password }) {
+                    Text("Passwords are kept in memory only — they are never saved to settings or preferences.")
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -56,9 +58,9 @@ struct ArchiveOptionsPane: View {
             .padding(14)
         }
         .frame(width: 310)
-        .onAppear(perform: initializeSelection)
-        .onChange(of: format) { initializeSelection() }
     }
+
+    // MARK: - Format / tool pickers
 
     private var formatOptions: [(id: String, label: String)] {
         ArchiveFormat.allCases.filter(\.isCreatable).map {
@@ -67,25 +69,24 @@ struct ArchiveOptionsPane: View {
     }
 
     private var toolOptions: [(id: String, label: String)] {
-        guard let format = formatForSelection else { return [] }
-        return FormatToolSupport.tools(for: format).map {
+        FormatToolSupport.tools(for: model.selectedFormat).map {
             (id: $0.id, label: $0.displayName)
         }
     }
 
-    private var formatForSelection: ArchiveFormat? {
-        ArchiveFormat.allCases.first { $0.rawValue == selectedFormatID }
+    private var formatSelection: Binding<String> {
+        Binding(
+            get: { model.selectedFormat.rawValue },
+            set: { raw in
+                if let format = ArchiveFormat(rawValue: raw) {
+                    model.selectFormat(format)
+                }
+            })
     }
 
-    private func initializeSelection() {
-        let initial = format ?? .sevenZip
-        if selectedFormatID.isEmpty {
-            selectedFormatID = initial.rawValue
-        }
-        let tools = FormatToolSupport.tools(for: initial)
-        if selectedToolID.isEmpty {
-            selectedToolID = tools.first?.id ?? ""
-        }
+    private var toolSelection: Binding<String> {
+        Binding(get: { model.selectedToolID },
+                set: { model.selectTool($0) })
     }
 
     private func optionPicker(label: String,
@@ -104,81 +105,237 @@ struct ArchiveOptionsPane: View {
         }
     }
 
-    @ViewBuilder private var sevenZipAndTarOptions: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Stepper("Compression level: \(compressionLevel)", value: $compressionLevel, in: 0...9)
-            Toggle("Solid archive", isOn: $solid)
-                .toggleStyle(.switch)
-            Toggle("Encrypt file names", isOn: $encryptHeaders)
-                .toggleStyle(.switch)
-            Toggle("Split volumes", isOn: $splitVolumes)
-                .toggleStyle(.switch)
-            SecureField("Password", text: $password)
-                .textFieldStyle(.roundedBorder)
+    // MARK: - Option rows
+
+    @ViewBuilder
+    private func optionRow(_ option: ToolOption) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            controlView(option)
+            if let hint = option.hint {
+                Text(hint)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
-    @ViewBuilder private var isoOptions: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("ISO 9660")
+    @ViewBuilder
+    private func controlView(_ option: ToolOption) -> some View {
+        switch option.control {
+        case .level(let lo, let hi):
+            Stepper(value: intBinding(option.key, fallback: lo), in: lo...hi) {
+                Text("\(option.label): \(intValue(option.key, fallback: lo))")
+            }
+        case .toggle:
+            Toggle(option.label, isOn: boolBinding(option.key))
+                .toggleStyle(.switch)
+        case .secureText:
+            HStack {
+                Text(option.label)
+                Spacer()
+                SecureField("", text: passwordBinding)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 140)
+            }
+        case .menu(let items):
+            HStack {
+                Text(option.label)
+                Spacer()
+                Picker("", selection: stringBinding(option.key,
+                                                    fallback: items.first ?? "")) {
+                    ForEach(items, id: \.self) { item in
+                        Text(item).tag(item)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .frame(maxWidth: 140)
+            }
+        case .byteSizes(let sizes):
+            HStack {
+                Text(option.label)
+                Spacer()
+                Picker("", selection: byteBinding(option.key)) {
+                    Text(option.key == .volumeSize ? "None" : "Tool default")
+                        .tag(Int64?.none)
+                    ForEach(sizes, id: \.self) { size in
+                        Text(ArchiveOptionCommand.formatBytes(size))
+                            .tag(Int64?(size))
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .frame(maxWidth: 140)
+            }
+        case .pathList:
+            pathListRow(option)
+        }
+    }
+
+    private func pathListRow(_ option: ToolOption) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(option.label)
                 .font(.subheadline.weight(.semibold))
-            Toggle("Joliet", isOn: $isoJoliet)
-            Toggle("Rock Ridge", isOn: $isoRockRidge)
-            Toggle("UDF", isOn: $isoUDF)
-            Toggle("El Torito bootable", isOn: $isoBootable)
-            Text("Volume ID")
+            ForEach(model.options.excludedPaths.indices, id: \.self) { index in
+                HStack {
+                    TextField("e.g. *.tmp",
+                              text: Binding(
+                                get: { model.options.excludedPaths[index] },
+                                set: { model.options.excludedPaths[index] = $0 }))
+                        .textFieldStyle(.roundedBorder)
+                    Button {
+                        model.options.excludedPaths.remove(at: index)
+                    } label: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Remove this exclusion")
+                }
+            }
+            Button {
+                model.options.excludedPaths.append("")
+            } label: {
+                Label("Add exclusion", systemImage: "plus")
+            }
+        }
+    }
+
+    // MARK: - Bindings into model.options
+    //
+    // Unset (nil) option values render as the control's natural default;
+    // touching a control writes a real value so the save flow sees a
+    // change against the baseline.
+
+    private func intValue(_ key: ToolOptionKey, fallback: Int) -> Int {
+        switch key {
+        case .compressionLevel: return model.options.compressionLevel ?? fallback
+        case .threads: return model.options.threads ?? fallback
+        case .blockSize: return model.options.blockSize ?? fallback
+        default: return fallback
+        }
+    }
+
+    private func intBinding(_ key: ToolOptionKey, fallback: Int) -> Binding<Int> {
+        Binding(
+            get: { intValue(key, fallback: fallback) },
+            set: { newValue in
+                switch key {
+                case .compressionLevel: model.options.compressionLevel = newValue
+                case .threads: model.options.threads = newValue
+                case .blockSize: model.options.blockSize = newValue
+                default: break
+                }
+            })
+    }
+
+    private func boolBinding(_ key: ToolOptionKey) -> Binding<Bool> {
+        Binding(
+            get: {
+                switch key {
+                case .solid: return model.options.solid ?? false
+                case .headerEncryption: return model.options.headerEncryption ?? false
+                case .keepOriginal: return model.options.keepOriginal ?? false
+                case .recurse: return model.options.recurse ?? false
+                case .junkPaths: return model.options.junkPaths ?? false
+                default: return false
+                }
+            },
+            set: { newValue in
+                switch key {
+                case .solid: model.options.solid = newValue
+                case .headerEncryption: model.options.headerEncryption = newValue
+                case .keepOriginal: model.options.keepOriginal = newValue
+                case .recurse: model.options.recurse = newValue
+                case .junkPaths: model.options.junkPaths = newValue
+                default: break
+                }
+            })
+    }
+
+    private var passwordBinding: Binding<String> {
+        Binding(
+            get: { model.options.password ?? "" },
+            set: { model.options.password = $0.isEmpty ? nil : $0 })
+    }
+
+    private func stringBinding(_ key: ToolOptionKey,
+                               fallback: String) -> Binding<String> {
+        Binding(
+            get: {
+                switch key {
+                case .encryptionMethod:
+                    return model.options.encryptionMethod ?? fallback
+                case .tarFormat:
+                    return model.options.tarFormat ?? fallback
+                default:
+                    return fallback
+                }
+            },
+            set: { newValue in
+                switch key {
+                case .encryptionMethod: model.options.encryptionMethod = newValue
+                case .tarFormat: model.options.tarFormat = newValue
+                default: break
+                }
+            })
+    }
+
+    private func byteBinding(_ key: ToolOptionKey) -> Binding<Int64?> {
+        Binding(
+            get: {
+                switch key {
+                case .dictionarySize: return model.options.dictionarySize
+                case .volumeSize: return model.options.volumeSize
+                default: return nil
+                }
+            },
+            set: { newValue in
+                switch key {
+                case .dictionarySize: model.options.dictionarySize = newValue
+                case .volumeSize: model.options.volumeSize = newValue
+                default: break
+                }
+            })
+    }
+
+    // MARK: - Empty-pair explanation
+
+    private var emptyPairMessage: String {
+        let format = model.selectedFormat
+        let toolName = FormatToolSupport.tools(for: format)
+            .first { $0.id == model.selectedToolID }?.displayName
+            ?? model.selectedToolID
+        if model.isReadOnly {
+            return "'\(format.displayName)' archives are read-only in this version of zimZip. Extraction options are available in the Extract dialog."
+        }
+        if ArchiveCapabilities.operations(for: format,
+                                          toolID: model.selectedToolID)
+            .contains(.create) {
+            return "\(toolName) offers no configurable options for \(format.displayName) archives."
+        }
+        return "\(toolName) cannot create \(format.displayName) archives, so its options are read-only."
+    }
+
+    // MARK: - Read-back (D13)
+
+    private func readBackSection(_ facts: AppliedArchiveFacts) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Divider()
+            Text("Read back from this archive")
                 .font(.subheadline.weight(.semibold))
-            TextField("ZIMZIP", text: .constant(""))
-                .textFieldStyle(.roundedBorder)
-        }
-    }
-
-    @ViewBuilder private var dmgOptions: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Picker("Image format", selection: .constant("UDZO")) {
-                Text("UDZO — zlib compressed").tag("UDZO")
-                Text("ULFO — lzfse compressed").tag("ULFO")
-                Text("UDBZ — bzip2 compressed").tag("UDBZ")
-                Text("UDRW — read/write").tag("UDRW")
+            Label(facts.encrypted ? "Encryption: on" : "Encryption: off",
+                  systemImage: facts.encrypted
+                    ? "lock.fill" : "lock.open")
+            if !facts.methods.isEmpty {
+                Text("Methods: \(facts.methods.joined(separator: ", "))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .pickerStyle(.menu)
-            TextField("Volume name", text: .constant("Untitled"))
-                .textFieldStyle(.roundedBorder)
-        }
-    }
-
-    @ViewBuilder private var wimOptions: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Picker("Compression", selection: .constant("LZX")) {
-                Text("None").tag("none")
-                Text("LZX").tag("LZX")
-                Text("LZMS").tag("LZMS")
-                Text("LZMS solid").tag("solid")
-            }
-            .pickerStyle(.menu)
-            Toggle("Bootable image", isOn: .constant(false))
-            Toggle("Verify integrity", isOn: .constant(true))
-        }
-    }
-
-    @ViewBuilder private var squashOptions: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Picker("Compression", selection: .constant("xz")) {
-                Text("gzip").tag("gzip")
-                Text("xz").tag("xz")
-                Text("zstd").tag("zstd")
-                Text("lzo").tag("lzo")
-                Text("lz4").tag("lz4")
-            }
-            .pickerStyle(.menu)
-            Stepper("Block size: 128 KiB", value: .constant(128), in: 4...1024)
-        }
-    }
-
-    @ViewBuilder private var streamOptions: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Stepper("Compression level: \(compressionLevel)", value: $compressionLevel, in: 1...22)
-            Toggle("Keep original file", isOn: .constant(false))
+            Text("Settings the archive does not expose are shown as defaults.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
         }
     }
 }

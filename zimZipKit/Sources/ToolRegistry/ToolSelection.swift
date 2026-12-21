@@ -72,7 +72,10 @@ public enum FormatToolSupport {
         case .sevenZip:
             return [ToolCatalog.sevenZip]
         case .zip:
-            return [ToolCatalog.sevenZip, ToolCatalog.ditto, ToolCatalog.unzip]
+            // D11: 7zz is the preferred creator; the macOS built-in
+            // Info-ZIP zip is the fallback, then ditto/unzip.
+            return [ToolCatalog.sevenZip, ToolCatalog.zip,
+                    ToolCatalog.ditto, ToolCatalog.unzip]
         case .tar, .tarGz, .tarBz2, .tarXz, .tarZst:
             return [ToolCatalog.tar, ToolCatalog.sevenZip]
         case .cab:
@@ -92,12 +95,11 @@ public enum FormatToolSupport {
             return [ToolCatalog.zstd, ToolCatalog.sevenZip]
         case .brotli:
             return [ToolCatalog.brotli, ToolCatalog.sevenZip]
-        case .dmg:
-            return [ToolCatalog.hdiutil, ToolCatalog.sevenZip]
-        case .xar:
-            return [ToolCatalog.xar, ToolCatalog.sevenZip]
+        case .diskImage:
+            // 7-Zip only — filesystem-dependent access, never hdiutil/diskutil.
+            return [ToolCatalog.sevenZip]
         case .pkg:
-            return [ToolCatalog.pkgutil, ToolCatalog.xar, ToolCatalog.sevenZip]
+            return [ToolCatalog.pkgutil, ToolCatalog.sevenZip]
         case .aar:
             return [ToolCatalog.aa]
         case .wim:

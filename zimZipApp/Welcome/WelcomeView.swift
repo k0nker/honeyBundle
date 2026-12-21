@@ -415,8 +415,55 @@ final class WelcomeModel: ObservableObject {
         panel.allowedContentTypes = [format.contentType]
         panel.message = "Choose where to create the \(format.displayName) archive."
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        reportStatus("Creating \(url.lastPathComponent) — archive creation arrives in Milestone 2.")
+
+        // Container formats are not writer-creatable yet — say so honestly
+        // instead of opening a builder whose Save could never finish.
+        guard Self.writerSupportedCreateIDs.contains(format.id),
+              let archiveFormat = Self.archiveFormat(forCreateID: format.id) else {
+            showCreateSheet = false
+            reportStatus("Creating \(format.displayName) archives arrives with the "
+                + "container writers — pick 7z, zip, or a tar format for now.")
+            return
+        }
+
+        // Default the builder's tool to the first installed tool that can
+        // handle the format (FormatToolSupport order: 7zz first for zip).
+        let installedIDs = Set(ToolRegistry().locateAll().values.map { $0.descriptor.id })
+        let toolID = FormatToolSupport.tools(for: archiveFormat)
+            .first(where: { installedIDs.contains($0.id) })?.id ?? ""
+
         showCreateSheet = false
+        ExploreWindowManager.shared.openNewArchive(url: url,
+                                                   format: archiveFormat,
+                                                   toolID: toolID)
+    }
+
+    /// Create-sheet ids the ArchiveWriter can create from scratch today.
+    /// Container formats (iso, aar, wim, squashfs, cpio, ar) arrive with
+    /// the container writers.
+    static let writerSupportedCreateIDs: Set<String> =
+        ["7z", "zip", "tar", "targz", "tarbz2", "tarxz", "tarzst"]
+
+    /// Maps a create-sheet option id to its ArchiveFormat. The ids use the
+    /// shell-friendly spelling ("targz") while ArchiveFormat rawValues use
+    /// the file-extension spelling ("tar.gz"), so the mapping is explicit.
+    static func archiveFormat(forCreateID id: String) -> ArchiveFormat? {
+        switch id {
+        case "7z": return .sevenZip
+        case "zip": return .zip
+        case "tar": return .tar
+        case "targz": return .tarGz
+        case "tarbz2": return .tarBz2
+        case "tarxz": return .tarXz
+        case "tarzst": return .tarZst
+        case "iso": return .iso
+        case "aar": return .aar
+        case "wim": return .wim
+        case "squashfs": return .squashfs
+        case "cpio": return .cpio
+        case "ar": return .arDeb
+        default: return nil
+        }
     }
 
     /// Shows a status update on the welcome window when it is visible, or as
@@ -486,16 +533,6 @@ struct CreateFormatOption: Identifiable, Hashable {
                                               fileExtension: "iso",
                                               provider: "via xorriso", isAvailable: true))
         }
-        if has("hdiutil") {
-            options.append(CreateFormatOption(id: "dmg", displayName: "Disk Image",
-                                              fileExtension: "dmg",
-                                              provider: "via hdiutil", isAvailable: true))
-        }
-        if has("xar") {
-            options.append(CreateFormatOption(id: "xar", displayName: "XAR",
-                                              fileExtension: "xar",
-                                              provider: "via xar", isAvailable: true))
-        }
         if has("aa") {
             options.append(CreateFormatOption(id: "aar", displayName: "Apple Archive",
                                               fileExtension: "aar",
@@ -535,7 +572,7 @@ struct CreateFormatOption: Identifiable, Hashable {
             }
         }
         for ext in ["7z", "gz", "bz2", "xz", "zst", "tgz", "tbz2", "txz", "tzst",
-                    "rar", "cab", "iso", "dmg", "pkg", "xar", "aar", "wim",
+                    "rar", "cab", "iso", "img", "raw", "pkg", "aar", "wim",
                     "swm", "esd", "squashfs", "sqfs", "snap", "appimage",
                     "cpio", "rpm", "ar", "a", "deb", "lib", "sit", "sitx",
                     "hqx", "bin", "vhd", "vhdx", "qcow", "qcow2", "vmdk",

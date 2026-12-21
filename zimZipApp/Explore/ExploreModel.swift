@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import ArchiveKit
 import ToolRegistry
+import SharedSettings
 
 /// A folder or file node in the archive's directory tree. Folder nodes for
 /// intermediate directories may be synthesized when the archive listing has
@@ -58,8 +59,85 @@ final class ExploreModel {
     /// Changes staged since the last load or save; empty means "clean".
     private(set) var pendingMutations: [ArchiveMutation] = []
     private(set) var savePhase: SavePhase = .idle
+    /// Builder mode for the New Archive flow: `url` is the location chosen
+    /// in the New Archive sheet and no file exists on disk yet. The first
+    /// successful Save creates it; later saves behave like a normal archive.
+    private(set) var isNewArchive = false
 
-    var hasChanges: Bool { !pendingMutations.isEmpty }
+    /// Anything the Save button should light up for: staged mutations or
+    /// options pane drift from the loaded baseline. A brand-new archive has
+    /// no baseline to drift from until its first save.
+    var hasChanges: Bool {
+        if isNewArchive { return !pendingMutations.isEmpty }
+        return !pendingMutations.isEmpty || optionsDirty
+    }
+
+    // MARK: - Options pane state (D3/D5/D13)
+
+    /// Format the options pane currently targets. Starts as the archive's
+    /// own format; changing it re-renders the option rows and forces the
+    /// save-panel flow with the new extension (W7).
+    var selectedFormat: ArchiveFormat = .sevenZip
+    /// Tool id the options pane currently targets for `selectedFormat`.
+    var selectedToolID: String = ""
+    /// Live option values for the selected format×tool pair. Passwords
+    /// live here in memory only — never persisted to disk or defaults.
+    var options = OperationOptions()
+    /// The format/tool/options as loaded; Reset restores these.
+    private var baselineFormat: ArchiveFormat?
+    private var baselineToolID: String = ""
+    private var baselineOptions = OperationOptions()
+    /// Facts read back via `7z l -slt` for 7z/zip archives (D13); nil
+    /// when unavailable or not applicable.
+    private(set) var appliedFacts: AppliedArchiveFacts?
+
+    /// Whether the pane has drifted from the loaded baseline (mutations
+    /// aside). Consumed by the save flow in W7.
+    var optionsDirty: Bool {
+        options != baselineOptions || selectedFormat != baselineFormat
+            || selectedToolID != baselineToolID
+    }
+
+    /// Whether the user re-targeted the format away from the archive's own.
+    /// A format change forces the save-panel flow with the new extension —
+    /// the original file can never be replaced (D3).
+    var formatChanged: Bool {
+        guard let baselineFormat else { return false }
+        return selectedFormat != baselineFormat
+    }
+
+    /// Options the selected format×tool pair actually offers (D6 — no
+    /// fake options; the pane renders exactly these).
+    var offeredOptions: [ToolOption] {
+        OptionSchema.schemas(for: selectedFormat, toolID: selectedToolID)
+    }
+
+    /// Re-targets the pane at `format`: picks that format's default tool
+    /// and strips option values the new pair does not offer.
+    func selectFormat(_ format: ArchiveFormat) {
+        guard format != selectedFormat else { return }
+        selectedFormat = format
+        selectedToolID = FormatToolSupport.tools(for: format).first?.id ?? ""
+        options = options.restricted(
+            to: OptionSchema.schemas(for: format, toolID: selectedToolID)
+                .map(\.key))
+    }
+
+    /// Re-targets the pane at `toolID` within the current format,
+    /// stripping option values the pair does not offer.
+    func selectTool(_ toolID: String) {
+        guard toolID != selectedToolID else { return }
+        selectedToolID = toolID
+        options = options.restricted(
+            to: OptionSchema.schemas(for: selectedFormat, toolID: toolID)
+                .map(\.key))
+    }
+
+    /// Reset: restores the options already employed by the loaded archive
+    /// (defaults for a new archive, applied settings for an existing one).
+    func resetOptions() {
+        options = baselineOptions
+    }
 
     /// Read-only formats until their native write adapter is implemented.
     /// RAR is permanently proprietary/read-only; Apple package/disk-image
@@ -68,7 +146,7 @@ final class ExploreModel {
     var isReadOnly: Bool {
         guard let format = listing?.format else { return false }
         switch format {
-        case .rar, .dmg, .xar, .pkg, .aar, .wim, .squashfs, .cpio,
+        case .rar, .diskImage, .pkg, .aar, .wim, .squashfs, .cpio,
              .rpm, .arDeb, .stuffIt, .vhd, .vhdx, .qcow, .qcow2,
              .vmdk, .vdi, .msi, .msp, .nsis:
             return true
@@ -231,6 +309,36 @@ final class ExploreModel {
         self.url = url
     }
 
+    /// Builder-mode initializer for the New Archive flow: `url` is the
+    /// destination picked in the sheet, `format`/`toolID` seed the options
+    /// pane baseline. An empty synthetic listing lets the tree render like
+    /// a loaded archive; the file itself appears only on the first save.
+    /// `initialFiles` pre-stages local files/folders as pending adds (the
+    /// "Add to Archive" quick action), so they appear in the tree and land
+    /// in the archive on the first save.
+    init(newArchiveAt url: URL, format: ArchiveFormat, toolID: String,
+         initialFiles: [URL] = []) {
+        self.url = url
+        self.isNewArchive = true
+        listing = ArchiveListing(format: format, entries: [], toolPath: "")
+        state = .loaded
+        selectedFormat = format
+        selectedToolID = toolID
+        baselineFormat = format
+        baselineToolID = toolID
+        baselineOptions = OperationOptions()
+        options = OperationOptions()
+
+        var staged = Set<String>()
+        for source in initialFiles
+        where FileManager.default.fileExists(atPath: source.path) {
+            let target = source.lastPathComponent
+            guard !staged.contains(target) else { continue }
+            staged.insert(target)
+            pendingMutations.append(.add(sourceURL: source, targetPath: target))
+        }
+    }
+
     // MARK: - Tree
 
     /// Nodes shown in the detail pane for the selected folder.
@@ -304,6 +412,8 @@ final class ExploreModel {
     // MARK: - Loading
 
     func load() async {
+        // Builder mode: there is no file on disk to list yet.
+        guard !isNewArchive else { return }
         if state == .loading { return }
         state = .loading
         do {
@@ -319,6 +429,17 @@ final class ExploreModel {
             selectedFolderPath = ""
             selectedEntryIDs = []
             expandedFolderPaths = []
+            // Options pane baseline: the archive's own format and its
+            // default tool; every option stays unset (tool default) until
+            // the user changes it.
+            selectedFormat = result.format
+            selectedToolID =
+                FormatToolSupport.tools(for: result.format).first?.id ?? ""
+            baselineFormat = result.format
+            baselineToolID = selectedToolID
+            baselineOptions = OperationOptions()
+            options = OperationOptions()
+            await refreshAppliedFacts()
         } catch {
             let missingTool = (error as? ArchiveListError).map {
                 if case .missingTool = $0 { return true }
@@ -326,6 +447,27 @@ final class ExploreModel {
             } ?? false
             state = .failed(error.localizedDescription, missingTool: missingTool)
         }
+    }
+
+    /// Reads back the cheap settings facts about the loaded archive (D13).
+    /// Only 7z/zip containers expose queryable settings via `7z l -slt`;
+    /// other formats leave `appliedFacts` nil and the pane shows defaults.
+    func refreshAppliedFacts() async {
+        appliedFacts = nil
+        guard let format = listing?.format,
+              format == .sevenZip || format == .zip else { return }
+        let registry = ToolRegistry()
+        guard let sevenZip = registry.locate(ToolCatalog.sevenZip) else { return }
+        let archivePath = url.path
+        let result = await Task.detached(priority: .utility) {
+            let runner = ProcessRunner()
+            return try? runner.run(executable: sevenZip.path,
+                                   arguments: ["l", "-slt", archivePath],
+                                   timeout: .seconds(60))
+        }.value
+        guard let result, result.succeeded else { return }
+        appliedFacts = ArchiveOptionCommand.parseAppliedFacts(
+            listOutput: result.outputText)
     }
 
     // MARK: - Mutations
@@ -521,23 +663,53 @@ final class ExploreModel {
     /// Applies the pending mutations. `destination == nil` replaces the
     /// original archive; otherwise the result is written to `destination`
     /// ("Save As") and the returned URL is the new file to keep editing.
+    ///
+    /// When the options pane drifted from the loaded baseline, the save
+    /// rebuilds the archive (extract → re-create with the chosen tool and
+    /// options) instead of editing in place — settings baked into an
+    /// archive cannot be changed retroactively (W9).
     @discardableResult
     func save(destination: URL?) async -> URL? {
-        guard !isReadOnly, !pendingMutations.isEmpty else { return nil }
+        guard !isReadOnly, hasChanges else { return nil }
         savePhase = .saving
         let mutations = pendingMutations
         let archiveURL = url
+
+        let rebuildPlan: ArchiveRebuildPlan?
+        // A brand-new archive is always built from scratch with the pane's
+        // format, tool, and options; an existing archive rebuilds only when
+        // the pane drifted from its baseline.
+        if isNewArchive || optionsDirty {
+            guard let tool = ToolCatalog.all.first(where: { $0.id == selectedToolID })
+            else {
+                savePhase = .failed(
+                    "The selected tool is no longer available. "
+                    + "Pick another tool or reset the options.")
+                return nil
+            }
+            rebuildPlan = ArchiveRebuildPlan(targetFormat: selectedFormat,
+                                             tool: tool,
+                                             options: options)
+        } else {
+            rebuildPlan = nil
+        }
+
+        let target = destination.map(applyFormatExtension(to:))
         let result = await Task.detached(priority: .userInitiated) {
             Result {
-                try ArchiveWriter().apply(mutations: mutations,
+                try ArchiveWriter(stripMacOSFiles: ZimZipSettings().stripMacOSFiles)
+                    .apply(mutations: mutations,
                                           to: archiveURL,
-                                          destinationURL: destination)
+                                          destinationURL: target,
+                                          rebuildPlan: rebuildPlan)
             }
         }.value
         switch result {
         case .success(let savedURL):
             pendingMutations = []
             savePhase = .idle
+            // The file exists now — later saves edit it like any archive.
+            isNewArchive = false
             if destination != nil { return savedURL }
             await load()
             return nil
@@ -545,6 +717,27 @@ final class ExploreModel {
             savePhase = .failed(error.localizedDescription)
             return nil
         }
+    }
+
+    /// Rewrites a Save As destination's extension to the selected
+    /// format's primary extension when the format changed (D3). Strips a
+    /// trailing extension of the *original* format first, so
+    /// `notes.tar.gz` → `notes.7z` and `notes.7z` → `notes.tar.gz`.
+    private func applyFormatExtension(to destination: URL) -> URL {
+        guard formatChanged, let baselineFormat,
+              let newExtension = selectedFormat.fileExtensions.first else {
+            return destination
+        }
+        var name = destination.lastPathComponent
+        let lowercased = name.lowercased()
+        for old in baselineFormat.fileExtensions
+            .sorted(by: { $0.count > $1.count })
+        where lowercased.hasSuffix("." + old.lowercased()) {
+            name = String(name.dropLast(old.count + 1))
+            break
+        }
+        return destination.deletingLastPathComponent()
+            .appendingPathComponent(name + "." + newExtension)
     }
 
     // MARK: - Export for drag-out

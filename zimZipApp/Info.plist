@@ -492,7 +492,7 @@
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
-				<string>vhd</string><string>vhdx</string><string>qcow</string><string>qcow2</string><string>vmdk</string><string>vdi</string>
+				<string>vhd</string><string>vhdx</string><string>qcow</string><string>qcow2</string><string>vmdk</string><string>vdi</string><string>img</string><string>raw</string>
 			</array>
 			<key>CFBundleTypeIconFile</key><string>ZimZipArchiveFile</string>
 			<key>CFBundleTypeName</key><string>Virtual Disk Image</string>
@@ -524,43 +524,6 @@
 			<array>
 				<string>com.apple.installer-package-archive</string>
 				<string>com.apple.installer-package</string>
-			</array>
-		</dict>
-		<dict>
-			<key>CFBundleTypeExtensions</key>
-			<array>
-				<string>dmg</string>
-			</array>
-			<key>CFBundleTypeIconFile</key>
-			<string>ZimZipArchiveFile</string>
-			<key>CFBundleTypeName</key>
-			<string>Apple Disk Image</string>
-			<key>CFBundleTypeRole</key>
-			<string>Viewer</string>
-			<key>LSHandlerRank</key>
-			<string>Alternate</string>
-			<key>LSItemContentTypes</key>
-			<array>
-				<string>com.apple.disk-image-udif</string>
-				<string>public.disk-image</string>
-			</array>
-		</dict>
-		<dict>
-			<key>CFBundleTypeExtensions</key>
-			<array>
-				<string>xar</string>
-			</array>
-			<key>CFBundleTypeIconFile</key>
-			<string>ZimZipArchiveFile</string>
-			<key>CFBundleTypeName</key>
-			<string>XAR Archive</string>
-			<key>CFBundleTypeRole</key>
-			<string>Viewer</string>
-			<key>LSHandlerRank</key>
-			<string>Alternate</string>
-			<key>LSItemContentTypes</key>
-			<array>
-				<string>public.xar-archive</string>
 			</array>
 		</dict>
 		<dict>
@@ -796,7 +759,7 @@
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
 	<key>SUFeedURL</key>
-	<string>https://raw.githubusercontent.com/k0nker/zimzip/main/appcast.xml</string>
+	<string>https://github.com/k0nker/zimzip/raw/refs/heads/main/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>ugRebCSlYufTIThbNnKvHJq/iTv1zdXvz8BKALIfDOo=</string>
 	<key>UTExportedTypeDeclarations</key>

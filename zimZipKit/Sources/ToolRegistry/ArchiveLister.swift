@@ -101,7 +101,7 @@ public struct ArchiveLister: Sendable {
         // choices, but the lister does not yet have one parser per binary.
         let useSevenZipFallback: Bool = {
             switch format {
-            case .iso, .cab, .dmg, .xar, .pkg, .aar, .wim, .squashfs,
+            case .iso, .cab, .diskImage, .pkg, .aar, .wim, .squashfs,
                  .cpio, .rpm, .arDeb, .stuffIt, .vhd, .vhdx, .qcow,
                  .qcow2, .vmdk, .vdi, .msi, .msp, .nsis:
                 return true

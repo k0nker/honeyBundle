@@ -53,6 +53,7 @@ public struct ZimZipSettings: @unchecked Sendable {
         static let theme = "settings.theme"
         static let hideWelcomeOnArchiveOpen = "settings.hideWelcomeOnArchiveOpen"
         static let showExtractionDetails = "settings.showExtractionDetails"
+        static let stripMacOSFiles = "settings.stripMacOSFiles"
         // Mirrors ToolRegistry.ToolPreferences.defaultsKey (the SharedSettings
         // target deliberately does not depend on ToolRegistry).
         static let preferredTools = "settings.preferredTools"
@@ -75,6 +76,17 @@ public struct ZimZipSettings: @unchecked Sendable {
     public var showExtractionDetails: Bool {
         get { defaults.bool(forKey: Keys.showExtractionDetails) }
         set { defaults.set(newValue, forKey: Keys.showExtractionDetails) }
+    }
+
+    /// True when archives zimZip builds or saves have macOS-specific
+    /// metadata stripped (.DS_Store, AppleDouble `._*` files, __MACOSX,
+    /// .Spotlight-V100, .Trashes, .fseventsd, .TemporaryItems, .apdisk).
+    /// Defaults to true — a plain UserDefaults bool defaults to false, so
+    /// an unset key reads as the on default.
+    public var stripMacOSFiles: Bool {
+        get { defaults.object(forKey: Keys.stripMacOSFiles) == nil
+                || defaults.bool(forKey: Keys.stripMacOSFiles) }
+        set { defaults.set(newValue, forKey: Keys.stripMacOSFiles) }
     }
 
     // MARK: - Appearance
@@ -291,6 +303,7 @@ public struct ZimZipSettings: @unchecked Sendable {
         defaults.removeObject(forKey: Keys.theme)
         defaults.removeObject(forKey: Keys.hideWelcomeOnArchiveOpen)
         defaults.removeObject(forKey: Keys.showExtractionDetails)
+        defaults.removeObject(forKey: Keys.stripMacOSFiles)
         defaults.removeObject(forKey: Keys.preferredTools)
         defaults.removeObject(forKey: Keys.includeBetaUpdates)
     }

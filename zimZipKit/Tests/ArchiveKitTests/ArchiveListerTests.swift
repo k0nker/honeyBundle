@@ -18,9 +18,11 @@ struct ArchiveFormatTests {
         #expect(ArchiveFormat.format(forFileName: "a.bz2") == .bzip2)
         #expect(ArchiveFormat.format(forFileName: "a.xz") == .xz)
         #expect(ArchiveFormat.format(forFileName: "a.zst") == .zstd)
-        #expect(ArchiveFormat.format(forFileName: "disk.dmg") == .dmg)
+        #expect(ArchiveFormat.format(forFileName: "disk.img") == .diskImage)
+        #expect(ArchiveFormat.format(forFileName: "disk.raw") == .diskImage)
+        #expect(ArchiveFormat.format(forFileName: "disk.dmg") == nil)
         #expect(ArchiveFormat.format(forFileName: "bundle.pkg") == .pkg)
-        #expect(ArchiveFormat.format(forFileName: "archive.xar") == .xar)
+        #expect(ArchiveFormat.format(forFileName: "archive.xar") == nil)
         #expect(ArchiveFormat.format(forFileName: "payload.aar") == .aar)
         #expect(ArchiveFormat.format(forFileName: "boot.wim") == .wim)
         #expect(ArchiveFormat.format(forFileName: "root.squashfs") == .squashfs)
@@ -57,6 +59,40 @@ struct ArchiveFormatTests {
         var data = Data(count: 512)
         data.replaceSubrange(257..<262, with: Data("ustar".utf8))
         #expect(ArchiveProbe.sniff(data: data) == .tar)
+    }
+
+    @Test func arMagic() {
+        #expect(ArchiveProbe.sniff(data: Data("!<arch>\ndebian-binary".utf8)) == .arDeb)
+    }
+
+    @Test func isoMagicAtOffset32768() {
+        // ISO 9660: type 0x01 + "CD001" at offset 32768.
+        var iso = Data(count: 40_000)
+        iso[32768] = 0x01
+        iso.replaceSubrange(32769..<32774, with: Data("CD001".utf8))
+        #expect(ArchiveProbe.sniff(data: iso) == .iso)
+
+        // UDF: "BEA01" at the same offset.
+        var udf = Data(count: 40_000)
+        udf.replaceSubrange(32769..<32774, with: Data("BEA01".utf8))
+        #expect(ArchiveProbe.sniff(data: udf) == .iso)
+
+        // Arbitrary junk at the offset is not an image.
+        #expect(ArchiveProbe.sniff(data: Data(count: 40_000)) == nil)
+    }
+
+    @Test func isoFileSniffSeeksToOffset32768() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("mystery.bin")
+        var data = Data(count: 40_000)
+        data[32768] = 0x01
+        data.replaceSubrange(32769..<32774, with: Data("CD001".utf8))
+        try data.write(to: url)
+        // The default 512-byte head read must not miss the offset-32768 PVD.
+        #expect(ArchiveProbe.sniff(contentsOf: url) == .iso)
     }
 
     @Test func detectPrefersTarVariantOverGzipMagic() {

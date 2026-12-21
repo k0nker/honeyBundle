@@ -153,18 +153,6 @@ public enum ToolCatalog {
         macportsPort: "xorriso",
         versionProbeArgs: ["-version"], isCritical: false)
 
-    public static let hdiutil = ToolDescriptor(
-        id: "hdiutil", displayName: "hdiutil",
-        candidateNames: ["hdiutil"],
-        brewFormula: nil, macportsPort: nil,
-        versionProbeArgs: ["-help"], isCritical: false)
-
-    public static let xar = ToolDescriptor(
-        id: "xar", displayName: "XAR",
-        candidateNames: ["xar"],
-        brewFormula: nil, macportsPort: nil,
-        versionProbeArgs: ["--version"], isCritical: false)
-
     public static let pkgutil = ToolDescriptor(
         id: "pkgutil", displayName: "pkgutil",
         candidateNames: ["pkgutil"],
@@ -222,7 +210,7 @@ public enum ToolCatalog {
     /// All known tools, in display order.
     public static let all: [ToolDescriptor] = [
         sevenZip, zip, unzip, tar, gzip, bzip2, xz, zstd,
-        ditto, unar, cabextract, brotli, xorriso, hdiutil, xar,
+        ditto, unar, cabextract, brotli, xorriso,
         pkgutil, aa, cpio, ar, wimlib, mksquashfs, rpm2cpio,
         pigz, pbzip2,
     ]

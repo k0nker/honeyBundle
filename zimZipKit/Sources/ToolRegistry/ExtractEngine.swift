@@ -121,7 +121,7 @@ public struct ExtractEngine: Sendable {
         // until their native read adapters are independently implemented.
         let useSevenZipFallback: Bool = {
             switch format {
-            case .iso, .dmg, .xar, .pkg, .aar, .wim, .squashfs,
+            case .iso, .diskImage, .pkg, .aar, .wim, .squashfs,
                  .cpio, .rpm, .arDeb, .stuffIt, .vhd, .vhdx, .qcow,
                  .qcow2, .vmdk, .vdi, .msi, .msp, .nsis:
                 return true

@@ -29,6 +29,32 @@ final class ExploreWindowManager {
     private init() {}
 
     func open(url: URL) {
+        activateAppAndMaybeCloseWelcome()
+
+        // Any member of a multi-volume set opens the set's first volume, so
+        // the window key and title are stable regardless of which part the
+        // user double-clicked.
+        let url = ArchiveVolume.canonicalFirstURL(for: url)
+        presentWindow(key: url.resolvingSymlinksInPath().standardizedFileURL.path,
+                      title: url.lastPathComponent,
+                      view: ExploreView(url: url))
+    }
+
+    /// Opens the builder window for a brand-new archive — no file on disk
+    /// yet. The New Archive sheet picked the location; the user builds the
+    /// contents up there and the first Save writes the archive.
+    func openNewArchive(url: URL, format: ArchiveFormat, toolID: String,
+                        initialFiles: [URL] = []) {
+        activateAppAndMaybeCloseWelcome()
+        presentWindow(key: url.resolvingSymlinksInPath().standardizedFileURL.path,
+                      title: url.lastPathComponent,
+                      view: ExploreView(newArchiveAt: url,
+                                        format: format,
+                                        toolID: toolID,
+                                        initialFiles: initialFiles))
+    }
+
+    private func activateAppAndMaybeCloseWelcome() {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
 
@@ -39,12 +65,12 @@ final class ExploreWindowManager {
         if ZimZipSettings().hideWelcomeOnArchiveOpen {
             Self.closeWelcomeWindow()
         }
+    }
 
-        // Any member of a multi-volume set opens the set's first volume, so
-        // the window key and title are stable regardless of which part the
-        // user double-clicked.
-        let url = ArchiveVolume.canonicalFirstURL(for: url)
-        let key = url.resolvingSymlinksInPath().standardizedFileURL.path
+    /// Builds and shows the explore window for `key`; an existing window
+    /// for the same key is focused instead of opening a second one.
+    private func presentWindow<V: View>(key: String, title: String,
+                                        view: V) {
         if let existing = windows[key] {
             existing.makeKeyAndOrderFront(nil)
             return
@@ -58,7 +84,7 @@ final class ExploreWindowManager {
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false)
-        window.title = url.lastPathComponent
+        window.title = title
         window.center()
         window.isReleasedWhenClosed = false
         window.setFrameAutosaveName("ZimZipExplore-\(key)")
@@ -74,7 +100,7 @@ final class ExploreWindowManager {
         // SwiftUI `.toolbar` content to bridge into the window's NSToolbar —
         // a plain hosting view silently drops toolbar items and leaves only
         // the system sidebar toggle.
-        let hosting = NSHostingController(rootView: ExploreView(url: url))
+        let hosting = NSHostingController(rootView: view)
         hosting.sizingOptions = []
         window.contentViewController = hosting
         // The hosting controller zeroes the window's minSize; restore it.

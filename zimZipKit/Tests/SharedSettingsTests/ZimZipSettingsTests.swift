@@ -127,6 +127,19 @@ struct ZimZipSettingsTests {
         #expect(reopened.showExtractionDetails == false)
     }
 
+    @Test func stripMacOSFilesDefaultsOnAndRoundTrips() {
+        let defaults = makeDefaults()
+        var settings = ZimZipSettings(defaults: defaults)
+        #expect(settings.stripMacOSFiles == true)
+
+        settings.stripMacOSFiles = false
+        let reopened = ZimZipSettings(defaults: defaults)
+        #expect(reopened.stripMacOSFiles == false)
+
+        reopened.resetToDefaults()
+        #expect(reopened.stripMacOSFiles == true)
+    }
+
     @Test func exploreWindowDefaultSizeRoundTrip() {
         let defaults = makeDefaults()
         var settings = ZimZipSettings(defaults: defaults)

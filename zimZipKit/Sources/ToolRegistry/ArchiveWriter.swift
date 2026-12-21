@@ -14,6 +14,24 @@ public enum ArchiveMutation: Sendable, Equatable {
     case createFolder(targetPath: String)
 }
 
+/// Plan for rebuilding an existing archive: unpack it, apply mutations,
+/// then re-create it with the chosen format, tool, and options. Used when
+/// options or format drifted from what is on disk — in-place editing cannot
+/// retroactively change settings baked into an archive.
+public struct ArchiveRebuildPlan: Sendable {
+    public var targetFormat: ArchiveFormat
+    public var tool: ToolDescriptor
+    public var options: OperationOptions
+
+    public init(targetFormat: ArchiveFormat,
+                tool: ToolDescriptor,
+                options: OperationOptions) {
+        self.targetFormat = targetFormat
+        self.tool = tool
+        self.options = options
+    }
+}
+
 /// Errors from applying mutations to an archive.
 public enum ArchiveWriteError: Error, LocalizedError, Equatable {
     case missingSevenZip
@@ -42,11 +60,63 @@ public struct ArchiveWriter: Sendable {
 
     private let registry: ToolRegistry
     private let runner: ProcessRunner
+    private let stripMacOSFiles: Bool
 
     public init(registry: ToolRegistry = ToolRegistry(),
-                runner: ProcessRunner = ProcessRunner()) {
+                runner: ProcessRunner = ProcessRunner(),
+                stripMacOSFiles: Bool = false) {
         self.registry = registry
         self.runner = runner
+        self.stripMacOSFiles = stripMacOSFiles
+    }
+
+    /// True when a file or folder name is macOS-specific metadata that
+    /// zimZip can strip from archives it builds or saves (Settings →
+    /// Behavior → "Strip macOS Specific Files").
+    static func isMacOSMetadata(name: String) -> Bool {
+        switch name {
+        case ".DS_Store", "__MACOSX", ".Spotlight-V100", ".Trashes",
+             ".fseventsd", ".TemporaryItems", ".apdisk":
+            return true
+        default:
+            // AppleDouble resource-fork sidecars ("._foo").
+            return name.hasPrefix("._")
+        }
+    }
+
+    /// Recursively removes macOS metadata from a staging directory.
+    ///
+    /// Uses POSIX `opendir`/`readdir` rather than `FileManager`: Foundation
+    /// silently hides AppleDouble `._*` sidecars from its enumeration APIs,
+    /// which is exactly the junk this strip pass must find.
+    private func pruneMacOSMetadata(in directory: URL) throws {
+        guard stripMacOSFiles else { return }
+        let fileManager = FileManager.default
+        func walk(_ dir: URL) throws {
+            guard let handle = opendir(dir.path) else { return }
+            defer { closedir(handle) }
+            while let entry = readdir(handle) {
+                // d_name is a fixed-size C tuple; rebind it to a NUL-terminated
+                // C string pointer.
+                let name = withUnsafePointer(to: entry.pointee.d_name) {
+                    $0.withMemoryRebound(to: CChar.self, capacity: 1024) {
+                        String(cString: $0)
+                    }
+                }
+                if name == "." || name == ".." { continue }
+                let child = dir.appendingPathComponent(name)
+                if Self.isMacOSMetadata(name: name) {
+                    try fileManager.removeItem(at: child)
+                    continue
+                }
+                var isDirectory: ObjCBool = false
+                guard fileManager.fileExists(atPath: child.path,
+                                             isDirectory: &isDirectory),
+                      isDirectory.boolValue else { continue }
+                try walk(child)
+            }
+        }
+        try walk(directory)
     }
 
     /// Apply `mutations` to `archiveURL`.
@@ -57,13 +127,23 @@ public struct ArchiveWriter: Sendable {
     ///   - destinationURL: when non-nil, the result is written there
     ///     ("Save As") and the original is untouched; when nil the original
     ///     is replaced.
+    ///   - rebuildPlan: when non-nil, the save rebuilds the archive
+    ///     (extract → re-create with the plan's format/tool/options)
+    ///     instead of editing in place. Mutations may be empty.
     /// - Returns: the URL of the saved archive.
     @discardableResult
     public func apply(mutations: [ArchiveMutation],
                       to archiveURL: URL,
-                      destinationURL: URL? = nil) throws -> URL {
-        guard !mutations.isEmpty else { throw ArchiveWriteError.emptyMutations }
-        guard FileManager.default.fileExists(atPath: archiveURL.path) else {
+                      destinationURL: URL? = nil,
+                      rebuildPlan: ArchiveRebuildPlan? = nil) throws -> URL {
+        guard !mutations.isEmpty || rebuildPlan != nil else {
+            throw ArchiveWriteError.emptyMutations
+        }
+        // A rebuild plan may target a file that does not exist yet — that
+        // is the New Archive flow (create from scratch). Editing an
+        // existing archive in place still requires the original.
+        guard FileManager.default.fileExists(atPath: archiveURL.path)
+            || rebuildPlan != nil else {
             throw ArchiveWriteError.failed("The archive no longer exists.")
         }
 
@@ -73,6 +153,17 @@ public struct ArchiveWriter: Sendable {
         try fileManager.createDirectory(at: workDir,
                                         withIntermediateDirectories: true)
         defer { try? fileManager.removeItem(at: workDir) }
+
+        if let rebuildPlan {
+            let rebuilt = try applyRebuild(mutations: mutations,
+                                           archiveURL: archiveURL,
+                                           destinationURL: destinationURL,
+                                           plan: rebuildPlan,
+                                           workDir: workDir)
+            return try placeResult(workingCopy: rebuilt,
+                                   originalURL: archiveURL,
+                                   destinationURL: destinationURL)
+        }
 
         let workingCopy = workDir.appendingPathComponent(archiveURL.lastPathComponent)
         try fileManager.copyItem(at: archiveURL, to: workingCopy)
@@ -106,6 +197,11 @@ public struct ArchiveWriter: Sendable {
             guard let sevenZip = registry.locate(ToolCatalog.sevenZip) else {
                 throw ArchiveWriteError.missingSevenZip
             }
+            if stripMacOSFiles {
+                try stripJunkEntries(sevenZipPath: sevenZip.path,
+                                     workDir: workDir,
+                                     workingCopy: workingCopy)
+            }
             let before = (try? ArchiveLister().list(workingCopy).entries) ?? []
             for mutation in mutations {
                 try runMutation(sevenZipPath: sevenZip.path,
@@ -134,6 +230,203 @@ public struct ArchiveWriter: Sendable {
         return try placeResult(workingCopy: resultArchive,
                                originalURL: archiveURL,
                                destinationURL: destinationURL)
+    }
+
+    // MARK: - Rebuild (extract → re-create)
+
+    /// Unpacks the original into staging, applies mutations there, then
+    /// re-creates the archive with the plan's tool and options. The
+    /// rollback-safe placement in `apply` handles putting the result in
+    /// place. Returns the rebuilt archive URL (inside `workDir`).
+    private func applyRebuild(mutations: [ArchiveMutation],
+                              archiveURL: URL,
+                              destinationURL: URL?,
+                              plan: ArchiveRebuildPlan,
+                              workDir: URL) throws -> URL {
+        let fileManager = FileManager.default
+
+        // D3: a format change can never replace the original file — its
+        // name and extension belong to the old format.
+        let originalFormat = ArchiveFormat.format(forFileName: archiveURL.lastPathComponent)
+        if destinationURL == nil,
+           let originalFormat, originalFormat != plan.targetFormat {
+            throw ArchiveWriteError.failed(
+                "Saving in a different format requires “Save As” — "
+                + "the original file must keep its name and extension.")
+        }
+
+        let stagingDir = workDir.appendingPathComponent("staging")
+        try fileManager.createDirectory(at: stagingDir,
+                                        withIntermediateDirectories: true)
+
+        // Extraction always goes through 7z — it sees through the tar.*
+        // compression wrappers and every other supported read format.
+        // A missing original means a brand-new archive: staging simply
+        // starts empty and the mutations alone fill it.
+        if fileManager.fileExists(atPath: archiveURL.path) {
+            guard let sevenZip = registry.locate(ToolCatalog.sevenZip) else {
+                throw ArchiveWriteError.missingSevenZip
+            }
+            do {
+                let extract = try runner.run(executable: sevenZip.path,
+                                             arguments: ["x", "-y",
+                                                         "-o" + stagingDir.path,
+                                                         archiveURL.path],
+                                             timeout: .seconds(600))
+                guard extract.succeeded else {
+                    throw ArchiveWriteError.failed(
+                        "could not unpack '\(archiveURL.lastPathComponent)': "
+                        + extract.errorText.trimmedTail)
+                }
+            } catch let error as ArchiveWriteError {
+                throw error
+            } catch {
+                throw ArchiveWriteError.failed(
+                    "could not unpack '\(archiveURL.lastPathComponent)': "
+                    + error.localizedDescription)
+            }
+        }
+
+        for mutation in mutations {
+            try applyMutationToStaging(mutation, stagingDir: stagingDir)
+        }
+
+        // Strip macOS metadata (Settings → Behavior) — from whatever the
+        // original archive carried in and whatever was just added.
+        try pruneMacOSMetadata(in: stagingDir)
+
+        let rebuilt = try recreateArchive(plan: plan,
+                                          stagingDir: stagingDir,
+                                          workDir: workDir,
+                                          outputName: destinationURL?.lastPathComponent
+                                              ?? archiveURL.lastPathComponent)
+        do {
+            _ = try ArchiveLister().list(rebuilt)
+        } catch {
+            throw ArchiveWriteError.failed(
+                "The rebuilt archive could not be read back: "
+                + error.localizedDescription)
+        }
+        return rebuilt
+    }
+
+    /// Creates the new archive from the staging directory using the plan's
+    /// tool and options. Dedicated stream compressors (gzip, bzip2, …)
+    /// only compress a single file, so they require a single-entry
+    /// archive; multi-entry content is a tar.* or container format.
+    private func recreateArchive(plan: ArchiveRebuildPlan,
+                                 stagingDir: URL,
+                                 workDir: URL,
+                                 outputName: String) throws -> URL {
+        let fileManager = FileManager.default
+        let topLevelNames = try fileManager
+            .contentsOfDirectory(atPath: stagingDir.path).sorted()
+        guard !topLevelNames.isEmpty else {
+            throw ArchiveWriteError.failed(
+                "The archive is empty — there is nothing to rebuild.")
+        }
+        let output = workDir.appendingPathComponent("rebuilt-" + outputName)
+
+        guard let installed = registry.locate(plan.tool) else {
+            throw ArchiveWriteError.failed(
+                "\(plan.tool.displayName) is not installed.")
+        }
+        switch plan.tool.id {
+        case ToolCatalog.sevenZip.id:
+            guard let arguments = ArchiveOptionCommand.sevenZipArguments(
+                    format: plan.targetFormat,
+                    output: output.path,
+                    inputs: topLevelNames,
+                    options: plan.options) else {
+                throw ArchiveWriteError.failed(
+                    "\(plan.tool.displayName) cannot create "
+                    + plan.targetFormat.displayName + " archives.")
+            }
+            try runTool(path: installed.path, arguments: arguments,
+                        currentDirectory: stagingDir,
+                        action: "re-create '\(outputName)'")
+        case ToolCatalog.zip.id:
+            guard let arguments = ArchiveOptionCommand.infoZipArguments(
+                    output: output.path,
+                    inputs: topLevelNames,
+                    options: plan.options) else {
+                throw ArchiveWriteError.failed(
+                    "\(plan.tool.displayName) cannot create "
+                    + plan.targetFormat.displayName + " archives.")
+            }
+            try runTool(path: installed.path, arguments: arguments,
+                        currentDirectory: stagingDir,
+                        action: "re-create '\(outputName)'")
+        case ToolCatalog.tar.id:
+            guard let arguments = ArchiveOptionCommand.tarArguments(
+                    format: plan.targetFormat,
+                    output: output.path,
+                    inputs: topLevelNames,
+                    options: plan.options) else {
+                throw ArchiveWriteError.failed(
+                    "\(plan.tool.displayName) cannot create "
+                    + plan.targetFormat.displayName + " archives.")
+            }
+            try runTool(path: installed.path, arguments: arguments,
+                        currentDirectory: stagingDir,
+                        action: "re-create '\(outputName)'")
+        default:
+            // Dedicated stream compressor: compress the single entry.
+            guard topLevelNames.count == 1 else {
+                throw ArchiveWriteError.failed(
+                    "\(plan.tool.displayName) compresses a single file — a "
+                    + "multi-entry archive needs a tar.* or container "
+                    + "format. Pick one of those instead.")
+            }
+            let input = stagingDir.appendingPathComponent(topLevelNames[0]).path
+            guard let arguments = ArchiveOptionCommand.streamArguments(
+                    format: plan.targetFormat,
+                    toolID: plan.tool.id,
+                    input: input,
+                    options: plan.options) else {
+                throw ArchiveWriteError.failed(
+                    "\(plan.tool.displayName) cannot create "
+                    + plan.targetFormat.displayName + " archives.")
+            }
+            do {
+                let result = try runner.run(executable: installed.path,
+                                            arguments: arguments,
+                                            currentDirectory: stagingDir.path,
+                                            timeout: .seconds(600))
+                guard result.succeeded else {
+                    throw ArchiveWriteError.failed(
+                        "re-create '\(outputName)': "
+                        + result.errorText.trimmedTail)
+                }
+                try result.standardOutput.write(to: output)
+            } catch let error as ArchiveWriteError {
+                throw error
+            } catch {
+                throw ArchiveWriteError.failed(
+                    "re-create '\(outputName)': \(error.localizedDescription)")
+            }
+        }
+        return output
+    }
+
+    private func runTool(path: String,
+                         arguments: [String],
+                         currentDirectory: URL,
+                         action: String) throws {
+        let result: ProcessResult
+        do {
+            result = try runner.run(executable: path,
+                                    arguments: arguments,
+                                    currentDirectory: currentDirectory.path,
+                                    timeout: .seconds(600))
+        } catch {
+            throw ArchiveWriteError.failed("\(action): \(error.localizedDescription)")
+        }
+        guard result.succeeded else {
+            throw ArchiveWriteError.failed(
+                "\(action): the tool failed (exit \(result.exitCode)) "
+                + result.errorText.trimmedTail)
+        }
     }
 
     // MARK: - Tar rebuild
@@ -182,6 +475,8 @@ public struct ArchiveWriter: Sendable {
         for mutation in mutations {
             try applyMutationToStaging(mutation, stagingDir: stagingDir)
         }
+
+        try pruneMacOSMetadata(in: stagingDir)
 
         let topLevelNames = try fileManager
             .contentsOfDirectory(atPath: stagingDir.path).sorted()
@@ -280,6 +575,12 @@ public struct ArchiveWriter: Sendable {
                         + "effect — this format cannot be edited in place.")
                 }
             case .add(_, let target), .createFolder(let target):
+                // Junk intentionally skipped by the macOS-metadata strip
+                // never lands in the archive — that is not a failure.
+                if stripMacOSFiles,
+                   Self.isMacOSMetadata(name: (target as NSString).lastPathComponent) {
+                    continue
+                }
                 if !afterPaths.contains(where: { covers($0, target) }) {
                     throw ArchiveWriteError.failed(
                         "adding '\(target)' did not take effect — "
@@ -287,6 +588,26 @@ public struct ArchiveWriter: Sendable {
                 }
             }
         }
+    }
+
+    /// Removes pre-existing macOS metadata entries from the working copy
+    /// (Settings → Behavior → "Strip macOS Specific Files"). Paths holding
+    /// 7z wildcard characters are left alone — `7z d` would treat them as
+    /// patterns and could delete unrelated entries.
+    private func stripJunkEntries(sevenZipPath: String,
+                                  workDir: URL,
+                                  workingCopy: URL) throws {
+        let entries = (try? ArchiveLister().list(workingCopy).entries) ?? []
+        let junk = entries.map(\.path).filter { path in
+            guard Self.isMacOSMetadata(name: (path as NSString).lastPathComponent)
+            else { return false }
+            return !path.contains(where: { "*?[".contains($0) })
+        }
+        guard !junk.isEmpty else { return }
+        try runSevenZip(sevenZipPath,
+                        ["d", workingCopy.path] + junk,
+                        currentDirectory: workDir,
+                        action: "strip macOS metadata")
     }
 
     // MARK: - Mutation dispatch
@@ -368,11 +689,17 @@ public struct ArchiveWriter: Sendable {
         }
         // Mirror the target's full directory layout inside the stage so the
         // stored path comes out exactly as `targetPath`.
+        // Strip macOS metadata from what is being added: a junk-named file
+        // is skipped entirely; junk inside an added tree is pruned.
+        if stripMacOSFiles {
+            guard !Self.isMacOSMetadata(name: finalName) else { return }
+        }
         let staged = stageRoot.appendingPathComponent(targetPath)
         try fileManager.createDirectory(
             at: staged.deletingLastPathComponent(),
             withIntermediateDirectories: true)
         try fileManager.copyItem(at: sourceURL, to: staged)
+        try pruneMacOSMetadata(in: staged)
 
         try runSevenZip(sevenZipPath,
                         ["a", archive, targetPath],
@@ -408,6 +735,20 @@ public struct ArchiveWriter: Sendable {
         let fileManager = FileManager.default
 
         guard let destinationURL else {
+            // New-archive creation: there is no original to replace, so
+            // just move the rebuilt archive into place.
+            guard fileManager.fileExists(atPath: originalURL.path) else {
+                try fileManager.createDirectory(
+                    at: originalURL.deletingLastPathComponent(),
+                    withIntermediateDirectories: true)
+                do {
+                    try fileManager.moveItem(at: workingCopy, to: originalURL)
+                    return originalURL
+                } catch {
+                    throw ArchiveWriteError.failed(
+                        "Creating the archive failed: \(error.localizedDescription)")
+                }
+            }
             // Replace the original, rollback-safe: rename the original out
             // of the way, move the new archive in, delete the backup on
             // success or restore on failure.

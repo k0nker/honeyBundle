@@ -11,6 +11,10 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
     case tarZst = "tar.zst"
     case cab
     case iso
+    /// Generic raw disk images (`.img`, `.raw`). Supported only through
+    /// 7-Zip's filesystem-dependent listing/extraction — never via
+    /// hdiutil/diskutil. Apple disk images (.dmg & friends) are not handled.
+    case diskImage
     /// RAR — extraction only, handled exclusively by The Unarchiver
     /// (`unar`/`lsar`). zimZip never creates RAR archives and never routes
     /// RAR through 7-Zip.
@@ -22,8 +26,6 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
     case zstd
     case lzma
     case brotli
-    case dmg
-    case xar
     case pkg
     case aar
     case wim
@@ -55,6 +57,7 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
         case .tarZst: return "tar.zst"
         case .cab: return "Cab"
         case .iso: return "ISO"
+        case .diskImage: return "Disk Image"
         case .rar: return "RAR"
         case .gzip: return "gzip"
         case .bzip2: return "bzip2"
@@ -62,8 +65,6 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
         case .zstd: return "zstd"
         case .lzma: return "LZMA"
         case .brotli: return "Brotli"
-        case .dmg: return "Disk Image"
-        case .xar: return "XAR"
         case .pkg: return "macOS Package"
         case .aar: return "Apple Archive"
         case .wim: return "Windows Imaging"
@@ -88,7 +89,7 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
     public var isContainer: Bool {
         switch self {
         case .sevenZip, .zip, .tar, .tarGz, .tarBz2, .tarXz, .tarZst,
-             .cab, .iso, .rar, .dmg, .xar, .pkg, .aar, .wim, .squashfs,
+             .cab, .iso, .diskImage, .rar, .pkg, .aar, .wim, .squashfs,
              .cpio, .rpm, .arDeb, .stuffIt, .vhd, .vhdx, .qcow, .qcow2,
              .vmdk, .vdi, .msi, .msp, .nsis:
             return true
@@ -101,8 +102,8 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
     /// extraction-only (proprietary creator; no supported tooling path).
     public var isCreatable: Bool {
         switch self {
-        case .rar, .rpm, .stuffIt, .vhd, .vhdx, .qcow, .qcow2, .vmdk,
-             .vdi, .msi, .msp, .nsis:
+        case .rar, .diskImage, .rpm, .stuffIt, .vhd, .vhdx, .qcow, .qcow2,
+             .vmdk, .vdi, .msi, .msp, .nsis:
             return false
         default:
             return true
@@ -128,6 +129,7 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
         case .tarZst: return ["tar.zst", "tzst"]
         case .cab: return ["cab"]
         case .iso: return ["iso"]
+        case .diskImage: return ["img", "raw"]
         case .rar: return ["rar"]
         case .gzip: return ["gz"]
         case .bzip2: return ["bz2"]
@@ -135,8 +137,6 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
         case .zstd: return ["zst"]
         case .lzma: return ["lzma"]
         case .brotli: return ["br"]
-        case .dmg: return ["dmg"]
-        case .xar: return ["xar"]
         case .pkg: return ["pkg"]
         case .aar: return ["aar"]
         case .wim: return ["wim", "swm", "esd"]
@@ -210,7 +210,7 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
         case .zstd, .tarZst: suffix = ".zst"
         case .lzma: suffix = ".lzma"
         case .brotli: suffix = ".br"
-        case .sevenZip, .zip, .tar, .cab, .iso, .rar, .dmg, .xar, .pkg,
+        case .sevenZip, .zip, .tar, .cab, .iso, .diskImage, .rar, .pkg,
              .aar, .wim, .squashfs, .cpio, .rpm, .arDeb, .stuffIt, .vhd,
              .vhdx, .qcow, .qcow2, .vmdk, .vdi, .msi, .msp, .nsis:
             return name
@@ -237,7 +237,7 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
             ".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst",
             ".tgz", ".tbz2", ".tbz", ".txz", ".tzst",
             ".7z", ".zip", ".rar", ".tar", ".gz", ".bz2", ".xz", ".zst",
-            ".cab", ".iso", ".lzma", ".br", ".dmg", ".xar", ".pkg", ".aar",
+            ".cab", ".iso", ".lzma", ".br", ".img", ".raw", ".pkg", ".aar",
             ".wim", ".swm", ".esd", ".squashfs", ".sqfs", ".snap",
             ".appimage", ".cpio", ".rpm", ".deb", ".sit", ".sitx", ".hqx",
             ".vhd", ".vhdx", ".qcow", ".qcow2", ".vmdk", ".vdi", ".msi",
@@ -277,7 +277,27 @@ public enum ArchiveProbe {
         defer { try? handle.close() }
         let data = (try? handle.read(upToCount: maxBytes)) ?? Data()
         guard !data.isEmpty else { return nil }
-        return sniff(data: data)
+        if let format = sniff(data: data) { return format }
+        // ISO 9660 / UDF: the Primary Volume Descriptor sits at logical
+        // block 16 (byte offset 32768) — beyond the default head read.
+        try? handle.seek(toOffset: 32768)
+        if let pvd = try? handle.read(upToCount: 16),
+           let format = isoFormat(in: pvd) {
+            return format
+        }
+        return nil
+    }
+
+    /// Identify an optical image from the 16 bytes at offset 32768.
+    /// ISO 9660 carries descriptor type 0x01 + "CD001"; UDF images
+    /// carry "BEA01" (Basic Anchor Volume Descriptor Pointer) there.
+    static func isoFormat(in pvd: Data) -> ArchiveFormat? {
+        guard pvd.count >= 6 else { return nil }
+        let identifier = pvd.subdata(in: 1..<6)
+        if identifier == Data("CD001".utf8) || identifier == Data("BEA01".utf8) {
+            return .iso
+        }
+        return nil
     }
 
     /// Identify a format from a buffer holding the file's first bytes.
@@ -297,15 +317,19 @@ public enum ArchiveProbe {
         if prefix(Array("Rar!\u{1A}\u{07}".utf8)) { return .rar }
         // NB: raw LZMA has no magic number; it is detected by extension only.
         if prefix(Array("MSCF".utf8)) { return .cab }
-        if prefix(Array("xar!".utf8)) { return .xar }
         if prefix(Array("hsqs".utf8)) || prefix(Array("sqsh".utf8)) { return .squashfs }
         if prefix(Array("MSWIM".utf8)) { return .wim }
         if prefix([0xED, 0xAB, 0xEE, 0xDB]) { return .rpm }
         if prefix(Array("070701".utf8)) || prefix(Array("070702".utf8)) { return .cpio }
+        if prefix(Array("!<arch>\n".utf8)) { return .arDeb }
         // tar: "ustar" magic at offset 257 (POSIX/GNU).
         if data.count >= 262 {
             let ustar = data.subdata(in: 257..<262)
             if ustar == Data("ustar".utf8) { return .tar }
+        }
+        // ISO 9660 / UDF: PVD at offset 32768 (only when the buffer spans it).
+        if data.count >= 32774, let format = isoFormat(in: data.subdata(in: 32768..<32784)) {
+            return format
         }
         return nil
     }

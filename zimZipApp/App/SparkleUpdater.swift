@@ -8,6 +8,14 @@ final class ZimZipSparkleUpdaterDelegate: NSObject, SPUUpdaterDelegate {
     func allowedChannels(for updater: SPUUpdater) -> Set<String> {
         ZimZipSettings().includeBetaUpdates ? Set(["beta"]) : Set()
     }
+
+    func feedURLString(for updater: SPUUpdater) -> String? {
+        // Raw GitHub URLs are edge-cached. A short-lived nonce makes each
+        // update-check cycle request the current appcast rather than a stale
+        // copy containing malformed XML from an earlier failed build.
+        let cacheSlot = Int(Date().timeIntervalSince1970 / 300)
+        return "https://github.com/k0nker/zimzip/raw/refs/heads/main/appcast.xml?x=\(cacheSlot)"
+    }
 }
 
 // Manages Sparkle's updater and publishes its state for SwiftUI.

@@ -15,6 +15,14 @@ struct ExploreView: View {
         _model = State(initialValue: ExploreModel(url: url))
     }
 
+    /// Builder mode for the New Archive flow: no file on disk yet.
+    init(newArchiveAt url: URL, format: ArchiveFormat, toolID: String,
+         initialFiles: [URL] = []) {
+        _model = State(initialValue:
+            ExploreModel(newArchiveAt: url, format: format, toolID: toolID,
+                         initialFiles: initialFiles))
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             if columnVisibility != .detailOnly {
@@ -42,7 +50,7 @@ struct ExploreView: View {
                     .frame(width: 1)
                     .allowsHitTesting(false)
 
-                ArchiveOptionsPane(format: model.listing?.format)
+                ArchiveOptionsPane(model: model)
                     .frame(maxHeight: .infinity)
                     .background(.background)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -98,7 +106,10 @@ struct ExploreView: View {
         } label: {
             Label("Extract", systemImage: "arrow.down.to.line.compact")
         }
-        .help("Extract files from this archive to a folder")
+        .disabled(model.isNewArchive)
+        .help(model.isNewArchive
+              ? "Save the new archive first — there is nothing on disk to extract"
+              : "Extract files from this archive to a folder")
     }
 
     ToolbarSpacer(.fixed)
@@ -142,9 +153,13 @@ struct ExploreView: View {
             Label("Save", systemImage: "square.and.arrow.down")
         }
         .disabled(!model.hasChanges || model.savePhase == .saving || model.isReadOnly)
-        .help(model.hasChanges
-              ? "Save your changes to this archive"
-              : "No changes to save")
+        .help(!model.hasChanges
+              ? (model.isNewArchive
+                 ? "Add a file or folder to create the archive"
+                 : "No changes to save")
+              : (model.isNewArchive
+                 ? "Create the archive at the chosen location"
+                 : "Save your changes to this archive"))
 
         Button {
             Task { await reload() }
@@ -201,12 +216,44 @@ struct ExploreView: View {
     // MARK: - Save / reload flows
 
     /// Offers Replace-current vs Save-As when there are pending changes.
+    /// A format change (D3) skips the Replace option entirely: the result
+    /// is always a new file with the new format's extension.
     @MainActor
     private func presentSave() async {
         guard model.hasChanges else { return }
+        // D4: a save with drifted options rebuilds the archive — warn first.
+        // A brand-new archive has nothing to unpack, so no warning applies.
+        if !model.isNewArchive, model.optionsDirty, !confirmRebuild() { return }
+        if model.formatChanged {
+            await saveAsNewFile()
+            return
+        }
+        if model.isNewArchive {
+            // Builder mode: the location was already picked in the New
+            // Archive sheet, so creating it there is the default action.
+            let alert = NSAlert()
+            alert.messageText = "Create “\(model.url.lastPathComponent)”?"
+            alert.informativeText = "Write the new archive to the location you "
+                + "chose, or pick a different file."
+            alert.addButton(withTitle: "Create")
+            alert.addButton(withTitle: "Save As…")
+            alert.addButton(withTitle: "Cancel")
+            switch alert.runModal() {
+            case .alertFirstButtonReturn:
+                await model.save(destination: nil)
+                reportSaveFailureIfNeeded()
+            case .alertSecondButtonReturn:
+                await saveAsNewFile()
+            default:
+                break
+            }
+            return
+        }
         let alert = NSAlert()
         alert.messageText = "Save changes to “\(model.url.lastPathComponent)”"
-        alert.informativeText = "Replace the original archive, or write the result to a new file?"
+        alert.informativeText = model.optionsDirty && model.pendingMutations.isEmpty
+            ? "Write the archive with the new options, or Save As a separate file?"
+            : "Replace the original archive, or write the result to a new file?"
         alert.addButton(withTitle: "Save As…")   // default — non-destructive
         alert.addButton(withTitle: "Replace Original")
         let cancel = alert.addButton(withTitle: "Cancel")
@@ -224,10 +271,29 @@ struct ExploreView: View {
         }
     }
 
+    /// D4 confirmation: options/format changes mean the archive gets
+    /// unpacked and re-created rather than edited in place.
+    @MainActor
+    private func confirmRebuild() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Rebuild required to save"
+        alert.informativeText = "The format, tool, or options changed, so "
+            + "zimZip must unpack the archive and re-create it with the new "
+            + "settings. The original file stays untouched until the rebuild "
+            + "finishes successfully."
+        alert.addButton(withTitle: "Continue")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
     @MainActor
     private func saveAsNewFile() async {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = model.url.lastPathComponent
+        // Suggest the current base name with the *selected* format's
+        // extension — a format change renames the file accordingly (D3).
+        let baseName = model.url.deletingPathExtension().lastPathComponent
+        let extensionName = model.selectedFormat.fileExtensions.first ?? "zip"
+        panel.nameFieldStringValue = baseName + "." + extensionName
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
         panel.begin { response in
@@ -236,15 +302,20 @@ struct ExploreView: View {
                 // The save panel itself shows the system "Replace?"
                 // confirmation when the destination exists, so no second
                 // custom prompt is raised here.
-                let target = chosen
-                let originalURL = self.model.url
-                let savedURL = await self.model.save(destination: target)
+                let wasNewArchive = self.model.isNewArchive
+                let savedURL = await self.model.save(destination: chosen)
                 self.reportSaveFailureIfNeeded()
-                // The window follows the edits: switch this window over to
-                // the newly-saved archive and retire the old one.
                 if let savedURL {
+                    // A builder window edits a file that never existed on
+                    // disk; retire it once the archive is saved elsewhere.
+                    if wasNewArchive {
+                        ExploreWindowManager.shared.close(url: self.model.url)
+                    }
+                    // D3/D12: keep this window on the original archive, open
+                    // the saved result in a new explore window, and reveal it
+                    // in Finder with the file selected.
                     ExploreWindowManager.shared.open(url: savedURL)
-                    ExploreWindowManager.shared.close(url: originalURL)
+                    NSWorkspace.shared.activateFileViewerSelecting([savedURL])
                 }
             }
         }

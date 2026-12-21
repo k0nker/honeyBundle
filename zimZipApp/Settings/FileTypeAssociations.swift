@@ -25,8 +25,8 @@ enum FileTypeAssociations {
         "wim", "swm", "esd", "squashfs", "sqfs", "snap",
         "vhd", "vhdx", "qcow", "qcow2", "vmdk", "vdi",
         "msi", "msp",
-        // Apple-owned formats are deliberately omitted:
-        // dmg, pkg, xar, aar.
+        "img", "raw",
+        // Apple-owned formats are deliberately omitted: dmg, pkg, aar.
     ]
 
     /// Asks macOS to make zimZip the default app for the supported archive

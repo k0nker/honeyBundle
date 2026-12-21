@@ -202,6 +202,9 @@ final class SettingsModel: ObservableObject {
     @Published var showExtractionDetails: Bool {
         didSet { settings.showExtractionDetails = showExtractionDetails }
     }
+    @Published var stripMacOSFiles: Bool {
+        didSet { settings.stripMacOSFiles = stripMacOSFiles }
+    }
     /// Per-format tool choices (`ArchiveFormat.rawValue → tool id`).
     @Published var preferredTools: [String: String] {
         didSet { settings.preferredTools = preferredTools }
@@ -219,6 +222,7 @@ final class SettingsModel: ObservableObject {
         extraSearchDirectories = settings.extraSearchDirectories
         hideWelcomeOnArchiveOpen = settings.hideWelcomeOnArchiveOpen
         showExtractionDetails = settings.showExtractionDetails
+        stripMacOSFiles = settings.stripMacOSFiles
         preferredTools = settings.preferredTools
     }
 
@@ -309,6 +313,10 @@ private enum SettingsHelp {
 
     static let extractionDetails = """
     Keep the extraction window open with a summary when an extraction finishes. When off, the window closes itself — opening the destination folder in Finder is the completion signal.
+    """
+
+    static let stripMacOSFiles = """
+    Remove macOS-specific junk files (.DS_Store, AppleDouble ._* sidecars, __MACOSX, .Spotlight-V100, .Trashes and similar) from archives zimZip builds or saves.
     """
 
     static let defaultHandler = """
@@ -513,6 +521,16 @@ struct BehaviorSettingsPane: View {
                     }
                     .pickerStyle(.radioGroup)
                     .labelsHidden()
+                }
+
+                SettingsDivider()
+
+                SettingsRow(label: "Strip macOS Specific Files") {
+                    Toggle("", isOn: $model.stripMacOSFiles)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .fixedSize()
+                        .help(SettingsHelp.stripMacOSFiles)
                 }
             }
         }
@@ -862,7 +880,9 @@ private struct FormatToolRow: View {
     @ViewBuilder
     private var capabilityText: some View {
         if let descriptor = selectedDescriptor {
-            Text(Self.capabilities(for: format, toolID: descriptor.id))
+            let summary = ArchiveCapabilities.summary(for: format,
+                                                      toolID: descriptor.id)
+            Text(summary.isEmpty ? "—" : summary)
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -872,70 +892,6 @@ private struct FormatToolRow: View {
         }
     }
 
-    private static func capabilities(for format: ArchiveFormat,
-                                     toolID: String) -> String {
-        switch toolID {
-        case "7z":
-            switch format {
-            case .rar:
-                return "Read/list fallback only"
-            case .iso, .dmg, .xar, .pkg, .wim, .squashfs, .cpio, .rpm,
-                 .arDeb, .stuffIt, .vhd, .vhdx, .qcow, .qcow2, .vmdk,
-                 .vdi, .msi, .msp, .nsis:
-                return "List, extract, test"
-            default:
-                return "List, extract, create, modify, test"
-            }
-        case "tar":
-            return "List, extract, create, modify, test"
-        case "xorriso":
-            return "List, extract, create, modify, test"
-        case "unar":
-            return "List, extract, test"
-        case "cabextract":
-            return "List, extract, test"
-        case "wimlib":
-            return "List, extract, create, modify, test"
-        case "mksquashfs":
-            return "List, extract, create, test"
-        case "hdiutil":
-            return "List, inspect, create, convert, attach"
-        case "xar":
-            return "List, extract, create"
-        case "pkgutil":
-            return "List, expand, flatten"
-        case "aa":
-            return "List, extract, create, append, verify"
-        case "cpio":
-            return "List, extract, create, modify"
-        case "ar":
-            return "List, extract, create, modify"
-        case "rpm2cpio":
-            return "Extract RPM payload"
-        case "zip":
-            return "Create, modify, test"
-        case "unzip":
-            return "List, extract, test"
-        case "gzip":
-            return "Compress, decompress, test"
-        case "pigz":
-            return "Parallel compress, decompress, test"
-        case "bzip2":
-            return "Compress, decompress, test"
-        case "pbzip2":
-            return "Parallel compress, decompress, test"
-        case "xz":
-            return "Compress, decompress, test"
-        case "zstd":
-            return "Compress, decompress, test"
-        case "brotli":
-            return "Compress, decompress"
-        case "ditto":
-            return "List, extract, create, preserve metadata"
-        default:
-            return "List, extract"
-        }
-    }
 }
 
 // MARK: - Updates pane (Sparkle, §6.1)
