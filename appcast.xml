@@ -2,6 +2,22 @@
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
     <channel>
         <item>
+            <title>Version 0.1.0-beta.3</title>
+            <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.3</link>
+            <sparkle:version>0.1.0-beta.3</sparkle:version>
+            <sparkle:shortVersionString>0.1.0-beta.3</sparkle:shortVersionString>
+            <sparkle:channel>beta</sparkle:channel>
+            <description><![CDATA[
+        <h2>What's New in v0.1.0-beta.3</h2>
+        <h3>Fixed</h3>
+        <ul>
+            <li>Changed update URL with cache bursting DNS.</li>
+        </ul>
+    ]]></description>
+            <pubDate>Mon, 21 Dec 2026 04:02:25 +0000</pubDate>
+            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.3/zimZip-0.1.0-beta.3.dmg" sparkle:version="0.1.0-beta.3" sparkle:shortVersionString="0.1.0-beta.3" sparkle:edSignature="nZ76IEuxTCyovhZ0hXCRrFYuCroU+lJXpV3E2wpzr4bdnRz9AM8YISMZZ+b6q0a0ROnu5X1x8fYKezVbPduODQ==" length="4582912" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 0.1.0-beta.2</title>
             <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.2</link>
             <sparkle:version>0.1.0-beta.2</sparkle:version>
