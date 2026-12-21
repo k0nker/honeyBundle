@@ -4,11 +4,24 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.1.0-beta.10] - 2026-12-21
+
+### Changed
+- Quick launches (double-click extraction, "Extract Here" quick action) now decide whether to auto-quit when the job starts instead of when it finishes: a job that launched zimZip closes the app when done no matter how long a password prompt or extraction took, as long as no windows of the user's own are open (the welcome window and the job's own extraction window don't count)
+
+### Fixed
+- Double-clicking (or quick-action extracting) a password-protected archive now prompts for the password before extracting instead of silently opening the app; a wrong password prompts again instead of leaving zimZip sitting in the foreground. Also fixed a cold-launch race where zimZip quit a moment after opening — before the prompt or extraction could run — because the welcome window it just closed was its only window
+- Saving changes to an encrypted 7z archive no longer fails with "Break signaled": the archive's password is now passed to 7-Zip when unpacking for a rebuild or editing in place, and a rebuilt archive encrypted with a new password is verified with that password
+- Opening an archive whose file contents are encrypted (not just its headers) now asks for the password up front, so extraction and saving work on the first try instead of failing later with no password on file
+- Saving over an encrypted archive after changing its password no longer fails on the next save with "Data Error in encrypted file. Wrong password?": the archive's remembered password is updated after a rebuild-save, and a save that fails on a wrong password now prompts to try another one instead of failing outright
+
 ## [0.1.0-beta.9] - 2026-12-21
 
 ### Changed
 - Extraction is now staged: archives extract to a private temporary folder first and are moved into place only after a clean extraction, so cancelling (or a failed extraction) leaves the destination completely untouched. Overwrite/Skip/Rename/Ask choices are applied at the move step, and "Ask" now reliably presents Replace / Keep Existing / Cancel instead of failing silently
 - Automatic update checks follow the standard daily schedule: zimZip checks on launch when more than 24 hours have passed since the last check (manual or automatic), and at most once per day while running
+- Finder-initiated extractions (double-click, quick actions) no longer interrupt with a Replace/Keep-Both question when "create a folder named after the archive" collides with an existing folder — the new folder is numbered automatically (`name_2`, `name_3`, …) until the name is free
+- After a successful extraction, Finder now reveals the new folder highlighted in its parent (the `open -R` behavior) instead of opening the folder itself
 
 ### Added
 - Container formats join the unified Archive flow — ISO, Apple Archive (.aar), WIM, SquashFS, CPIO, and AR/deb archives can now be created from the welcome window and the "zimZip: Create Archive" quick action, listed, and explored like any other archive
