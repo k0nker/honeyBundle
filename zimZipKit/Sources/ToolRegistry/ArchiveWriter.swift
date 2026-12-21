@@ -65,18 +65,16 @@ public struct ArchiveWriter: Sendable {
     public static let rebuildOnlyFormats: Set<ArchiveFormat> =
         [.iso, .aar, .wim, .squashfs, .cpio, .arDeb]
 
-    /// Whether Replace Original can use a native in-place mutation path
-    /// without extracting and rewriting the complete archive.
-    public static func canReplaceInPlace(format: ArchiveFormat,
-                                         toolID: String,
-                                         optionsDirty: Bool,
-                                         formatChanged: Bool) -> Bool {
+    /// Whether a format/tool pair supports direct modification of the
+    /// existing archive instead of extracting and rebuilding it.
+    public static func canModifyInPlace(format: ArchiveFormat,
+                                        toolID: String,
+                                        optionsDirty: Bool,
+                                        formatChanged: Bool) -> Bool {
         guard !optionsDirty, !formatChanged else { return false }
         switch (format, toolID) {
         case (.sevenZip, "7z"),
-             (.zip, "7z"),
-             (.tar, "7z"),
-             (.tar, "libarchive"):
+             (.zip, "7z"):
             return true
         default:
             return false
@@ -97,7 +95,7 @@ public struct ArchiveWriter: Sendable {
 
     /// True when a file or folder name is macOS-specific metadata that
     /// zimZip can strip from archives it builds or saves (Settings →
-    /// Behavior → "Strip macOS Specific Files").
+    /// Behavior → "Strip macOS Files").
     static func isMacOSMetadata(name: String) -> Bool {
         switch name {
         case ".DS_Store", "__MACOSX", ".Spotlight-V100", ".Trashes",
@@ -794,7 +792,7 @@ public struct ArchiveWriter: Sendable {
     }
 
     /// Removes pre-existing macOS metadata entries from the working copy
-    /// (Settings → Behavior → "Strip macOS Specific Files"). Paths holding
+    /// (Settings → Behavior → "Strip macOS Files"). Paths holding
     /// 7z wildcard characters are left alone — `7z d` would treat them as
     /// patterns and could delete unrelated entries.
     private func stripJunkEntries(sevenZipPath: String,

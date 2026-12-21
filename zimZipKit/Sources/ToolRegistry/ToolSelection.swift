@@ -132,4 +132,23 @@ public enum FormatToolSupport {
         }
         return candidates.compactMap { installed[$0] }.first
     }
+
+    /// The first tool in the format-specific default order is the premier
+    /// choice. It is marked with an asterisk in Settings.
+    public static func isPremier(_ descriptor: ToolDescriptor,
+                                 for format: ArchiveFormat) -> Bool {
+        tools(for: format).first?.id == descriptor.id
+    }
+
+    /// Select the first detected tool in the format-specific default order.
+    /// If the premier tool is missing, this falls through to the next
+    /// detected tool rather than an arbitrary or stale preference.
+    public static func detectedDefaultToolID(
+        for format: ArchiveFormat,
+        installed: [ToolDescriptor: InstalledTool]
+    ) -> String? {
+        tools(for: format).compactMap { tool in
+            installed[tool] == nil ? nil : tool.id
+        }.first
+    }
 }

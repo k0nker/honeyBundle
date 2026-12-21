@@ -217,9 +217,9 @@ struct ExploreView: View {
     @MainActor
     private func presentSave() async {
         guard model.hasChanges else { return }
-        // D4: a save with drifted options rebuilds the archive — warn first.
-        // A brand-new archive has nothing to unpack, so no warning applies.
-        if !model.isNewArchive, model.optionsDirty, !confirmRebuild() { return }
+        // D4: a save that rebuilds/extracts/recreates the archive warns first.
+        // Native in-place modifications do not.
+        if !model.isNewArchive, model.requiresRebuild, !confirmRebuild() { return }
         if model.formatChanged {
             await saveAsNewFile()
             return
@@ -247,20 +247,19 @@ struct ExploreView: View {
         }
         let alert = NSAlert()
         alert.messageText = "Save changes to “\(model.url.lastPathComponent)”"
-        if model.canReplaceInPlace {
+        if model.canModifyInPlace {
             alert.informativeText = model.pendingMutations.isEmpty
-                ? "The archive can be updated in place."
-                : "Replace the original archive in place, or write the result to a new file?"
+                ? "The archive can be modified in place."
+                : "Modify the original archive directly, or write the result to a new file?"
+            alert.addButton(withTitle: "Save As…")
+            alert.addButton(withTitle: "Modify Original")
+        } else {
+            alert.informativeText = "The current changes require rebuilding the archive. zimZip will atomically replace the original, or you can Save As a separate file."
             alert.addButton(withTitle: "Save As…")
             alert.addButton(withTitle: "Replace Original")
-        } else {
-            alert.informativeText = model.optionsDirty
-                ? "The current option changes require rebuilding the archive. The original can only be updated through Save As."
-                : "This format or tool cannot update the original in place. Save As is required."
-            alert.addButton(withTitle: "Save As…")
         }
         let cancel = alert.addButton(withTitle: "Cancel")
-        if model.canReplaceInPlace {
+        if !model.canModifyInPlace {
             alert.buttons[1].hasDestructiveAction = true
         }
         cancel.hasDestructiveAction = false
@@ -268,7 +267,7 @@ struct ExploreView: View {
         switch alert.runModal() {
         case .alertFirstButtonReturn:
             await saveAsNewFile()
-        case .alertSecondButtonReturn where model.canReplaceInPlace:
+        case .alertSecondButtonReturn:
             await model.save(destination: nil)
             reportSaveFailureIfNeeded()
         default:
@@ -717,23 +716,31 @@ private struct ExploreOptionsShelf: NSViewRepresentable {
                     self.panel = panel
                     observations.forEach(NotificationCenter.default.removeObserver)
                     observations.removeAll()
+                    // Notifications are delivered on .main, so MainActor
+                    // isolation is guaranteed here.
                     observations.append(NotificationCenter.default.addObserver(
                         forName: NSWindow.didMoveNotification,
                         object: parentWindow,
                         queue: .main) { [weak self] _ in
-                            self?.positionPanel()
+                            MainActor.assumeIsolated {
+                                self?.positionPanel()
+                            }
                         })
                     observations.append(NotificationCenter.default.addObserver(
                         forName: NSWindow.didResizeNotification,
                         object: parentWindow,
                         queue: .main) { [weak self] _ in
-                            self?.positionPanel()
+                            MainActor.assumeIsolated {
+                                self?.positionPanel()
+                            }
                         })
                     observations.append(NotificationCenter.default.addObserver(
                         forName: NSWindow.willCloseNotification,
                         object: parentWindow,
                         queue: .main) { [weak self] _ in
-                            self?.panel?.close()
+                            MainActor.assumeIsolated {
+                                self?.panel?.close()
+                            }
                         })
                 }
                 positionPanel()

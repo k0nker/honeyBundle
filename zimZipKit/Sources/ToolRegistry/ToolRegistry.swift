@@ -230,12 +230,22 @@ public enum ToolCatalog {
 /// Never installs anything; presence is all that matters.
 public struct ToolRegistry: Sendable {
 
+    /// Package-manager locations where dedicated libarchive frontends live.
+    /// These take precedence over Apple `/usr/bin/bsdtar`, `/usr/bin/cpio`,
+    /// and `/usr/bin` generally for libarchive descriptors.
+    public static let libarchivePackageDirectories = [
+        "/opt/homebrew/opt/libarchive/bin",
+        "/usr/local/opt/libarchive/bin",
+        "/opt/local/libexec/libarchive/bin",
+        "/opt/local/bin",
+    ]
+
     /// Built-in search order used until the user configures a tool
     /// search path: Homebrew, MacPorts, then the system locations.
     /// Also the source for seeding / "Reset to defaults" discovery.
     public static let defaultExtraDirectories = [
-        "/opt/homebrew/bin",
         "/opt/homebrew/opt/libarchive/bin",
+        "/opt/homebrew/bin",
         "/usr/local/opt/libarchive/bin",
         "/usr/local/bin",
         "/opt/local/libexec/libarchive/bin",
@@ -275,6 +285,20 @@ public struct ToolRegistry: Sendable {
 
     /// Locate a single tool. Returns nil when no candidate name is found.
     public func locate(_ descriptor: ToolDescriptor) -> InstalledTool? {
+        if descriptor.id == ToolCatalog.libarchive.id
+            || descriptor.id == ToolCatalog.cpio.id
+            || descriptor.id == ToolCatalog.bsdcat.id {
+            for dir in Self.libarchivePackageDirectories {
+                for name in descriptor.candidateNames {
+                    let candidate = (dir as NSString).appendingPathComponent(name)
+                    if isExecutableFile(candidate) {
+                        let version = probeVersion(path: candidate, descriptor: descriptor)
+                        return InstalledTool(descriptor: descriptor, path: candidate,
+                                             versionLine: version)
+                    }
+                }
+            }
+        }
         for name in descriptor.candidateNames {
             if let path = findExecutable(name) {
                 let version = probeVersion(path: path, descriptor: descriptor)

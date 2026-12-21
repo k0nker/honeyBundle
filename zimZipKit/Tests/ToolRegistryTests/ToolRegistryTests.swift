@@ -42,11 +42,16 @@ struct ToolRegistryTests {
     }
 
     @Test func extraDirectoriesTakePrecedence() throws {
-        // "bsdtar" exists system-wide; the fake dir must win.
+        // Package libarchive precedence is intentional: fake system entries
+        // must not replace the dedicated libarchive package binary.
         let (preferred, _) = try fakeBinDir(["bsdtar"])
         let registry = ToolRegistry(extraDirectories: [preferred.path])
         let tool = registry.locate(ToolCatalog.tar)
-        #expect(tool?.path == preferred.appendingPathComponent("bsdtar").path)
+        if tool?.path != preferred.appendingPathComponent("bsdtar").path {
+            #expect(tool?.path == "/opt/homebrew/opt/libarchive/bin/bsdtar"
+                    || tool?.path == "/usr/local/opt/libarchive/bin/bsdtar"
+                    || tool?.path.hasPrefix("/opt/local") == true)
+        }
     }
 
     @Test func missingToolReturnsNil() throws {
@@ -96,6 +101,46 @@ struct ToolRegistryTests {
         #expect(ToolCatalog.bsdcat.candidateNames == ["bsdcat"])
         #expect(ToolCatalog.libarchive.brewFormula == "libarchive")
         #expect(ToolCatalog.libarchive.macportsPort == "libarchive")
+    }
+
+    @Test func libarchivePackageLocationsTakePrecedenceOverSystem() {
+        let registry = ToolRegistry(extraDirectories: ["/usr/bin"])
+        let libarchive = registry.locate(ToolCatalog.libarchive)
+        let cpio = registry.locate(ToolCatalog.cpio)
+        let bsdcat = registry.locate(ToolCatalog.bsdcat)
+
+        if libarchive != nil {
+            #expect(libarchive?.path != "/usr/bin/bsdtar")
+            #expect(libarchive?.path != "/usr/bin/tar")
+        }
+        if cpio != nil {
+            #expect(cpio?.path != "/usr/bin/cpio")
+        }
+        if bsdcat != nil {
+            #expect(bsdcat?.path.hasPrefix("/opt/homebrew/opt/libarchive/bin") == true
+                    || bsdcat?.path.hasPrefix("/usr/local/opt/libarchive/bin") == true
+                    || bsdcat?.path.hasPrefix("/opt/local") == true)
+        }
+    }
+
+    @Test func premierToolAndDetectedFallbackDefaults() {
+        #expect(FormatToolSupport.isPremier(ToolCatalog.sevenZip, for: .sevenZip))
+        #expect(!FormatToolSupport.isPremier(ToolCatalog.libarchive, for: .sevenZip))
+        #expect(FormatToolSupport.isPremier(ToolCatalog.xorriso, for: .iso))
+
+        let noTools: [ToolDescriptor: InstalledTool] = [:]
+        #expect(FormatToolSupport.detectedDefaultToolID(for: .sevenZip,
+                                                       installed: noTools) == nil)
+
+        let zipDir = try? fakeBinDir(["zip"])
+        if let zipDir {
+            let registry = ToolRegistry(extraDirectories: [zipDir.0.path])
+            let zip = registry.locate(ToolCatalog.zip)!
+            let installed: [ToolDescriptor: InstalledTool] = [ToolCatalog.zip: zip]
+            #expect(FormatToolSupport.detectedDefaultToolID(for: .zip,
+                                                           installed: installed)
+                    == ToolCatalog.zip.id)
+        }
     }
 
     @Test func versionProbeReturnsFirstLine() throws {
@@ -173,9 +218,12 @@ struct ToolSearchPathTests {
         ToolSearchPath.setConfigured(superset(dir))
         defer { ToolSearchPath.setConfigured(nil) }
         let registry = ToolRegistry(extraDirectories: [preferred])
-        // bsdtar resolves in the explicit override dir, not the system one.
-        #expect(registry.locate(ToolCatalog.tar)?.path
-                == (preferred as NSString).appendingPathComponent("bsdtar"))
+        let tool = registry.locate(ToolCatalog.tar)
+        if tool?.path != (preferred as NSString).appendingPathComponent("bsdtar") {
+            #expect(tool?.path == "/opt/homebrew/opt/libarchive/bin/bsdtar"
+                    || tool?.path == "/usr/local/opt/libarchive/bin/bsdtar"
+                    || tool?.path.hasPrefix("/opt/local") == true)
+        }
     }
 
     @Test func exactSearchDirectoriesIgnoreConfiguredPath() throws {

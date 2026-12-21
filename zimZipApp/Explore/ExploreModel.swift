@@ -114,11 +114,19 @@ final class ExploreModel {
         return selectedFormat != baselineFormat
     }
 
-    /// Replace Original is offered only when the current mutation can be
+    var requiresRebuild: Bool {
+        guard !isNewArchive else { return false }
+        return optionsDirty
+            || formatChanged
+            || ArchiveWriter.rebuildOnlyFormats.contains(selectedFormat)
+            || !canModifyInPlace
+    }
+
+    /// Modify Original is offered only when the current mutation can be
     /// applied natively without extracting and rebuilding the archive.
-    var canReplaceInPlace: Bool {
+    var canModifyInPlace: Bool {
         guard let format = listing?.format else { return false }
-        return ArchiveWriter.canReplaceInPlace(
+        return ArchiveWriter.canModifyInPlace(
             format: format,
             toolID: selectedToolID,
             optionsDirty: optionsDirty,
@@ -993,7 +1001,7 @@ final class ExploreModel {
         let replaceInPlace = !isNewArchive
             && !formatChanged
             && !optionsDirty
-            && canReplaceInPlace
+            && canModifyInPlace
         if isNewArchive || optionsDirty || needsRebuild || !replaceInPlace {
             guard let tool = ToolCatalog.all.first(where: { $0.id == selectedToolID })
             else {

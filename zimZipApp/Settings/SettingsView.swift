@@ -543,7 +543,7 @@ struct BehaviorSettingsPane: View {
 
                 SettingsDivider()
 
-                SettingsRow(label: "Strip macOS Specific Files") {
+                SettingsRow(label: "Strip macOS Files") {
                     Toggle("", isOn: $model.stripMacOSFiles)
                         .labelsHidden()
                         .toggleStyle(.switch)
@@ -752,10 +752,29 @@ struct ToolsSettingsPane: View {
 
                 Spacer()
 
+                Button("Reset to defaults") {
+                    var reset: [String: String] = [:]
+                    for format in ArchiveFormat.allCases {
+                        if let toolID = FormatToolSupport.detectedDefaultToolID(
+                            for: format, installed: model.installed) {
+                            reset[format.rawValue] = toolID
+                        }
+                    }
+                    settingsModel.preferredTools = reset
+                    currentPage = 0
+                }
+                .disabled(model.isScanning)
+
                 Button("Search paths…") { showSearchPathSheet = true }
             }
             .padding(.horizontal, 32)
             .padding(.top, 8)
+
+            Text("* Premier choice for this archive format")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 32)
+                .padding(.top, 6)
         }
         .padding(20)
         .onAppear {
@@ -1021,7 +1040,10 @@ private struct FormatToolRow: View {
                         set: { onToolChange($0) }
                     )) {
                         ForEach(tools) { descriptor in
-                            Text(descriptor.displayName)
+                            Text(FormatToolSupport.isPremier(descriptor,
+                                                             for: format)
+                                 ? descriptor.displayName + " *"
+                                 : descriptor.displayName)
                                 .tag(descriptor.id)
                         }
                     }
@@ -1029,7 +1051,11 @@ private struct FormatToolRow: View {
                     .pickerStyle(.menu)
                 } else {
                     // Single-tool format (RAR, 7-Zip, ISO): no choice to make.
-                    Text(tools.first?.displayName ?? "—")
+                    Text(tools.first.map {
+                        FormatToolSupport.isPremier($0, for: format)
+                            ? $0.displayName + " *"
+                            : $0.displayName
+                    } ?? "—")
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }

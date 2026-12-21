@@ -420,7 +420,7 @@ struct ArchiveWriterTests {
         #expect(data[data.startIndex + 1] == 0x8b)
     }
 
-    // MARK: - Strip macOS Specific Files
+    // MARK: - Strip macOS Files
 
     /// Builds a folder payload containing normal files plus macOS junk.
     private func makeJunkPayloadFolder(in dir: URL) throws -> URL {

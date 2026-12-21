@@ -5,16 +5,16 @@ import ArchiveKit
 
 struct OptionSchemaTests {
     @Test func replaceOriginalRequiresNativeInPlaceSupport() {
-        #expect(ArchiveWriter.canReplaceInPlace(format: .sevenZip, toolID: "7z",
+        #expect(ArchiveWriter.canModifyInPlace(format: .sevenZip, toolID: "7z",
+                                              optionsDirty: false, formatChanged: false))
+        #expect(ArchiveWriter.canModifyInPlace(format: .zip, toolID: "7z",
+                                              optionsDirty: false, formatChanged: false))
+        #expect(!ArchiveWriter.canModifyInPlace(format: .tar, toolID: "libarchive",
                                                optionsDirty: false, formatChanged: false))
-        #expect(ArchiveWriter.canReplaceInPlace(format: .zip, toolID: "7z",
+        #expect(!ArchiveWriter.canModifyInPlace(format: .iso, toolID: "xorriso",
                                                optionsDirty: false, formatChanged: false))
-        #expect(ArchiveWriter.canReplaceInPlace(format: .tar, toolID: "libarchive",
-                                               optionsDirty: false, formatChanged: false))
-        #expect(!ArchiveWriter.canReplaceInPlace(format: .iso, toolID: "xorriso",
-                                                optionsDirty: false, formatChanged: false))
-        #expect(!ArchiveWriter.canReplaceInPlace(format: .sevenZip, toolID: "7z",
-                                                optionsDirty: true, formatChanged: false))
+        #expect(!ArchiveWriter.canModifyInPlace(format: .sevenZip, toolID: "7z",
+                                               optionsDirty: true, formatChanged: false))
     }
     @Test func sevenZipFormatExposesFullOptionSet() {
         let keys = Set(OptionSchema.schemas(for: .sevenZip, toolID: "7z").map(\.key))
