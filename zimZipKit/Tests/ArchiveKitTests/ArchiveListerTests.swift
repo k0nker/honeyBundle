@@ -38,6 +38,18 @@ struct ArchiveFormatTests {
         #expect(ArchiveFormat.format(forFileName: "a.txt") == nil)
     }
 
+    @Test func dottedNamesStillMatchCompoundSuffixes() {
+        // Dots before the archive extension (version numbers, dates, app
+        // bundles) must not defeat compound suffix detection.
+        #expect(ArchiveFormat.format(forFileName: "FileZilla_3.72.1_macos-arm64.app.tar.bz2") == .tarBz2)
+        #expect(ArchiveFormat.format(forFileName: "zimzip-1.0.tar.bz2") == .tarBz2)
+        #expect(ArchiveFormat.format(forFileName: "backup.2024-12-21.tar.gz") == .tarGz)
+        #expect(ArchiveFormat.format(forFileName: "app.v2.tar.xz") == .tarXz)
+        #expect(ArchiveFormat.format(forFileName: "release.1.0.0.tar.zst") == .tarZst)
+        #expect(ArchiveFormat.format(forFileName: "notes.2024.txt.gz") == .gzip)
+        #expect(ArchiveFormat.format(forFileName: "data.1.bz2") == .bzip2)
+    }
+
     @Test func standaloneOutputName() {
         #expect(ArchiveFormat.standaloneOutputName(forPath: "notes.txt.gz") == "notes.txt")
         #expect(ArchiveFormat.standaloneOutputName(forPath: "/tmp/a/b.TGZ") == "b.tar")

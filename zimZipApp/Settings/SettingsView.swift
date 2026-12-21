@@ -803,7 +803,6 @@ final class ToolSearchPathEditor: ObservableObject {
     @Published var directories: [String]
     @Published var selection: String?
     @Published var newDirectory = ""
-    @Published var isResetting = false
 
     private let onCommit: ([String]) -> Void
 
@@ -866,20 +865,10 @@ final class ToolSearchPathEditor: ObservableObject {
         commit()
     }
 
-    /// "Reset to defaults": recompute the seed from a fresh discovery
-    /// scan (no legacy extras) off the main actor.
+    /// "Reset to defaults": restore the built-in default search order.
     func resetToDefaults() {
-        isResetting = true
-        Task.detached(priority: .userInitiated) { [weak self] in
-            let seed = ToolPathManager.computeSeed(legacyExtras: [])
-            await MainActor.run { self?.applySeed(seed) }
-        }
-    }
-
-    private func applySeed(_ seed: [String]) {
-        directories = seed
-        selection = seed.first
-        isResetting = false
+        directories = ToolRegistry.defaultExtraDirectories
+        selection = directories.first
         commit()
     }
 
@@ -914,7 +903,6 @@ private struct ToolSearchPathSheet: View {
                 Spacer(minLength: 8)
 
                 Button("Reset to defaults") { editor.resetToDefaults() }
-                    .disabled(editor.isResetting)
             }
 
             // System-bordered table: ListStyle.bordered draws the frame as
@@ -984,13 +972,15 @@ private struct ToolSearchPathSheet: View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: 12, weight: .semibold))
+                .frame(width: 24, height: 20)
+                // Inside the label so the hit area covers the full cell,
+                // not just the glyph.
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(enabled
             ? Color(nsColor: .controlTextColor)
             : Color(nsColor: .disabledControlTextColor))
-        .frame(width: 20, height: 20)
-        .contentShape(Rectangle())
         .disabled(!enabled)
         .help(help)
     }

@@ -55,11 +55,11 @@ enum ToolPathManager {
         setenv("PATH", directories.joined(separator: ":"), 1)
     }
 
-    /// Discovery-based seed for the first run (and "Reset to defaults"):
-    /// the legacy extra directories first (they used to be searched
-    /// before everything else), then the directory of every tool found
-    /// by the built-in default search (catalog order), then the system
-    /// baseline — deduped, first occurrence wins.
+    /// Discovery-based seed for the first run: the legacy extra
+    /// directories first (they used to be searched before everything
+    /// else), then the directory of every tool found by the built-in
+    /// default search (catalog order), then the system baseline —
+    /// deduped, first occurrence wins.
     ///
     /// Runs an exact-list scan so the result never depends on the
     /// currently configured path. Nonisolated so reset/seed scans can run

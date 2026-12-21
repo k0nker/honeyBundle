@@ -24,6 +24,7 @@ struct ExploreTableView: NSViewRepresentable {
     let onRename: (ArchiveTreeNode) -> Void
     let onDelete: ([ArchiveTreeNode]) -> Void
     let onExport: (ArchiveTreeNode) -> Void
+    let onOpenFile: (ArchiveTreeNode) -> Void
 
     func makeNSView(context: Context) -> NSScrollView {
         let table = ExploreTableNSView()
@@ -42,6 +43,7 @@ struct ExploreTableView: NSViewRepresentable {
         table.onRename = onRename
         table.onDelete = onDelete
         table.onExport = onExport
+        table.onOpenFile = onOpenFile
         table.currentFolder = currentFolder
         let signature = Self.signature(of: rows)
         if table.rowsSignature != signature {
@@ -73,6 +75,7 @@ final class ExploreTableNSView: NSTableView,
     var onRename: ((ArchiveTreeNode) -> Void)?
     var onDelete: (([ArchiveTreeNode]) -> Void)?
     var onExport: ((ArchiveTreeNode) -> Void)?
+    var onOpenFile: ((ArchiveTreeNode) -> Void)?
 
     /// Accent line shown where the dragged item will land, plus the small
     /// diamond marking the exact landing point at the line's left end.
@@ -117,6 +120,12 @@ final class ExploreTableNSView: NSTableView,
         // Internal entry drags plus files dragged in from Finder.
         registerForDraggedTypes([.zimzipEntry, .fileURL])
 
+        // Double-click: folders expand inline, files open (Finder-style).
+        let doubleClick = NSClickGestureRecognizer(
+            target: self, action: #selector(handleDoubleClick(_:)))
+        doubleClick.numberOfClicksRequired = 2
+        addGestureRecognizer(doubleClick)
+
         dropLine.wantsLayer = true
         dropLine.layer?.backgroundColor = NSColor.controlAccentColor.cgColor
         dropLine.isHidden = true
@@ -158,6 +167,20 @@ final class ExploreTableNSView: NSTableView,
     private func rowAt(_ index: Int) -> ExploreModel.DetailRow? {
         guard index >= 0, index < rows.count else { return nil }
         return rows[index]
+    }
+
+    // MARK: Double-click
+
+    @objc private func handleDoubleClick(_ gesture: NSClickGestureRecognizer) {
+        let point = gesture.location(in: self)
+        guard let row = rowAt(row(at: point)) else { return }
+        MainActor.assumeIsolated {
+            if row.node.isDirectory {
+                model.expand(row.node)
+            } else {
+                onOpenFile?(row.node)
+            }
+        }
     }
 
     // MARK: Data source

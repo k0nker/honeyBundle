@@ -433,11 +433,67 @@ struct ExploreView: View {
                              currentFolder: model.selectedFolderPath,
                              onRename: { presentRename(for: $0) },
                              onDelete: { presentDelete(for: $0) },
-                             onExport: { presentExport(paths: [$0.path]) })
+                             onExport: { presentExport(paths: [$0.path]) },
+                             onOpenFile: { openFile($0) })
             if rows.isEmpty {
                 Text("This folder is empty.")
                     .foregroundStyle(.secondary)
                     .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// Double-click on a file: extract just that entry into a freshly
+    /// generated temp folder and ask macOS to open it with its default
+    /// app. The temp folder is left behind on purpose — the receiving app
+    /// may read lazily — and the system cleans stale temp files itself.
+    @MainActor
+    private func openFile(_ node: ArchiveTreeNode) {
+        guard model.state == .loaded else { return }
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("zimZip-open-\(UUID().uuidString)")
+        let spec = (entryPath: node.path,
+                    onDiskPath: model.onDiskPath(for: node.path),
+                    unsavedSource: model.unsavedSourceURL(for: node.path),
+                    newFolder: model.isUnsavedNewFolder(node.path))
+        let archivePath = model.url.path
+        let knownPassword = model.archivePassword
+        let name = node.name
+
+        Task { @MainActor in
+            func run(password: String?) async throws -> URL {
+                try await EntryExporter.export(
+                    entryPath: spec.entryPath,
+                    onDiskEntryPath: spec.onDiskPath,
+                    unsavedSourceURL: spec.unsavedSource,
+                    stagesEmptyFolder: spec.newFolder,
+                    archivePath: archivePath,
+                    password: password,
+                    to: tempDir)
+            }
+            do {
+                NSWorkspace.shared.open(try await run(password: knownPassword))
+            } catch {
+                // Encrypted archive without a usable password: prompt once
+                // and retry, mirroring the export flow.
+                if ExtractError.messageLooksPasswordRelated(
+                        error.localizedDescription),
+                   let password = promptForArchivePassword(
+                       subject: "“\(name)”", previous: knownPassword) {
+                    model.archivePassword = password
+                    do {
+                        NSWorkspace.shared.open(try await run(password: password))
+                        return
+                    } catch {
+                        // Wrong password again — fall through to alert.
+                    }
+                }
+                let alert = NSAlert()
+                alert.messageText = "Could not open “\(name)”"
+                alert.informativeText = error.localizedDescription
+                alert.alertStyle = .warning
+                alert.addButton(withTitle: "OK")
+                alert.runModal()
             }
         }
     }

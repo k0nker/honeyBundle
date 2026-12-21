@@ -327,6 +327,13 @@ final class ExploreModel {
         }
     }
 
+    /// Expands a folder without collapsing it (used by double-click in the
+    /// detail list, so a double-click on the chevron still lands expanded).
+    func expand(_ node: ArchiveTreeNode) {
+        guard node.canExpand else { return }
+        expandedFolderPaths.insert(node.path)
+    }
+
     init(url: URL) {
         self.url = url
     }

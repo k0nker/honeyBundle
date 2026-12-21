@@ -4,15 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased]
+## [0.1.0-beta.11] - 2026-12-21
 
 ### Added
+- Settings → Tools now marks premier format choices with an asterisk and includes a Reset to defaults button that selects the first detected premier tool or the next available fallback
 - libarchive 3.8.11 support is now a first-class alternative tool across archive tools and format options, including package-manager discovery for `bsdtar`, `bsdcpio`, and `bsdcat`
 - Archive Options now read back settings where possible when an archive is opened, including 7z compression, dictionary and solid state, ISO volume and filesystem features, WIM compression, and SquashFS block/compression settings
 - Settings → General now includes **Show Archive Options** (off by default); when enabled, Explore opens the Archive Options shelf automatically
+- Double-clicking a file in the Explore list now extracts just that entry into a temporary folder and opens it with its default macOS app — including nested archives; double-clicking a folder expands it inline
 
 ### Changed
-- Replace Original is now offered only when changes can be applied natively in place; rebuild-required formats and option changes use Save As only
+- **Modify Original** is shown when changes can be applied directly by the selected native tool. **Replace Original** is shown when rebuilding is required and zimZip will atomically replace the original. **Save As** remains available in both cases
 - Archive Options opens as an external attached shelf to the right of the Explore window instead of covering the file list
 - RPM handling now uses libarchive as the premier reader; `rpm2cpio` is no longer used
 - libarchive writer and reader options now cover verified TAR, CPIO, ZIP, 7z, CPIO compression, ISO-safe boundaries, WIM, SquashFS, Apple Archive, and compression-stream controls
@@ -23,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 - `.tzst, .tar.zst` archives are now correctly routing the compression portion to ZSTD or 7zz, whichever is selected.
 - File icons were rendering at a reduced size.
+- File names with dots before the archive extension (version numbers, dates, app bundles like `appName_macos-arm64.app.tar.bz2`) are now detected as compound tar variants instead of bare compression streams; previously they showed a single unexpanded `.tar` entry and extraction only stripped the outer compression layer
 
 ## [0.1.0-beta.10] - 2026-12-21
 

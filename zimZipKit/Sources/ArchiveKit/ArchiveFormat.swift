@@ -161,24 +161,17 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
     /// Handles compound extensions like `tar.gz` by trying longest first.
     public static func format(forFileName fileName: String) -> ArchiveFormat? {
         let lower = fileName.lowercased()
-        // Multi-part extensions first (tar.gz before gz).
-        if let dot = lower.firstIndex(of: ".") {
-            let tail = String(lower[dot...])
-            let compounds: [(String, ArchiveFormat)] = [
-                (".tar.gz", .tarGz), (".tar.bz2", .tarBz2),
-                (".tar.xz", .tarXz), (".tar.zst", .tarZst),
-            ]
-            for (suffix, format) in compounds where tail == suffix {
-                return format
-            }
-            // Single extension aliases.
-            let aliases: [(String, ArchiveFormat)] = [
-                (".tgz", .tarGz), (".tbz", .tarBz2), (".tbz2", .tarBz2),
-                (".txz", .tarXz), (".tzst", .tarZst),
-            ]
-            for (suffix, format) in aliases where tail == suffix {
-                return format
-            }
+        // Match against the END of the name, not the tail after the first
+        // dot — filenames like `app.3.72.1.tar.bz2` have dots before the
+        // archive extension. Longest suffixes first (tar.gz before gz).
+        let suffixes: [(String, ArchiveFormat)] = [
+            (".tar.gz", .tarGz), (".tar.bz2", .tarBz2),
+            (".tar.xz", .tarXz), (".tar.zst", .tarZst),
+            (".tgz", .tarGz), (".tbz", .tarBz2), (".tbz2", .tarBz2),
+            (".txz", .tarXz), (".tzst", .tarZst),
+        ]
+        for (suffix, format) in suffixes where lower.hasSuffix(suffix) {
+            return format
         }
         let ext = (fileName as NSString).pathExtension.lowercased()
         guard !ext.isEmpty else { return nil }

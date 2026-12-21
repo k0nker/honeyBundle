@@ -242,7 +242,7 @@ public struct ToolRegistry: Sendable {
 
     /// Built-in search order used until the user configures a tool
     /// search path: Homebrew, MacPorts, then the system locations.
-    /// Also the source for seeding / "Reset to defaults" discovery.
+    /// Also what "Reset to defaults" restores in the search-path editor.
     public static let defaultExtraDirectories = [
         "/opt/homebrew/opt/libarchive/bin",
         "/opt/homebrew/bin",
