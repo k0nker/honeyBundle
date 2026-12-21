@@ -266,6 +266,92 @@ struct ArchiveWriterTests {
         #expect(try listedPaths(fresh) == ["payload.txt"])
     }
 
+    /// Container creation flows through the same rebuild-plan path:
+    /// xorriso writes an ISO from the staging directory with clean
+    /// relative entry paths.
+    @Test func createIsoWithXorrisoRebuildPlan() throws {
+        guard let xorriso = ["/opt/homebrew/bin/xorriso", "/usr/local/bin/xorriso"]
+            .first(where: { FileManager.default.isExecutableFile(atPath: $0) }),
+              let sevenZip = sevenZipPath() else { return }
+        _ = sevenZip
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let payload = dir.appendingPathComponent("notes.txt")
+        try "container payload".write(to: payload, atomically: true, encoding: .utf8)
+
+        let plan = ArchiveRebuildPlan(targetFormat: .iso,
+                                      tool: ToolCatalog.xorriso,
+                                      options: OperationOptions(isoVolumeID: "ZIMZIP"))
+        let destination = dir.appendingPathComponent("disc.iso")
+        let saved = try ArchiveWriter().apply(
+            mutations: [.add(sourceURL: payload, targetPath: "notes.txt")],
+            to: destination,
+            rebuildPlan: plan)
+        #expect(saved == destination)
+
+        let paths = try listedPaths(destination)
+        #expect(paths.contains("notes.txt"))
+    }
+
+    /// Editing an existing ISO: the rebuild's unpack step must go through
+    /// xorriso (the project's ISO manager), not 7-Zip.
+    @Test func editIsoInPlaceUnpacksWithXorriso() throws {
+        guard ["/opt/homebrew/bin/xorriso", "/usr/local/bin/xorriso"]
+            .contains(where: { FileManager.default.isExecutableFile(atPath: $0) }),
+              sevenZipPath() != nil else { return }
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let notes = dir.appendingPathComponent("notes.txt")
+        try "container payload".write(to: notes, atomically: true, encoding: .utf8)
+        let iso = dir.appendingPathComponent("disc.iso")
+
+        let plan = ArchiveRebuildPlan(targetFormat: .iso,
+                                      tool: ToolCatalog.xorriso,
+                                      options: OperationOptions(isoVolumeID: "ZIMZIP"))
+        _ = try ArchiveWriter().apply(
+            mutations: [.add(sourceURL: notes, targetPath: "notes.txt")],
+            to: iso, rebuildPlan: plan)
+
+        // Now edit the ISO in place: unpack with xorriso, add one file.
+        let extra = dir.appendingPathComponent("extra.txt")
+        try "second payload".write(to: extra, atomically: true, encoding: .utf8)
+        let saved = try ArchiveWriter().apply(
+            mutations: [.add(sourceURL: extra, targetPath: "extra.txt")],
+            to: iso, rebuildPlan: plan)
+        #expect(saved == iso)
+
+        let paths = try listedPaths(iso)
+        #expect(paths.contains("notes.txt"))
+        #expect(paths.contains("extra.txt"))
+    }
+
+    /// SquashFS creation: mksquashfs takes the staging directory as its
+    /// source and refuses to append, so the writer rebuilds into a fresh
+    /// work directory each time.
+    @Test func createSquashfsWithMksquashfsRebuildPlan() throws {
+        guard let mksquashfs = ["/opt/homebrew/bin/mksquashfs", "/usr/local/bin/mksquashfs"]
+            .first(where: { FileManager.default.isExecutableFile(atPath: $0) }),
+              let sevenZip = sevenZipPath() else { return }
+        _ = mksquashfs
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let payload = dir.appendingPathComponent("notes.txt")
+        try "squashfs payload".write(to: payload, atomically: true, encoding: .utf8)
+
+        let plan = ArchiveRebuildPlan(targetFormat: .squashfs,
+                                      tool: ToolCatalog.mksquashfs,
+                                      options: OperationOptions())
+        let destination = dir.appendingPathComponent("disc.squashfs")
+        let saved = try ArchiveWriter().apply(
+            mutations: [.add(sourceURL: payload, targetPath: "notes.txt")],
+            to: destination,
+            rebuildPlan: plan)
+        #expect(saved == destination)
+
+        let paths = try listedPaths(destination)
+        #expect(paths.contains("notes.txt"))
+    }
+
     /// Editing without a rebuild plan still requires the original file.
     @Test func editingMissingArchiveWithoutPlanFails() throws {
         let dir = try makeTempDir()

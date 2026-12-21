@@ -119,7 +119,8 @@ public enum ArchiveCapabilities {
 
         t[.iso] = [
             "xorriso": Entry(allOps),
-            // 7zz reads ISO/UDF (-tiso/-tudf); it cannot write ISO.
+            // 7zz reads ISO/UDF (-tiso/-tudf); it cannot write ISO and
+            // is only reached as a reader when xorriso is not installed.
             "7z": Entry([.list, .extract]),
         ]
 
@@ -166,7 +167,10 @@ public enum ArchiveCapabilities {
             "7z": Entry([.list, .extract]),
         ]
         t[.aar] = [
-            "aa": Entry([], customSummary: "List, extract, create, append, verify"),
+            // `aa append` is unreliable (path-normalization failures), so
+            // modifying an .aar always goes through the rebuild path.
+            "aa": Entry([.list, .extract, .create, .test],
+                        customSummary: "List, extract, create, verify"),
         ]
 
         t[.wim] = [

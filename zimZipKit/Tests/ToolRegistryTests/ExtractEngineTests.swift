@@ -32,6 +32,13 @@ struct ExtractEngineCommandTests {
         #expect(Self.unzip(.skip) == ["/tmp/a.zip", "-d", "/tmp/out", "-n"])
     }
 
+    @Test func xorrisoArgsEnablesImageToDiskAndExtractsRoot() {
+        let args = ExtractEngine.xorrisoArgs(archive: "/tmp/a.iso",
+                                             destination: "/tmp/out")
+        #expect(args == ["-osirrox", "on", "-indev", "/tmp/a.iso",
+                         "-extract", "/", "/tmp/out"])
+    }
+
     @Test func tarArgsModes() {
         #expect(Self.tar(.ask) == ["-x", "-v", "-f", "/tmp/a.tar", "-C", "/tmp/out"])
         #expect(Self.tar(.skip)
@@ -55,6 +62,20 @@ struct ProgressObservationTests {
         #expect(current == "readme.txt")
         ArchiveEngineObserve.observe("50%", &done, &current, &percent)
         #expect(percent == 50)
+    }
+
+    @Test func aaLinesTrackedPerTopLevelEntry() {
+        var done = 0
+        var current: String?
+        var percent: Double?
+        let family = ExtractEngine.ToolFamily.aa
+        ExtractEngine.observe(line: "a.txt", family: family,
+                              filesDone: &done, currentFile: &current, percent: &percent)
+        #expect(done == 1)
+        #expect(current == "a.txt")
+        ExtractEngine.observe(line: "", family: family,
+                              filesDone: &done, currentFile: &current, percent: &percent)
+        #expect(done == 1)
     }
 
     @Test func unzipVerbsTracked() {

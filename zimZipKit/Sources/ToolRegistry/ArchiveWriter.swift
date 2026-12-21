@@ -58,6 +58,13 @@ public enum ArchiveWriteError: Error, LocalizedError, Equatable {
 /// or at a "Save As" destination. The original is never mutated in place.
 public struct ArchiveWriter: Sendable {
 
+    /// Formats whose binaries cannot mutate an existing archive in place
+    /// (no 7z/bsdtar entry-point edit): ISO, Apple Archive, WIM,
+    /// SquashFS, CPIO, and AR/deb. Saves to these formats always take
+    /// the rebuild path, even when the options pane is untouched.
+    public static let rebuildOnlyFormats: Set<ArchiveFormat> =
+        [.iso, .aar, .wim, .squashfs, .cpio, .arDeb]
+
     private let registry: ToolRegistry
     private let runner: ProcessRunner
     private let stripMacOSFiles: Bool
@@ -138,6 +145,15 @@ public struct ArchiveWriter: Sendable {
                       rebuildPlan: ArchiveRebuildPlan? = nil) throws -> URL {
         guard !mutations.isEmpty || rebuildPlan != nil else {
             throw ArchiveWriteError.emptyMutations
+        }
+        // Defensive: container formats without an in-place edit path must
+        // arrive with a rebuild plan (ExploreModel forces one).
+        if rebuildPlan == nil,
+           let format = ArchiveFormat.format(forFileName: archiveURL.lastPathComponent),
+           Self.rebuildOnlyFormats.contains(format) {
+            throw ArchiveWriteError.failed(
+                "'\(format.displayName)' archives can only be saved by "
+                + "rebuilding — the in-place path is not available.")
         }
         // A rebuild plan may target a file that does not exist yet — that
         // is the New Archive flow (create from scratch). Editing an
@@ -261,17 +277,37 @@ public struct ArchiveWriter: Sendable {
 
         // Extraction always goes through 7z — it sees through the tar.*
         // compression wrappers and every other supported read format.
-        // A missing original means a brand-new archive: staging simply
-        // starts empty and the mutations alone fill it.
+        // Two exceptions: ISO, where xorriso is the project's ISO
+        // manager, and Apple Archive, where 7zz cannot open .aar at all
+        // and Apple's own binary unpacks it. A missing original means a
+        // brand-new archive: staging simply starts empty and the
+        // mutations alone fill it.
         if fileManager.fileExists(atPath: archiveURL.path) {
-            guard let sevenZip = registry.locate(ToolCatalog.sevenZip) else {
-                throw ArchiveWriteError.missingSevenZip
+            let extractArguments: (executable: String, args: [String])
+            if originalFormat == .aar {
+                guard let aa = registry.locate(ToolCatalog.aa) else {
+                    throw ArchiveWriteError.failed(
+                        "The Apple Archive tool (aa) is not installed.")
+                }
+                extractArguments = (aa.path,
+                                    ["extract", "-i", archiveURL.path,
+                                     "-d", stagingDir.path])
+            } else if originalFormat == .iso,
+                      let xorriso = registry.locate(ToolCatalog.xorriso) {
+                extractArguments = (xorriso.path,
+                                    ["-osirrox", "on", "-indev", archiveURL.path,
+                                     "-extract", "/", stagingDir.path])
+            } else {
+                guard let sevenZip = registry.locate(ToolCatalog.sevenZip) else {
+                    throw ArchiveWriteError.missingSevenZip
+                }
+                extractArguments = (sevenZip.path,
+                                    ["x", "-y", "-o" + stagingDir.path,
+                                     archiveURL.path])
             }
             do {
-                let extract = try runner.run(executable: sevenZip.path,
-                                             arguments: ["x", "-y",
-                                                         "-o" + stagingDir.path,
-                                                         archiveURL.path],
+                let extract = try runner.run(executable: extractArguments.executable,
+                                             arguments: extractArguments.args,
                                              timeout: .seconds(600))
                 guard extract.succeeded else {
                     throw ArchiveWriteError.failed(
@@ -369,6 +405,86 @@ public struct ArchiveWriter: Sendable {
             }
             try runTool(path: installed.path, arguments: arguments,
                         currentDirectory: stagingDir,
+                        action: "re-create '\(outputName)'")
+        case ToolCatalog.xorriso.id:
+            guard let arguments = ArchiveOptionCommand.xorrisoArguments(
+                    format: plan.targetFormat,
+                    output: output.path,
+                    inputs: topLevelNames,
+                    options: plan.options) else {
+                throw ArchiveWriteError.failed(
+                    "\(plan.tool.displayName) cannot create "
+                    + plan.targetFormat.displayName + " archives.")
+            }
+            try runTool(path: installed.path, arguments: arguments,
+                        currentDirectory: stagingDir,
+                        action: "re-create '\(outputName)'")
+        case ToolCatalog.cpio.id:
+            // bsdcpio does not recurse into directory arguments; bsdtar
+            // writes cpio dialects recursively (see cpioArguments).
+            guard let tar = registry.locate(ToolCatalog.tar),
+                  let arguments = ArchiveOptionCommand.cpioArguments(
+                    format: plan.targetFormat,
+                    output: output.path,
+                    inputs: topLevelNames,
+                    options: plan.options) else {
+                throw ArchiveWriteError.failed(
+                    "\(plan.tool.displayName) cannot create "
+                    + plan.targetFormat.displayName + " archives.")
+            }
+            try runTool(path: tar.path, arguments: arguments,
+                        currentDirectory: stagingDir,
+                        action: "re-create '\(outputName)'")
+        case ToolCatalog.ar.id:
+            guard let arguments = ArchiveOptionCommand.arArguments(
+                    output: output.path,
+                    inputs: topLevelNames,
+                    options: plan.options) else {
+                throw ArchiveWriteError.failed(
+                    "\(plan.tool.displayName) cannot create "
+                    + plan.targetFormat.displayName + " archives.")
+            }
+            try runTool(path: installed.path, arguments: arguments,
+                        currentDirectory: stagingDir,
+                        action: "re-create '\(outputName)'")
+        case ToolCatalog.aa.id:
+            guard let arguments = ArchiveOptionCommand.aaArguments(
+                    format: plan.targetFormat,
+                    output: output.path,
+                    inputs: topLevelNames,
+                    options: plan.options) else {
+                throw ArchiveWriteError.failed(
+                    "\(plan.tool.displayName) cannot create "
+                    + plan.targetFormat.displayName + " archives.")
+            }
+            try runTool(path: installed.path, arguments: arguments,
+                        currentDirectory: stagingDir,
+                        action: "re-create '\(outputName)'")
+        case ToolCatalog.mksquashfs.id:
+            guard let arguments = ArchiveOptionCommand.squashfsArguments(
+                    format: plan.targetFormat,
+                    output: output.path,
+                    source: stagingDir.path,
+                    options: plan.options) else {
+                throw ArchiveWriteError.failed(
+                    "\(plan.tool.displayName) cannot create "
+                    + plan.targetFormat.displayName + " archives.")
+            }
+            try runTool(path: installed.path, arguments: arguments,
+                        currentDirectory: workDir,
+                        action: "re-create '\(outputName)'")
+        case ToolCatalog.wimlib.id:
+            guard let arguments = ArchiveOptionCommand.wimArguments(
+                    format: plan.targetFormat,
+                    output: output.path,
+                    source: stagingDir.path,
+                    options: plan.options) else {
+                throw ArchiveWriteError.failed(
+                    "\(plan.tool.displayName) cannot create "
+                    + plan.targetFormat.displayName + " archives.")
+            }
+            try runTool(path: installed.path, arguments: arguments,
+                        currentDirectory: workDir,
                         action: "re-create '\(outputName)'")
         default:
             // Dedicated stream compressor: compress the single entry.

@@ -445,7 +445,7 @@ final class WelcomeModel: ObservableObject {
         panel.canCreateDirectories = true
         panel.message = "Choose a .zimpkg project to open."
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        reportStatus("Opening \(url.lastPathComponent) — the project editor arrives in Milestone 3.")
+        reportStatus("Opening \(url.lastPathComponent) — the project editor arrives in Milestone 5.")
     }
 
     func newPackageProject() {
@@ -454,13 +454,13 @@ final class WelcomeModel: ObservableObject {
         panel.message = "Choose where to create the new package project."
         panel.prompt = "Create"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        reportStatus("Creating \(url.lastPathComponent) — package project creation arrives in Milestone 3.")
+        reportStatus("Creating \(url.lastPathComponent) — package project creation arrives in Milestone 5.")
     }
 
     func explorePackage() {
         guard let url = PackageProjectFlow.pickPackage(
                 prompt: "Choose a package to inspect.") else { return }
-        reportStatus("Inspecting \(url.lastPathComponent) — the package browser arrives in Milestone 3.")
+        reportStatus("Inspecting \(url.lastPathComponent) — the package browser arrives in Milestone 5.")
     }
 
     func clonePackage() {
@@ -468,7 +468,7 @@ final class WelcomeModel: ObservableObject {
                 prompt: "Choose a package to clone into a project.") else { return }
         // §1.9: cloning always asks where the .zimpkg project folder is stored.
         guard let destination = PackageProjectFlow.askCloneDestination(for: pkg) else { return }
-        reportStatus("Cloning \(pkg.lastPathComponent) into \(destination.path) — package cloning arrives in Milestone 3.")
+        reportStatus("Cloning \(pkg.lastPathComponent) into \(destination.path) — package cloning arrives in Milestone 5.")
     }
 
     func createArchive() {
@@ -481,13 +481,9 @@ final class WelcomeModel: ObservableObject {
             : "Choose where to create the \(format.displayName) archive containing \(stagedFiles.count) items."
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
-        // Container formats are not writer-creatable yet — say so honestly
-        // instead of opening a builder whose Save could never finish.
         guard Self.writerSupportedCreateIDs.contains(format.id),
               let archiveFormat = Self.archiveFormat(forCreateID: format.id) else {
             showCreateSheet = false
-            reportStatus("Creating \(format.displayName) archives arrives with the "
-                + "container writers — pick 7z, zip, or a tar format for now.")
             return
         }
 
@@ -508,11 +504,12 @@ final class WelcomeModel: ObservableObject {
                                                    initialFiles: initialFiles)
     }
 
-    /// Create-sheet ids the ArchiveWriter can create from scratch today.
-    /// Container formats (iso, aar, wim, squashfs, cpio, ar) arrive with
-    /// the container writers.
+    /// Create-sheet ids the ArchiveWriter can create from scratch:
+    /// classic archives plus the container writers (xorriso ISO, Apple
+    /// Archive, WIM, SquashFS, CPIO, ar/deb).
     static let writerSupportedCreateIDs: Set<String> =
-        ["7z", "zip", "tar", "targz", "tarbz2", "tarxz", "tarzst"]
+        ["7z", "zip", "tar", "targz", "tarbz2", "tarxz", "tarzst",
+         "iso", "aar", "wim", "squashfs", "cpio", "ar"]
 
     /// Maps a create-sheet option id to its ArchiveFormat. The ids use the
     /// shell-friendly spelling ("targz") while ArchiveFormat rawValues use

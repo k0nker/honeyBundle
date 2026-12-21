@@ -124,7 +124,7 @@ final class QuickActionJobRouter {
             return
         case .inspectPackage:
             present(title: "Inspect Package",
-                    message: "Inspect \(names). The package browser arrives in Milestone 3.")
+                    message: "Inspect \(names). The package browser arrives in Milestone 5.")
         case .clonePackage:
             clonePackage(files: job.files)
             return
@@ -273,7 +273,7 @@ final class QuickActionJobRouter {
         NSApp.activate(ignoringOtherApps: true)
         guard let destination = PackageProjectFlow.askCloneDestination(for: pkg) else { return }
         present(title: "Clone Package",
-                message: "Clone \(pkg.lastPathComponent) into \(destination.path). Package cloning arrives in Milestone 3.")
+                message: "Clone \(pkg.lastPathComponent) into \(destination.path). Package cloning arrives in Milestone 5.")
     }
 
     // Defers auto-quit so in-flight handoffs started just before the quit

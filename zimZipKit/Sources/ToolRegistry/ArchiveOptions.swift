@@ -21,6 +21,9 @@ public enum ToolOptionKey: String, Sendable, Hashable, CaseIterable {
     case excludedPaths
     case tarFormat
     case blockSize
+    case isoVolumeID
+    case joliet
+    case compressionAlgorithm
 }
 
 // MARK: - Descriptors
@@ -42,8 +45,10 @@ public struct ToolOption: Sendable, Hashable, Identifiable {
         case toggle
         /// Password entry; kept in memory only, never persisted.
         case secureText
-        /// Fixed choice list (encryption method, tar format).
+        /// Fixed choice list (encryption method, tar format, algorithm).
         case menu([String])
+        /// Single-line free text (ISO volume identifier).
+        case text
         /// Byte-denominated size picker (dictionary, volume).
         case byteSizes([Int64])
         /// Free-form list of exclude patterns.
@@ -90,6 +95,13 @@ public struct OperationOptions: Sendable, Equatable {
     public var tarFormat: String?
     /// tar block size in 512-byte records.
     public var blockSize: Int?
+    /// ISO 9660 volume identifier (xorriso `-volid`).
+    public var isoVolumeID: String?
+    /// Enable the Joliet filename extension on ISOs (xorriso `-joliet`).
+    public var joliet: Bool?
+    /// Container compression algorithm name, passed through verbatim
+    /// (`aa -a`, mksquashfs `-comp`, wimlib `--compress`).
+    public var compressionAlgorithm: String?
 
     public init(compressionLevel: Int? = nil,
                 solid: Bool? = nil,
@@ -104,7 +116,10 @@ public struct OperationOptions: Sendable, Equatable {
                 junkPaths: Bool? = nil,
                 excludedPaths: [String] = [],
                 tarFormat: String? = nil,
-                blockSize: Int? = nil) {
+                blockSize: Int? = nil,
+                isoVolumeID: String? = nil,
+                joliet: Bool? = nil,
+                compressionAlgorithm: String? = nil) {
         self.compressionLevel = compressionLevel
         self.solid = solid
         self.headerEncryption = headerEncryption
@@ -119,6 +134,9 @@ public struct OperationOptions: Sendable, Equatable {
         self.excludedPaths = excludedPaths
         self.tarFormat = tarFormat
         self.blockSize = blockSize
+        self.isoVolumeID = isoVolumeID
+        self.joliet = joliet
+        self.compressionAlgorithm = compressionAlgorithm
     }
 
     /// True when every field is nil/empty — the tool-default invocation.
@@ -143,7 +161,12 @@ public struct OperationOptions: Sendable, Equatable {
             junkPaths: offered.contains(.junkPaths) ? junkPaths : nil,
             excludedPaths: offered.contains(.excludedPaths) ? excludedPaths : [],
             tarFormat: offered.contains(.tarFormat) ? tarFormat : nil,
-            blockSize: offered.contains(.blockSize) ? blockSize : nil)
+            blockSize: offered.contains(.blockSize) ? blockSize : nil,
+            isoVolumeID: offered.contains(.isoVolumeID) ? isoVolumeID : nil,
+            joliet: offered.contains(.joliet) ? joliet : nil,
+            compressionAlgorithm:
+                offered.contains(.compressionAlgorithm)
+                    ? compressionAlgorithm : nil)
     }
 }
 
@@ -201,6 +224,44 @@ public enum OptionSchema {
             return [compressionLevelOption(0...9,
                         hint: "7-Zip compresses single files through its "
                             + "generic codec pipeline.")]
+        case (.iso, "xorriso"):
+            return isoOptions
+        case (.aar, "aa"):
+            return [
+                ToolOption(key: .compressionAlgorithm,
+                           label: "Compression",
+                           hint: "Apple Archive codec (`aa -a`).",
+                           control: .menu(aaAlgorithms)),
+                ToolOption(key: .threads, label: "Threads",
+                           control: .level(1, 64)),
+            ]
+        case (.wim, "wimlib"):
+            return [
+                ToolOption(key: .compressionAlgorithm,
+                           label: "Compression",
+                           hint: "wimlib `--compress` mode; default LZX.",
+                           control: .menu(wimAlgorithms)),
+                ToolOption(key: .threads, label: "Threads",
+                           control: .level(1, 64)),
+            ]
+        case (.squashfs, "mksquashfs"):
+            return [
+                ToolOption(key: .compressionAlgorithm,
+                           label: "Compression",
+                           hint: "SquashFS compressor (`-comp`); default gzip.",
+                           control: .menu(squashfsAlgorithms)),
+                ToolOption(key: .blockSize, label: "Block size",
+                           hint: "SquashFS block size in bytes (`-b`).",
+                           control: .byteSizes([65_536, 131_072, 262_144,
+                                                1_048_576])),
+            ]
+        case (.cpio, "cpio"):
+            return [
+                ToolOption(key: .tarFormat, label: "Header format",
+                           hint: "cpio header dialect (`newc` is SVR4, "
+                               + "the universal modern choice).",
+                           control: .menu(cpioFormats)),
+            ]
         default:
             return []
         }
@@ -225,6 +286,27 @@ public enum OptionSchema {
     private static let encryptionMethodOption = ToolOption(
         key: .encryptionMethod, label: "Encryption method",
         control: .menu(["AES-256", "AES-192", "AES-128", "Plain"]))
+
+    private static let isoOptions: [ToolOption] = [
+        ToolOption(key: .isoVolumeID, label: "Volume name",
+                   hint: "ISO 9660 volume identifier (xorriso `-volid`).",
+                   control: .text),
+        ToolOption(key: .joliet, label: "Joliet filenames",
+                   hint: "Windows-friendly long filenames (on by default "
+                       + "in xorriso).",
+                   control: .toggle),
+    ]
+
+    static let aaAlgorithms = ["lzfse", "lzma", "lz4", "lzraven",
+                               "zlib", "lzbitmap", "raw"]
+
+    static let wimAlgorithms = ["none", "xpress", "maximum",
+                                "wimlib:lzma", "wimlib:deflate"]
+
+    static let squashfsAlgorithms = ["gzip", "lzo", "lz4", "xz", "zstd",
+                                     "bzip2", "lzma", "deflate"]
+
+    static let cpioFormats = ["newc", "odc", "pwb", "bin"]
 
     private static let sevenZipFormatOptions: [ToolOption] = [
         compressionLevelOption(0...9),
@@ -416,6 +498,109 @@ public enum ArchiveOptionCommand {
         }
         args.append(contentsOf: ["-f", output])
         args.append(contentsOf: inputs)
+        return args
+    }
+
+    /// xorriso ISO creation. xorriso's `-add` is greedy — it consumes
+    /// every following argument — so all session options must precede the
+    /// input paths, and `-commit` must come before `-add`. Run with the
+    /// staging directory as cwd so `-add .` records clean relative paths.
+    public static func xorrisoArguments(format: ArchiveFormat,
+                                        output: String,
+                                        inputs: [String],
+                                        options: OperationOptions) -> [String]? {
+        guard format == .iso else { return nil }
+        var args: [String] = ["-outdev", output]
+        if let volid = options.isoVolumeID, !volid.isEmpty {
+            args.append(contentsOf: ["-volid", volid])
+        }
+        if let joliet = options.joliet {
+            args.append(contentsOf: ["-joliet", joliet ? "on" : "off"])
+        }
+        args.append(contentsOf: ["-commit", "-add"])
+        args.append(contentsOf: inputs.isEmpty ? ["."] : inputs)
+        return args
+    }
+
+    /// CPIO creation via bsdtar. macOS's bsdcpio does not recurse into
+    /// directories given as arguments, so creation goes through
+    /// libarchive (`--format <dialect>`), which walks trees recursively.
+    /// The "bin" menu value maps to libarchive's plain `cpio` dialect.
+    public static func cpioArguments(format: ArchiveFormat,
+                                     output: String,
+                                     inputs: [String],
+                                     options: OperationOptions) -> [String]? {
+        guard format == .cpio else { return nil }
+        var header = options.tarFormat ?? "newc"
+        if header == "bin" { header = "cpio" }
+        var args = ["--format", header, "-cf", output]
+        args.append(contentsOf: inputs)
+        return args
+    }
+
+    /// ar archive. `-rc` replaces members without `-rcs`'s symbol-table
+    /// pass — ranlib warns noisily on non-Mach-O members (deb data).
+    public static func arArguments(output: String,
+                                   inputs: [String],
+                                   options: OperationOptions) -> [String]? {
+        var args = ["-rc", output]
+        args.append(contentsOf: inputs)
+        return args
+    }
+
+    /// Apple Archive creation. Run with the staging directory as cwd:
+    /// `aa archive -d .` captures the contents recursively with clean
+    /// relative paths (`aa append` is unreliable, so modification is
+    /// always a rebuild).
+    public static func aaArguments(format: ArchiveFormat,
+                                   output: String,
+                                   inputs: [String],
+                                   options: OperationOptions) -> [String]? {
+        guard format == .aar else { return nil }
+        var args = ["archive", "-d", ".", "-o", output]
+        if let algo = options.compressionAlgorithm, !algo.isEmpty {
+            args.append(contentsOf: ["-a", algo])
+        }
+        if let threads = options.threads {
+            args.append(contentsOf: ["-t", String(threads)])
+        }
+        return args
+    }
+
+    /// mksquashfs creation. `source` is the staging directory; entries
+    /// are stored relative to it. The output file must not exist yet.
+    public static func squashfsArguments(format: ArchiveFormat,
+                                         output: String,
+                                         source: String,
+                                         options: OperationOptions) -> [String]? {
+        guard format == .squashfs else { return nil }
+        var args = [source, output, "-noappend"]
+        if let algo = options.compressionAlgorithm, !algo.isEmpty {
+            args.append(contentsOf: ["-comp", algo])
+        }
+        if let block = options.blockSize {
+            args.append(contentsOf: ["-b", String(block)])
+        }
+        return args
+    }
+
+    /// wimlib-imagex capture. `source` is the staging directory; the
+    /// single image is named "zimZip". `--unix-data` preserves Unix
+    /// permissions and modification times. The output file must not
+    /// exist yet.
+    public static func wimArguments(format: ArchiveFormat,
+                                    output: String,
+                                    source: String,
+                                    options: OperationOptions) -> [String]? {
+        guard format == .wim else { return nil }
+        var args = ["capture", source, output, "zimZip"]
+        if let algo = options.compressionAlgorithm, !algo.isEmpty {
+            args.append(contentsOf: ["--compress=" + algo])
+        }
+        if let threads = options.threads {
+            args.append(contentsOf: ["--threads=" + String(threads)])
+        }
+        args.append("--unix-data")
         return args
     }
 

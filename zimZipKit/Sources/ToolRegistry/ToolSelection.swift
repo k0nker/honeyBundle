@@ -63,8 +63,8 @@ public enum FormatToolSupport {
     /// - RAR is The Unarchiver's exclusive domain (proprietary format).
     /// - tar variants default to bsdtar: it sees through the compression
     ///   layer to the tar inside, while 7-Zip only strips the outer layer.
-    /// - ISO lists xorriso per the project's ISO policy, with 7-Zip as the
-    ///   interim reading path (xorriso extraction wiring is pending).
+    /// - ISO is xorriso's exclusive domain per the project's ISO policy;
+    ///   7-Zip can only list/extract it and serves as a fallback reader.
     /// - Standalone streams default to 7-Zip with the format's dedicated
     ///   decompressor as the alternative.
     public static func tools(for format: ArchiveFormat) -> [ToolDescriptor] {

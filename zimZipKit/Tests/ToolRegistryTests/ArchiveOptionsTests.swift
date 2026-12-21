@@ -173,6 +173,94 @@ struct ArchiveOptionCommandTests {
         #expect(ArchiveOptionCommand.encryptionMethodToken("nonsense") == "aes-256")
     }
 
+    @Test func xorrisoPutsPathsLastWithCommitBeforeAdd() {
+        var opts = OperationOptions()
+        opts.isoVolumeID = "ZIMZIP"
+        opts.joliet = true
+        #expect(ArchiveOptionCommand.xorrisoArguments(
+            format: .iso, output: "out.iso", inputs: ["a", "b"], options: opts)
+            == ["-outdev", "out.iso", "-volid", "ZIMZIP", "-joliet", "on",
+                "-commit", "-add", "a", "b"])
+        // No inputs: capture the staging cwd itself, still last.
+        #expect(ArchiveOptionCommand.xorrisoArguments(
+            format: .iso, output: "o.iso", inputs: [], options: OperationOptions())
+            == ["-outdev", "o.iso", "-commit", "-add", "."])
+    }
+
+    @Test func cpioMapsBinToLibarchiveDialect() {
+        var opts = OperationOptions()
+        opts.tarFormat = "newc"
+        #expect(ArchiveOptionCommand.cpioArguments(
+            format: .cpio, output: "out.cpio", inputs: ["a"], options: opts)
+            == ["--format", "newc", "-cf", "out.cpio", "a"])
+        opts.tarFormat = "bin"
+        #expect(ArchiveOptionCommand.cpioArguments(
+            format: .cpio, output: "out.cpio", inputs: [], options: opts)
+            == ["--format", "cpio", "-cf", "out.cpio"])
+    }
+
+    @Test func arSkipsSymbolTablePass() {
+        #expect(ArchiveOptionCommand.arArguments(
+            output: "out.a", inputs: ["a.o", "b.o"], options: OperationOptions())
+            == ["-rc", "out.a", "a.o", "b.o"])
+    }
+
+    @Test func aaCapturesCwdWithOptionalAlgorithm() {
+        var opts = OperationOptions()
+        opts.compressionAlgorithm = "lzma"
+        opts.threads = 4
+        #expect(ArchiveOptionCommand.aaArguments(
+            format: .aar, output: "out.aar", inputs: [], options: opts)
+            == ["archive", "-d", ".", "-o", "out.aar", "-a", "lzma", "-t", "4"])
+        #expect(ArchiveOptionCommand.aaArguments(
+            format: .aar, output: "o.aar", inputs: [], options: OperationOptions())
+            == ["archive", "-d", ".", "-o", "o.aar"])
+    }
+
+    @Test func squashfsRequiresNonexistentOutputFlag() {
+        var opts = OperationOptions()
+        opts.compressionAlgorithm = "zstd"
+        opts.blockSize = 131072
+        #expect(ArchiveOptionCommand.squashfsArguments(
+            format: .squashfs, output: "out.squashfs", source: "/stage", options: opts)
+            == ["/stage", "out.squashfs", "-noappend", "-comp", "zstd", "-b", "131072"])
+    }
+
+    @Test func wimCaptureNamesImageAndPreservesUnixData() {
+        var opts = OperationOptions()
+        opts.compressionAlgorithm = "maximum"
+        opts.threads = 2
+        #expect(ArchiveOptionCommand.wimArguments(
+            format: .wim, output: "out.wim", source: "/stage", options: opts)
+            == ["capture", "/stage", "out.wim", "zimZip",
+                "--compress=maximum", "--threads=2", "--unix-data"])
+        #expect(ArchiveOptionCommand.wimArguments(
+            format: .wim, output: "o.wim", source: "s", options: OperationOptions())
+            == ["capture", "s", "o.wim", "zimZip", "--unix-data"])
+    }
+
+    @Test func containerSchemasOfferExpectedKeys() {
+        let isoKeys = Set(OptionSchema.schemas(for: .iso, toolID: "xorriso").map(\.key))
+        #expect(isoKeys == [.isoVolumeID, .joliet])
+        let aarKeys = Set(OptionSchema.schemas(for: .aar, toolID: "aa").map(\.key))
+        #expect(aarKeys == [.compressionAlgorithm, .threads])
+        let wimKeys = Set(OptionSchema.schemas(for: .wim, toolID: "wimlib").map(\.key))
+        #expect(wimKeys == [.compressionAlgorithm, .threads])
+        let sqfsKeys = Set(OptionSchema.schemas(for: .squashfs, toolID: "mksquashfs").map(\.key))
+        #expect(sqfsKeys == [.compressionAlgorithm, .blockSize])
+        let cpioKeys = Set(OptionSchema.schemas(for: .cpio, toolID: "cpio").map(\.key))
+        #expect(cpioKeys == [.tarFormat])
+    }
+
+    @Test func containerFormatGuardsRejectWrongFormats() {
+        #expect(ArchiveOptionCommand.xorrisoArguments(
+            format: .zip, output: "o", inputs: [], options: OperationOptions()) == nil)
+        #expect(ArchiveOptionCommand.cpioArguments(
+            format: .iso, output: "o", inputs: [], options: OperationOptions()) == nil)
+        #expect(ArchiveOptionCommand.aaArguments(
+            format: .zip, output: "o", inputs: [], options: OperationOptions()) == nil)
+    }
+
     @Test func restrictedStripsUnsupportedKeys() {
         var opts = OperationOptions()
         opts.password = "pw"

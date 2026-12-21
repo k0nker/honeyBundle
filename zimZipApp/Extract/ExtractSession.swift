@@ -115,8 +115,10 @@ final class ExtractSession: ObservableObject {
         passwordHint = nil
 
         let engine = self.engine
+        let lister = self.lister
         let cancelFlag = self.cancelFlag
         let mode = existingFileMode
+        let useNamedFolder = self.useNamedFolder
         let passwordValue = password.isEmpty ? nil : password
 
         workTask = Task.detached(priority: .utility) { [weak self] in
@@ -125,24 +127,51 @@ final class ExtractSession: ObservableObject {
             var failureMessage: String?
             var failureIsPasswordRelated = false
 
-            for (archive, destination, replaceExisting) in jobs {
-                if cancelFlag.isCancelled { break }
-                let scoped = destination.startAccessingSecurityScopedResource()
-                // Deferred to the end of this loop iteration (the previous
-                // placement made the defer the last statement of the `if`,
-                // so it ran immediately).
-                defer {
-                    if scoped { destination.stopAccessingSecurityScopedResource() }
+            // Pre-flight disk check: warn (and offer to continue) when a
+            // destination volume would drop below the 5 GB reserve after
+            // extraction. Capacity is purgeable-aware — see tightSpace.
+            let tight = Self.tightSpace(
+                jobs: jobs, lister: lister,
+                reserveBytes: 5 * 1024 * 1024 * 1024)
+            if !tight.isEmpty {
+                let proceed = await MainActor.run { [weak self] in
+                    self?.askAboutTightSpace(tight) ?? false
                 }
-                do {
-                    // "Replace" choice: clear the colliding folder first so
-                    // the extraction lands in a clean directory.
-                    if replaceExisting {
-                        try FileManager.default.removeItem(at: destination)
+                if !proceed {
+                    await MainActor.run { [weak self] in
+                        guard let self else { return }
+                        self.phase = .finished
+                        self.resultSummary = "Extraction cancelled."
+                        self.onFinished?(false)
                     }
+                    return
+                }
+            }
+
+            // Staged extraction: every archive lands in a private temp
+            // folder first and is moved into place only after its job
+            // extracts cleanly. A cancel or failure therefore never
+            // touches the destination — the standard atomic-extract
+            // practice.
+            let fm = FileManager.default
+            let stagingRoot = fm.temporaryDirectory.appendingPathComponent(
+                "zimZip-extract-\(UUID().uuidString)", isDirectory: true)
+            do {
+                try fm.createDirectory(at: stagingRoot,
+                                       withIntermediateDirectories: true)
+            } catch {
+                failureMessage = "Could not create a temporary staging folder."
+            }
+            defer { try? fm.removeItem(at: stagingRoot) }
+
+            for (index, job) in jobs.enumerated() where failureMessage == nil {
+                if cancelFlag.isCancelled { break }
+                let jobStaging = stagingRoot.appendingPathComponent(
+                    "item-\(index)", isDirectory: true)
+                do {
                     let report = try engine.extract(
-                        ExtractRequest(archiveURL: archive,
-                                       destinationURL: destination,
+                        ExtractRequest(archiveURL: job.archive,
+                                       destinationURL: jobStaging,
                                        existingFileMode: mode,
                                        password: passwordValue),
                         progress: { update in
@@ -152,7 +181,34 @@ final class ExtractSession: ObservableObject {
                         },
                         shouldCancel: { cancelFlag.isCancelled })
                     totalFiles += report.filesExtracted
-                    lastDestination = destination
+
+                    // First moment the destination is touched: move the
+                    // staged tree into place, honoring the file-exists
+                    // mode and cancel requests along the way.
+                    let scoped = job.destination.startAccessingSecurityScopedResource()
+                    defer {
+                        if scoped { job.destination.stopAccessingSecurityScopedResource() }
+                    }
+                    if useNamedFolder {
+                        // The staged folder becomes the destination folder.
+                        if job.replaceExisting ||
+                                fm.fileExists(atPath: job.destination.path) {
+                            try? fm.removeItem(at: job.destination)
+                        }
+                        try fm.moveItem(at: jobStaging, to: job.destination)
+                    } else {
+                        try await Self.moveStagedEntries(
+                            jobStaging: jobStaging,
+                            into: job.destination,
+                            mode: mode,
+                            cancelFlag: cancelFlag,
+                            askReplacements: { names in
+                                await MainActor.run { [weak self] in
+                                    self?.askReplacementDecision(names)
+                                }
+                            })
+                    }
+                    lastDestination = job.destination
                 } catch let error as ExtractError {
                     if case .cancelled = error { break }
                     failureMessage = error.errorDescription
@@ -162,7 +218,6 @@ final class ExtractSession: ObservableObject {
                 } catch {
                     failureMessage = error.localizedDescription
                 }
-                if failureMessage != nil { break }
             }
 
             await MainActor.run { [weak self] in
@@ -181,7 +236,7 @@ final class ExtractSession: ObservableObject {
                     }
                 } else if cancelFlag.isCancelled {
                     self.phase = .finished
-                    self.resultSummary = "Extraction cancelled."
+                    self.resultSummary = "Extraction cancelled — destination unchanged."
                     self.onFinished?(false)
                 } else {
                     self.phase = .finished
@@ -207,6 +262,144 @@ final class ExtractSession: ObservableObject {
 
     func cancel() {
         cancelFlag.cancel()
+    }
+
+    // MARK: - Staged-extraction helpers
+
+    /// Summarizes destination volumes that would fall below `reserveBytes`
+    /// free after extraction, based on each archive's total uncompressed
+    /// size. Capacity comes from `volumeAvailableCapacityForImportantUsage`
+    /// — the purgeable-aware figure macOS itself uses, unlike the raw free
+    /// space `df`/statfs report. Archives whose listing cannot be read
+    /// (e.g. header-encrypted) contribute no estimate.
+    nonisolated static func tightSpace(
+            jobs: [(archive: URL, destination: URL, replaceExisting: Bool)],
+            lister: ArchiveLister,
+            reserveBytes: Int64) -> [(base: URL, needed: Int64, available: Int64)] {
+        var neededByBase: [String: (url: URL, needed: Int64)] = [:]
+        for job in jobs {
+            guard let size = try? lister.list(job.archive).totalUncompressedSize else { continue }
+            let base = job.destination.deletingLastPathComponent().standardizedFileURL
+            var entry = neededByBase[base.path] ?? (base, 0)
+            entry.needed += size
+            neededByBase[base.path] = entry
+        }
+        var tight: [(base: URL, needed: Int64, available: Int64)] = []
+        for (_, entry) in neededByBase {
+            guard let values = try? entry.url.resourceValues(
+                    forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
+                  let available = values.volumeAvailableCapacityForImportantUsage
+            else { continue }
+            if Int64(available) - entry.needed < reserveBytes {
+                tight.append((entry.url, entry.needed, Int64(available)))
+            }
+        }
+        return tight
+    }
+
+    private func askAboutTightSpace(_ tight: [(base: URL, needed: Int64, available: Int64)]) -> Bool {
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        let lines = tight.map { t in
+            "\(t.base.lastPathComponent) (\(t.base.path)): needs about \(formatter.string(fromByteCount: t.needed)), has \(formatter.string(fromByteCount: t.available)) available"
+        }.joined(separator: "\n")
+        let alert = NSAlert()
+        alert.messageText = "Not enough disk space"
+        alert.informativeText =
+            "Extraction would leave less than 5 GB free on the destination volume:\n\(lines)\n\nCancel the extraction, or continue anyway?"
+        alert.addButton(withTitle: "Cancel")        // default: non-destructive
+        alert.addButton(withTitle: "Continue")
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    /// Moves a job's staged top-level entries into the destination,
+    /// honoring the file-exists mode. `askReplacements` is asked (on the
+    /// main actor) when the mode is `.ask` and collisions exist; it
+    /// returns nil when the user cancels, which aborts the run — files
+    /// already moved stay, files not yet moved stay in staging (which the
+    /// run's cleanup deletes).
+    nonisolated static func moveStagedEntries(
+            jobStaging: URL,
+            into destination: URL,
+            mode: FileExistsMode,
+            cancelFlag: CancelFlag,
+            askReplacements: ([String]) async -> ReplaceDecision?) async throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: destination, withIntermediateDirectories: true)
+        let stagedNames = try fm.contentsOfDirectory(atPath: jobStaging.path)
+
+        var effectiveMode = mode
+        if mode == .ask {
+            let collisions = stagedNames.filter {
+                fm.fileExists(atPath: destination.appendingPathComponent($0).path)
+            }
+            if !collisions.isEmpty {
+                if cancelFlag.isCancelled { throw ExtractError.cancelled }
+                guard let decision = await askReplacements(collisions) else {
+                    throw ExtractError.cancelled
+                }
+                switch decision {
+                case .replace: break
+                case .skip: effectiveMode = .skip
+                case .cancel: throw ExtractError.cancelled
+                }
+            }
+        }
+
+        for name in stagedNames {
+            if cancelFlag.isCancelled { throw ExtractError.cancelled }
+            let from = jobStaging.appendingPathComponent(name)
+            let to = destination.appendingPathComponent(name)
+            if fm.fileExists(atPath: to.path) {
+                switch effectiveMode {
+                case .overwrite, .ask:
+                    try fm.removeItem(at: to)
+                case .skip:
+                    continue    // staged entry is dropped with the staging root
+                case .rename:
+                    let unique = DestinationNamer.uniqueURL(for: to) {
+                        fm.fileExists(atPath: $0.path)
+                    }
+                    try fm.moveItem(at: from, to: unique)
+                    continue
+                }
+            }
+            try fm.moveItem(at: from, to: to)
+        }
+    }
+
+    /// What the user chose when staged files collide with existing ones
+    /// in `.ask` mode.
+    enum ReplaceDecision {
+        case replace
+        case skip
+        case cancel
+    }
+
+    /// Mirrors the Finder replace question with an NSAlert: macOS does not
+    /// expose its system replace dialog to programs, so this presents the
+    /// same three choices.
+    private func askReplacementDecision(_ collisions: [String]) -> ReplaceDecision? {
+        let names = collisions
+            .prefix(3)
+            .map { "\"\($0)\"" }
+            .joined(separator: ", ")
+        let more = collisions.count > 3 ? " and \(collisions.count - 3) more" : ""
+        let alert = NSAlert()
+        alert.messageText = collisions.count == 1
+            ? "\(names) already exists"
+            : "\(collisions.count) items already exist"
+        alert.informativeText = "\(names)\(more) already exist at the destination.\nReplace them, keep the existing files, or cancel the extraction?"
+        alert.addButton(withTitle: "Replace")       // default: the common intent
+        alert.addButton(withTitle: "Keep Existing")
+        alert.addButton(withTitle: "Cancel")
+        alert.buttons[0].hasDestructiveAction = true
+
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: return .replace
+        case .alertSecondButtonReturn: return .skip
+        default: return nil
+        }
     }
 
     // MARK: - Destination collisions

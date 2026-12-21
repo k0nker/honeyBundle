@@ -701,8 +701,11 @@ final class ExploreModel {
         let rebuildPlan: ArchiveRebuildPlan?
         // A brand-new archive is always built from scratch with the pane's
         // format, tool, and options; an existing archive rebuilds only when
-        // the pane drifted from its baseline.
-        if isNewArchive || optionsDirty {
+        // the pane drifted from its baseline — or when the format has no
+        // in-place edit path at all (containers like ISO, AAR, WIM,
+        // SquashFS, CPIO, and ar/deb).
+        let needsRebuild = ArchiveWriter.rebuildOnlyFormats.contains(selectedFormat)
+        if isNewArchive || optionsDirty || needsRebuild {
             guard let tool = ToolCatalog.all.first(where: { $0.id == selectedToolID })
             else {
                 savePhase = .failed(

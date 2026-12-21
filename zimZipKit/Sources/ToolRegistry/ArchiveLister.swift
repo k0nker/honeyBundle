@@ -99,6 +99,36 @@ public struct ArchiveLister: Sendable {
                                   toolPath: tar.path,
                                   archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
         }
+        // ISO: xorriso is the project's ISO manager — listing goes
+        // through it while it is installed. One `-find` pass per type;
+        // sizes stay unknown (-1), which the entry tree does not need.
+        if format == .iso,
+           let iso = FormatToolSupport.resolve(for: .iso,
+                                              installed: installed,
+                                              preferences: preferences),
+           iso.descriptor.id == ToolCatalog.xorriso.id {
+            let dirs = try run(iso.path, ["-indev", path, "-find", "/", "-type", "d"],
+                               tool: "xorriso")
+            let files = try run(iso.path, ["-indev", path, "-find", "/", "-type", "f"],
+                                tool: "xorriso")
+            return ArchiveListing(format: format,
+                                  entries: Self.parseXorrisoFind(dirs: dirs, files: files),
+                                  toolPath: iso.path,
+                                  archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
+        }
+        // Apple Archive: 7zz cannot open .aar at all, so `aa list` does
+        // the work. Sizes stay unknown (-1) — aa reports none.
+        if format == .aar,
+           let aa = FormatToolSupport.resolve(for: .aar,
+                                              installed: installed,
+                                              preferences: preferences),
+           aa.descriptor.id == ToolCatalog.aa.id {
+            let output = try run(aa.path, ["list", "-i", path], tool: "aa")
+            return ArchiveListing(format: format,
+                                  entries: Self.parseAAList(output),
+                                  toolPath: aa.path,
+                                  archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
+        }
         // 7z handles everything else — uniform output across formats.
         // Formats without a dedicated Swift parser keep listing through 7-Zip.
         // CABextract and Apple tool descriptors provide extraction/create
@@ -411,6 +441,55 @@ public struct ArchiveLister: Sendable {
                                         isDirectory: isDir))
         }
         return entries
+    }
+
+    /// Parses `aa list` output: one entry path per line. Directories are
+    /// not marked by aa — any path that is the parent of another listed
+    /// path is a directory. Sizes stay unknown (-1); aa reports none.
+    public static func parseAAList(_ output: String) -> [ArchiveEntry] {
+        var paths: [String] = []
+        var seen = Set<String>()
+        for rawLine in output.components(separatedBy: "\n") {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty, !seen.contains(line) else { continue }
+            seen.insert(line)
+            paths.append(line)
+        }
+        // A bare line is a directory when some other seen entry lives
+        // underneath it (e.g. "sub" is a directory because "sub/x.txt"
+        // was also printed).
+        func hasChildren(_ path: String) -> Bool {
+            seen.contains { $0.hasPrefix(path + "/") }
+        }
+        return paths
+            .sorted()
+            .map { ArchiveEntry(path: $0, isDirectory: hasChildren($0)) }
+    }
+
+    /// Parses xorriso `-find` output. Each line is a single-quoted
+    /// absolute ISO RR path like `'/sub/beta.txt'`; the leading `/`
+    /// becomes the tree root and is stripped.
+    public static func parseXorrisoFind(dirs: String, files: String) -> [ArchiveEntry] {
+        func paths(from output: String) -> [String] {
+            output.components(separatedBy: "\n").compactMap { raw in
+                var line = raw.trimmingCharacters(in: .whitespaces)
+                guard line.hasPrefix("'"), line.hasSuffix("'"), line.count >= 2 else {
+                    return nil
+                }
+                line.removeFirst()
+                line.removeLast()
+                guard line.hasPrefix("/") else { return nil }
+                let relative = String(line.dropFirst())
+                return relative.isEmpty ? nil : relative
+            }
+        }
+        var entries: [ArchiveEntry] = paths(from: dirs).map {
+            ArchiveEntry(path: $0, isDirectory: true)
+        }
+        entries.append(contentsOf: paths(from: files).map {
+            ArchiveEntry(path: $0, isDirectory: false)
+        })
+        return entries.sorted { $0.path < $1.path }
     }
 }
 

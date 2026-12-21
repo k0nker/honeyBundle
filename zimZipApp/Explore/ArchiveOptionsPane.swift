@@ -168,6 +168,14 @@ struct ArchiveOptionsPane: View {
                 .labelsHidden()
                 .frame(maxWidth: 140)
             }
+        case .text:
+            HStack {
+                Text(option.label)
+                Spacer()
+                TextField("", text: stringBinding(option.key, fallback: ""))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 140)
+            }
         case .pathList:
             pathListRow(option)
         }
@@ -238,6 +246,7 @@ struct ArchiveOptionsPane: View {
                 case .keepOriginal: return model.options.keepOriginal ?? false
                 case .recurse: return model.options.recurse ?? false
                 case .junkPaths: return model.options.junkPaths ?? false
+                case .joliet: return model.options.joliet ?? false
                 default: return false
                 }
             },
@@ -248,6 +257,7 @@ struct ArchiveOptionsPane: View {
                 case .keepOriginal: model.options.keepOriginal = newValue
                 case .recurse: model.options.recurse = newValue
                 case .junkPaths: model.options.junkPaths = newValue
+                case .joliet: model.options.joliet = newValue
                 default: break
                 }
             })
@@ -268,6 +278,10 @@ struct ArchiveOptionsPane: View {
                     return model.options.encryptionMethod ?? fallback
                 case .tarFormat:
                     return model.options.tarFormat ?? fallback
+                case .isoVolumeID:
+                    return model.options.isoVolumeID ?? fallback
+                case .compressionAlgorithm:
+                    return model.options.compressionAlgorithm ?? fallback
                 default:
                     return fallback
                 }
@@ -276,6 +290,11 @@ struct ArchiveOptionsPane: View {
                 switch key {
                 case .encryptionMethod: model.options.encryptionMethod = newValue
                 case .tarFormat: model.options.tarFormat = newValue
+                case .isoVolumeID:
+                    model.options.isoVolumeID = newValue.isEmpty ? nil : newValue
+                case .compressionAlgorithm:
+                    model.options.compressionAlgorithm =
+                        newValue.isEmpty ? nil : newValue
                 default: break
                 }
             })
@@ -287,6 +306,7 @@ struct ArchiveOptionsPane: View {
                 switch key {
                 case .dictionarySize: return model.options.dictionarySize
                 case .volumeSize: return model.options.volumeSize
+                case .blockSize: return model.options.blockSize.map(Int64.init)
                 default: return nil
                 }
             },
@@ -294,6 +314,7 @@ struct ArchiveOptionsPane: View {
                 switch key {
                 case .dictionarySize: model.options.dictionarySize = newValue
                 case .volumeSize: model.options.volumeSize = newValue
+                case .blockSize: model.options.blockSize = newValue.map(Int.init)
                 default: break
                 }
             })

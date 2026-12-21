@@ -23,7 +23,7 @@ enum PackageProjectFlow {
 
     /// §1.9: cloning always asks where the .zimpkg project folder should be
     /// stored. Returns the intended bundle path (not yet created — project
-    /// creation arrives in Milestone 3).
+    /// creation arrives in Milestone 5).
     static func askCloneDestination(for pkg: URL) -> URL? {
         let projectName = pkg.deletingPathExtension().lastPathComponent + ".zimpkg"
         let panel = NSOpenPanel()

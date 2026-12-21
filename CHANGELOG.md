@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased]
+
+### Changed
+- Extraction is now staged: archives extract to a private temporary folder first and are moved into place only after a clean extraction, so cancelling (or a failed extraction) leaves the destination completely untouched. Overwrite/Skip/Rename/Ask choices are applied at the move step, and "Ask" now reliably presents Replace / Keep Existing / Cancel instead of failing silently
+- Automatic update checks follow the standard daily schedule: zimZip checks on launch when more than 24 hours have passed since the last check (manual or automatic), and at most once per day while running
+
+### Added
+- Container formats join the unified Archive flow — ISO, Apple Archive (.aar), WIM, SquashFS, CPIO, and AR/deb archives can now be created from the welcome window and the "zimZip: Create Archive" quick action, listed, and explored like any other archive
+  - ISO is xorriso's exclusive domain: creating, listing, extracting, and editing .iso archives all go through xorriso (volume ID and Joliet options in the options panel), with 7-Zip only as a fallback reader when xorriso is not installed; WIM is created with wimlib; SquashFS with mksquashfs (compression and block-size options); CPIO with bsdtar (header-format dialects); AR/deb members with `ar`; .aar with Apple's `aa` (algorithm and thread options)
+  - .aar exploration and extraction use Apple's `aa` tool directly, since 7-Zip cannot read the format
+- CAB containers remain read-only for now: the installed 7-Zip build cannot write CAB files
+- Pre-flight disk-space check before extraction: zimZip estimates the uncompressed size per destination volume and warns (Cancel or Continue) when the extraction would leave less than 5 GB free, using the purgeable-aware capacity figure macOS uses
+
 ## [0.1.0-beta.8] - 2026-12-21
 
 ### Changes

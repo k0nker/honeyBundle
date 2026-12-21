@@ -115,7 +115,38 @@ public struct ExtractEngine: Sendable {
                 progress: progress, shouldCancel: shouldCancel)
         }
 
-        // Everything else (7z, zip, cab, iso): the resolved tool runs it.
+        // ISO: xorriso is the project's ISO manager — extraction never
+        // routes through 7-Zip while xorriso is installed.
+        if format == .iso,
+           let iso = FormatToolSupport.resolve(
+               for: .iso, installed: installed,
+               preferences: preferences),
+           iso.descriptor.id == ToolCatalog.xorriso.id {
+            return try runExtract(
+                toolPath: iso.path,
+                arguments: Self.xorrisoArgs(archive: request.archiveURL.path,
+                                            destination: request.destinationURL.path),
+                request: request, family: .iso,
+                progress: progress, shouldCancel: shouldCancel)
+        }
+
+        // Apple Archive: 7zz cannot open .aar at all, so Apple's own
+        // binary extracts it.
+        if format == .aar,
+           let aa = FormatToolSupport.resolve(
+               for: .aar, installed: installed,
+               preferences: preferences),
+           aa.descriptor.id == ToolCatalog.aa.id {
+            return try runExtract(
+                toolPath: aa.path,
+                arguments: ["extract", "-i", request.archiveURL.path,
+                            "-d", request.destinationURL.path],
+                request: request, family: .aa,
+                progress: progress, shouldCancel: shouldCancel)
+        }
+
+        // Everything else (7z, zip, cab, plus ISO when xorriso is absent):
+        // the resolved tool runs it.
         // Dedicated write tools do not imply dedicated read parsers.
         // Keep read/extract routing on 7-Zip for these container families
         // until their native read adapters are independently implemented.
@@ -170,7 +201,7 @@ public struct ExtractEngine: Sendable {
 
     // MARK: - Command construction (pure)
 
-    enum ToolFamily { case sevenZip, unzip, tar, unar, cabextract }
+    enum ToolFamily { case sevenZip, unzip, tar, unar, cabextract, aa, iso }
 
     static func sevenZipArgs(archive: String, destination: String,
                              mode: FileExistsMode,
@@ -240,6 +271,14 @@ public struct ExtractEngine: Sendable {
         // silent), which feeds the progress counter.
         args.append(contentsOf: ["-x", "-v", "-f", archive, "-C", destination])
         return args
+    }
+
+    /// xorriso extraction: `-osirrox on` enables image-to-disk copies and
+    /// `-extract /` walks the whole ISO tree into the destination. The
+    /// app stages extractions, so collision modes are applied at the move
+    /// step, not here.
+    static func xorrisoArgs(archive: String, destination: String) -> [String] {
+        ["-osirrox", "on", "-indev", archive, "-extract", "/", destination]
     }
 
     /// `cabextract` arguments. No password support (cab files are
@@ -385,6 +424,15 @@ public struct ExtractEngine: Sendable {
                 currentFile = line.trimmingCharacters(in: .whitespaces)
                 filesDone += 1
             }
+        case .aa:
+            // `aa extract` prints one line per top-level entry.
+            if !line.trimmingCharacters(in: .whitespaces).isEmpty {
+                currentFile = line.trimmingCharacters(in: .whitespaces)
+                filesDone += 1
+            }
+        case .iso:
+            // xorriso's log chatter is not per-entry; nothing to count.
+            break
         case .cabextract:
             // cabextract prints one " extracting <file>" line per entry.
             let trimmed = line.trimmingCharacters(in: .whitespaces)

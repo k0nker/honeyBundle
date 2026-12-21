@@ -162,4 +162,33 @@ struct ArchiveListParserTests {
         #expect(ArchiveLister.parseTarList("").isEmpty)
         #expect(ArchiveLister.parseTarList("??? ??? ?? ?? ?? ?? ?? ?? x").isEmpty)
     }
+
+    @Test func parseAAListInfersDirectoriesFromPrefixes() {
+        // `aa list -i` prints one line per entry; a bare "sub" line means
+        // sub is a directory because "sub/x.txt" is also present.
+        let entries = ArchiveLister.parseAAList("a.txt\nsub\nsub/x.txt\n")
+        let paths = entries.map(\.path)
+        #expect(paths == ["a.txt", "sub", "sub/x.txt"])
+        #expect(entries.first { $0.path == "sub" }?.isDirectory == true)
+        #expect(entries.first { $0.path == "a.txt" }?.isDirectory == false)
+    }
+
+    @Test func parseAASkipsBlanksAndDuplicates() {
+        let entries = ArchiveLister.parseAAList("a.txt\n\na.txt\n")
+        #expect(entries.map(\.path) == ["a.txt"])
+        #expect(ArchiveLister.parseAAList("").isEmpty)
+    }
+
+    @Test func parseXorrisoFindParsesQuotedPaths() {
+        let entries = ArchiveLister.parseXorrisoFind(
+            dirs: "'/'\n'/sub'\n",
+            files: "'/alpha.txt'\n'/sub/beta.txt'\n")
+        #expect(entries.map(\.path)
+                == ["alpha.txt", "sub", "sub/beta.txt"])
+        #expect(entries.filter(\.isDirectory).map(\.path) == ["sub"])
+    }
+
+    @Test func parseXorrisoFindIgnoresUnquotedAndEmpty() {
+        #expect(ArchiveLister.parseXorrisoFind(dirs: "", files: "noise\n'/'\n").isEmpty)
+    }
 }
