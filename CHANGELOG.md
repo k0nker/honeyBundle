@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased]
+## [0.1.0-beta.9] - 2026-12-21
 
 ### Changed
 - Extraction is now staged: archives extract to a private temporary folder first and are moved into place only after a clean extraction, so cancelling (or a failed extraction) leaves the destination completely untouched. Overwrite/Skip/Rename/Ask choices are applied at the move step, and "Ask" now reliably presents Replace / Keep Existing / Cancel instead of failing silently

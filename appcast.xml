@@ -2,6 +2,29 @@
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
     <channel>
         <item>
+            <title>Version 0.1.0-beta.9</title>
+            <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.9</link>
+            <sparkle:version>15</sparkle:version>
+            <sparkle:shortVersionString>0.1.0-beta.9</sparkle:shortVersionString>
+            <sparkle:channel>beta</sparkle:channel>
+            <description><![CDATA[
+        <h2>What's New in v0.1.0-beta.9</h2>
+        <h3>Changed</h3>
+        <ul>
+            <li>Extraction is now staged: archives extract to a private temporary folder first and are moved into place only after a clean extraction, so cancelling (or a failed extraction) leaves the destination completely untouched. Overwrite/Skip/Rename/Ask choices are applied at the move step, and "Ask" now reliably presents Replace / Keep Existing / Cancel instead of failing silently</li>
+            <li>Automatic update checks follow the standard daily schedule: zimZip checks on launch when more than 24 hours have passed since the last check (manual or automatic), and at most once per day while running</li>
+        </ul>
+        <h3>Added</h3>
+        <ul>
+            <li>Container formats join the unified Archive flow — ISO, Apple Archive (.aar), WIM, SquashFS, CPIO, and AR/deb archives can now be created from the welcome window and the "zimZip: Create Archive" quick action, listed, and explored like any other archive</li>
+            <li>CAB containers remain read-only for now: the installed 7-Zip build cannot write CAB files</li>
+            <li>Pre-flight disk-space check before extraction: zimZip estimates the uncompressed size per destination volume and warns (Cancel or Continue) when the extraction would leave less than 5 GB free, using the purgeable-aware capacity figure macOS uses</li>
+        </ul>
+    ]]></description>
+            <pubDate>Mon, 21 Dec 2026 09:32:50 +0000</pubDate>
+            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.9/zimZip-0.1.0-beta.9.dmg" sparkle:version="15" sparkle:shortVersionString="0.1.0-beta.9" sparkle:edSignature="HYjqwXMLoV12mKzJJi6rDcWStluP7iE55opIszdAEwYvIqKDZuerWtzsHpU06jXcn0EKgNYYZIWb4dl7dRuGCw==" length="4890624" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 0.1.0-beta.8</title>
             <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.8</link>
             <sparkle:version>14</sparkle:version>
