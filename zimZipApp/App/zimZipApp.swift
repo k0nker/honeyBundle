@@ -132,7 +132,7 @@ private struct CreditsView: View {
         CreditProject(name: "GNU CPIO", detail: "CPIO archive support", url: URL(string: "https://www.gnu.org/software/cpio/")!),
         CreditProject(name: "GNU Binutils", detail: "Unix AR archive tooling", url: URL(string: "https://www.gnu.org/software/binutils/")!),
         CreditProject(name: "Sparkle", detail: "Secure macOS software updates", url: URL(string: "https://github.com/sparkle-project/Sparkle")!),
-        CreditProject(name: "Apple macOS tools", detail: "hdiutil, ditto, tar, cpio, ar, xar, pkgutil, aa", url: URL(string: "https://developer.apple.com/")!)
+        CreditProject(name: "Apple macOS tools", detail: "diskutil, hdiutil, ditto, tar, cpio, ar, xar, pkgutil, aa", url: URL(string: "https://developer.apple.com/")!)
     ]
 
     var body: some View {

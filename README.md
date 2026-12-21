@@ -87,6 +87,7 @@ method the user chose. We are grateful to their maintainers and contributors.
 | GNU AR | https://www.gnu.org/software/binutils/ |
 | Sparkle | https://github.com/sparkle-project/Sparkle |
 
-Apple-provided tools such as `hdiutil`, `ditto`, `tar`, `cpio`, `ar`, `xar`,
-`pkgutil`, and `aa` remain system components and are credited to Apple:
+Apple-provided tools such as `diskutil`, `hdiutil`, `ditto`, `tar`, `cpio`,
+`ar`, `xar`, `pkgutil`, and `aa` remain system components and are credited to
+Apple:
 https://developer.apple.com/
