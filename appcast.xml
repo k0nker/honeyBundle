@@ -4,7 +4,7 @@
         <item>
             <title>Version 0.1.0-beta.3</title>
             <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.3</link>
-            <sparkle:version>0.1.0-beta.3</sparkle:version>
+            <sparkle:version>9</sparkle:version>
             <sparkle:shortVersionString>0.1.0-beta.3</sparkle:shortVersionString>
             <sparkle:channel>beta</sparkle:channel>
             <description><![CDATA[
@@ -15,12 +15,12 @@
         </ul>
     ]]></description>
             <pubDate>Mon, 21 Dec 2026 04:02:25 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.3/zimZip-0.1.0-beta.3.dmg" sparkle:version="0.1.0-beta.3" sparkle:shortVersionString="0.1.0-beta.3" sparkle:edSignature="nZ76IEuxTCyovhZ0hXCRrFYuCroU+lJXpV3E2wpzr4bdnRz9AM8YISMZZ+b6q0a0ROnu5X1x8fYKezVbPduODQ==" length="4582912" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.3/zimZip-0.1.0-beta.3.dmg" sparkle:version="9" sparkle:shortVersionString="0.1.0-beta.3" sparkle:edSignature="nZ76IEuxTCyovhZ0hXCRrFYuCroU+lJXpV3E2wpzr4bdnRz9AM8YISMZZ+b6q0a0ROnu5X1x8fYKezVbPduODQ==" length="4582912" type="application/octet-stream" />
         </item>
         <item>
             <title>Version 0.1.0-beta.2</title>
             <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.2</link>
-            <sparkle:version>0.1.0-beta.2</sparkle:version>
+            <sparkle:version>8</sparkle:version>
             <sparkle:shortVersionString>0.1.0-beta.2</sparkle:shortVersionString>
             <sparkle:channel>beta</sparkle:channel>
             <description><![CDATA[
@@ -31,12 +31,12 @@
         </ul>
     ]]></description>
             <pubDate>Mon, 21 Dec 2026 03:57:11 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.2/zimZip-0.1.0-beta.2.dmg" sparkle:version="0.1.0-beta.2" sparkle:shortVersionString="0.1.0-beta.2" sparkle:edSignature="3W2h7yFkmoJnFMcJpeAh74ox8E1INUuD4t+GgvaNRv7vKFSqp1dlfEP4dfHD1Qr4BqDBTz/ItJ99QoW+ZpM2CA==" length="4581888" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.2/zimZip-0.1.0-beta.2.dmg" sparkle:version="8" sparkle:shortVersionString="0.1.0-beta.2" sparkle:edSignature="3W2h7yFkmoJnFMcJpeAh74ox8E1INUuD4t+GgvaNRv7vKFSqp1dlfEP4dfHD1Qr4BqDBTz/ItJ99QoW+ZpM2CA==" length="4581888" type="application/octet-stream" />
         </item>
         <item>
             <title>Version 0.1.0-beta.1</title>
             <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.1</link>
-            <sparkle:version>0.1.0-beta.1</sparkle:version>
+            <sparkle:version>4</sparkle:version>
             <sparkle:shortVersionString>0.1.0-beta.1</sparkle:shortVersionString>
             <sparkle:channel>beta</sparkle:channel>
             <description><![CDATA[
@@ -70,7 +70,7 @@
         </ul>
     ]]></description>
             <pubDate>Mon, 21 Dec 2026 03:53:13 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.1/zimZip-0.1.0-beta.1.dmg" sparkle:version="0.1.0-beta.1" sparkle:shortVersionString="0.1.0-beta.1" sparkle:edSignature="oweFZ3aqg5iBedENiuq8Z0VDDXjlrm9SH3dbQdFJw+4WRhzCTbQFNS90RNtnvKMaP7LL5KfR1PV6ZQ/S8bZbCg==" length="4588032" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.1/zimZip-0.1.0-beta.1.dmg" sparkle:version="4" sparkle:shortVersionString="0.1.0-beta.1" sparkle:edSignature="oweFZ3aqg5iBedENiuq8Z0VDDXjlrm9SH3dbQdFJw+4WRhzCTbQFNS90RNtnvKMaP7LL5KfR1PV6ZQ/S8bZbCg==" length="4588032" type="application/octet-stream" />
         </item>
         <title>zimZip Changelog</title>
         <link>https://raw.githubusercontent.com/k0nker/zimzip/main/appcast.xml</link>
