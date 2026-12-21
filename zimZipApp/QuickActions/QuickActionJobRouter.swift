@@ -19,6 +19,12 @@ final class QuickActionJobRouter {
     private let launchedAt = QuickActionJobRouter.processStartDate()
     private var pendingTransientQuit = false
 
+    // Latched synchronously when a quick job claims a cold launch, so the
+    // auto-quit decision survives a slow password prompt: evaluating
+    // wasColdLaunched at finish time read false once the user spent more
+    // than the cold window typing, and the app never closed.
+    private var ownsQuickLaunch = false
+
     /// Set once any job (service or double-click URL) has been handled. The
     /// AppDelegate uses this to decide whether the launch was "alone" (§1.1)
     /// and therefore should show the welcome window after its grace period.
@@ -55,23 +61,29 @@ final class QuickActionJobRouter {
     ///
     /// The window must stay tight: LaunchServices delivers a service/URL job
     /// to a freshly launched app in well under two seconds, but a user who
-    /// opens zimZip manually can invoke a Finder service seconds later. A
-    /// generous window (the old 10 s) quit an app the user had deliberately
-    /// opened; a tight one risks the opposite miss only on pathologically
-    /// slow launches, which merely leaves the app open afterwards.
-    private static let coldLaunchWindow: TimeInterval = 3
+    /// opens zimZip manually can invoke a Finder service seconds later.
+    /// The decision is latched once at job time (ownsQuickLaunch), so a slow
+    /// interaction afterwards cannot flip it; the tradeoff is that a user
+    /// who manually opens the app and runs a service within this window has
+    /// the app closed after the job finishes.
+    private static let coldLaunchWindow: TimeInterval = 5
 
     private var wasColdLaunched: Bool {
         Date().timeIntervalSince(launchedAt) < Self.coldLaunchWindow
     }
 
-    // §1.7 also requires "no pre-existing windows". The welcome window
-    // opens at launch by default, so it doesn't count; an explore window
-    // means the user was actively working in zimZip and the job must not
+    // §1.7 also requires "no windows of the user's own". The welcome window
+    // opens at launch by default, so it doesn't count, and neither does the
+    // job's own extraction window. Any other visible or miniaturized window
+    // means the user is actively working in zimZip and the job must not
     // close the app under them.
-    private var hasPreExistingWorkWindows: Bool {
-        NSApp.windows.contains {
-            $0.isVisible && $0.identifier?.rawValue == "zimzip.explore"
+    private var hasBlockingWindows: Bool {
+        NSApp.windows.contains { window in
+            guard window.isVisible || window.isMiniaturized else { return false }
+            if window.identifier?.rawValue == "welcome"
+                || window.title == "zimZip" { return false }
+            if window.identifier?.rawValue == "zimzip.extract" { return false }
+            return true
         }
     }
 
@@ -140,10 +152,14 @@ final class QuickActionJobRouter {
     // §1.6: "Extract Here" batch-extracts into the destination resolved from
     // the §1.5 settings (location + layout), which the session seeds itself.
     private func extractHere(files: [URL], transient: Bool) {
-        let session = ExtractSession(archives: files, autoStart: true)
-        // Cancelled the destination-collision question (or nothing left to
-        // do): stay put instead of opening a window for a job that never
-        // started.
+        // Latch synchronously while the job is still within the cold window.
+        if transient && wasColdLaunched { ownsQuickLaunch = true }
+        let session = ExtractSession(archives: files,
+                                     autoStart: true,
+                                     autoResolveFolderCollisions: true)
+        // Nothing left to do (defensive — collisions now renumber
+        // silently): stay put instead of opening a window for a job that
+        // never started.
         guard session.phase == .running else { return }
         hasActiveSession = true
         ExtractWindowManager.shared.open(session: session, title: "Extracting")
@@ -152,7 +168,7 @@ final class QuickActionJobRouter {
         // Re-checked at finish time so a window opened mid-extract counts.
         session.onFinished = { _ in
             self.hasActiveSession = false
-            if transient && self.wasColdLaunched && !self.hasPreExistingWorkWindows {
+            if transient && self.ownsQuickLaunch && !self.hasBlockingWindows {
                 self.terminateSoon()
             }
         }
@@ -181,19 +197,11 @@ final class QuickActionJobRouter {
         session.customFolderURL = destination
         session.useNamedFolder = settings.extractLayout == .namedFolder
         session.existingFileMode = .ask
+        session.autoResolveFolderCollisions = true
         session.password = ""
         if session.needsPassword {
-            let alert = NSAlert()
-            alert.messageText = "Password required"
-            alert.informativeText = "Enter the archive password to continue."
-            alert.alertStyle = .informational
-            let passwordField = NSSecureTextField(frame: NSRect(x: 0, y: 0,
-                                                               width: 240, height: 24))
-            alert.accessoryView = passwordField
-            alert.addButton(withTitle: "Extract")
-            alert.addButton(withTitle: "Cancel")
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
-            session.password = passwordField.stringValue
+            guard let password = promptForExtractPassword() else { return }
+            session.password = password
         }
         session.start()
 
@@ -212,32 +220,92 @@ final class QuickActionJobRouter {
     // window is opened.
     private func extractOnDoubleClick(files: [URL]) {
         NSApp.activate(ignoringOtherApps: true)
-        let session = ExtractSession(archives: files, autoStart: true)
-        // The collision question was cancelled (or nothing to do): don't
-        // leave the app hanging after a cold launch.
-        guard session.phase == .running else {
-            if wasColdLaunched { NSApp.terminate(nil) }
-            return
-        }
+        // Latch synchronously while the job is still within the cold window.
+        if wasColdLaunched { ownsQuickLaunch = true }
+        // Claim the no-terminate flag synchronously: a cold launch closed
+        // the welcome window above, and AppKit would otherwise run its
+        // "last window closed → terminate" heuristic during the await
+        // below — killing the app before the password prompt or the
+        // extraction window ever appears. Every early exit releases it.
         hasActiveSession = true
-        session.onFinished = { success in
-            self.hasActiveSession = false
-            if !success {
-                if case let .failed(message) = session.phase {
-                    self.present(title: "Extract", message: message)
-                } else if let summary = session.resultSummary, !summary.isEmpty {
-                    self.present(title: "Extract", message: summary)
+        // No autoStart: an encrypted archive must be prompted up front —
+        // this flow has no window to host the config-form password field a
+        // failed run falls back to.
+        let session = ExtractSession(archives: files,
+                                     autoResolveFolderCollisions: true)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            // A wrong password drops the run back to .configuring; the
+            // session calls this hook so we can prompt and restart it.
+            self.armPasswordRetry(on: session)
+            if await session.archivesEncrypted() {
+                guard let password = self.promptForExtractPassword() else {
+                    self.hasActiveSession = false
+                    if self.ownsQuickLaunch { NSApp.terminate(nil) }
+                    return
+                }
+                session.password = password
+            }
+            session.start()
+            // Nothing to do (defensive — collisions now renumber silently):
+            // don't leave the app hanging after a cold launch.
+            guard session.phase == .running else {
+                self.hasActiveSession = false
+                if self.ownsQuickLaunch { NSApp.terminate(nil) }
+                return
+            }
+            session.onFinished = { success in
+                self.hasActiveSession = false
+                if !success {
+                    if case let .failed(message) = session.phase {
+                        self.present(title: "Extract", message: message)
+                    } else if let summary = session.resultSummary,
+                              !summary.isEmpty {
+                        self.present(title: "Extract", message: summary)
+                    }
+                }
+                // §1.7 lifecycle: a launch claimed by this extraction quits
+                // once it is done, provided the user has not opened windows
+                // of their own in the meantime. The quit is deferred
+                // slightly so the session's Finder reveal request is
+                // delivered before the process goes away.
+                if self.ownsQuickLaunch && !self.hasBlockingWindows {
+                    self.terminateSoon()
                 }
             }
-            // §1.7 lifecycle: a cold launch that exists only to perform this
-            // extraction quits once it is done, provided the user has not
-            // opened windows of their own in the meantime. The quit is
-            // deferred slightly so the session's Finder reveal request is
-            // delivered before the process goes away.
-            if self.wasColdLaunched && !self.hasPreExistingWorkWindows {
-                self.terminateSoon()
-            }
         }
+    }
+
+    /// The Extract-To flow's password prompt, shared by the headless
+    /// double-click flow. Returns nil when the user cancels.
+    /// Wires the wrong-password retry hook on a headless extract session.
+    /// The closure holds the session weakly — the session owns the closure.
+    private func armPasswordRetry(on session: ExtractSession) {
+        session.onPasswordRequired = { [weak session] in
+            guard let session,
+                  let password = self.promptForExtractPassword() else {
+                self.hasActiveSession = false
+                if self.ownsQuickLaunch { NSApp.terminate(nil) }
+                return
+            }
+            session.password = password
+            session.passwordHint = nil
+            session.start()
+        }
+    }
+
+    private func promptForExtractPassword() -> String? {
+        let alert = NSAlert()
+        alert.messageText = "Password required"
+        alert.informativeText = "Enter the archive password to continue."
+        alert.alertStyle = .informational
+        let passwordField = NSSecureTextField(frame: NSRect(x: 0, y: 0,
+                                                           width: 240, height: 24))
+        alert.accessoryView = passwordField
+        alert.addButton(withTitle: "Extract")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        return passwordField.stringValue
     }
 
     // The explorer window (§1.2) keeps one window per archive; re-opening

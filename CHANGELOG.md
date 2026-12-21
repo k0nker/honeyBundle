@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased]
+
+### Changed
+- PATH values are now modifyable via the `Add path...` button in Settings->Tools.
+
+### Fixed
+- `.tzst, .tar.zst` archives are now correctly routing the compression portion to ZSTD or 7zz, whichever is selected.
+
 ## [0.1.0-beta.10] - 2026-12-21
 
 ### Changed

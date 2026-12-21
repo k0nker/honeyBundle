@@ -34,10 +34,21 @@ final class ExtractSession: ObservableObject {
     @Published private(set) var logLines: [String] = []
     @Published private(set) var resultSummary: String?
 
+    /// Named-folder extraction from Finder-initiated flows (double-click,
+    /// quick actions) renumbers a colliding destination folder with a
+    /// counter suffix instead of asking Replace/Keep-Both: the modal
+    /// breaks the hand-off flow and keeps a transient app alive.
+    var autoResolveFolderCollisions = false
+
     /// Invoked once when the session reaches a terminal phase (finished or
     /// failed), with success as the argument. Used by the transient-launch
     /// lifecycle (§1.7) to auto-quit after a cold-launched service extract.
     var onFinished: ((Bool) -> Void)?
+
+    /// Invoked when a run falls back to configuration because the archive
+    /// needs a password (missing or wrong). Windowless flows use it to
+    /// prompt and restart the session.
+    var onPasswordRequired: (() -> Void)?
 
     private let engine = ExtractEngine()
     private let lister = ArchiveLister()
@@ -46,8 +57,12 @@ final class ExtractSession: ObservableObject {
 
     init(archives: [URL],
          autoStart: Bool = false,
+         autoResolveFolderCollisions: Bool = false,
          settings: ZimZipSettings = ZimZipSettings()) {
         self.archives = archives
+        // Must be set before autoStart runs start() below — a collision
+        // asked inside start() would block the caller.
+        self.autoResolveFolderCollisions = autoResolveFolderCollisions
         // Seed defaults from Settings (§1.5); a custom folder that no longer
         // resolves falls back to "same as archive".
         if settings.extractLocationMode == .customFolder,
@@ -94,17 +109,22 @@ final class ExtractSession: ObservableObject {
             archives.map { ($0, resolveDestination(for: $0), false) }
 
         // A named destination folder that already exists would otherwise be
-        // silently merged into. Ask once per run whether to replace it or
-        // extract alongside it with a counter suffix.
+        // silently merged into. Finder-initiated flows renumber the new
+        // folder with a counter suffix automatically; other flows ask once
+        // per run whether to replace it or extract alongside it.
         if useNamedFolder {
             let collisions = jobs.map(\.destination).filter {
                 FileManager.default.fileExists(atPath: $0.path)
             }
             if !collisions.isEmpty {
-                guard let decision = askCollisionDecision(for: collisions) else {
-                    return // cancelled — stay in the configuring phase
+                if autoResolveFolderCollisions {
+                    applyCollisionDecision(.keepBoth, to: &jobs)
+                } else {
+                    guard let decision = askCollisionDecision(for: collisions) else {
+                        return // cancelled — stay in the configuring phase
+                    }
+                    applyCollisionDecision(decision, to: &jobs)
                 }
-                applyCollisionDecision(decision, to: &jobs)
             }
         }
 
@@ -230,6 +250,7 @@ final class ExtractSession: ObservableObject {
                         self.needsPassword = true
                         self.passwordHint = failureMessage
                         self.phase = .configuring
+                        self.onPasswordRequired?()
                     } else {
                         self.phase = .failed(failureMessage)
                         self.onFinished?(false)
@@ -464,15 +485,15 @@ final class ExtractSession: ObservableObject {
 
     // MARK: - Internals
 
-    /// Brings each destination folder to the front in Finder. Finder
-    /// reuses (and front-mosts) an already-open window for the same
-    /// folder rather than stacking duplicates. Security-scoped access is
-    /// granted around the reveal for bookmarked custom folders.
+    /// Reveals each destination folder in Finder — the parent window comes
+    /// to the front with the folder highlighted (the `open -R` behavior),
+    /// so the user sees where the extraction landed. Security-scoped access
+    /// is granted around the reveal for bookmarked custom folders.
     private func revealDestinations(_ destinations: [URL]) {
         var seen = Set<String>()
         for destination in destinations where seen.insert(destination.path).inserted {
             let scoped = destination.startAccessingSecurityScopedResource()
-            NSWorkspace.shared.open(destination)
+            NSWorkspace.shared.activateFileViewerSelecting([destination])
             if scoped { destination.stopAccessingSecurityScopedResource() }
         }
     }
@@ -487,18 +508,17 @@ final class ExtractSession: ObservableObject {
         }
     }
 
-    /// Shows the password field when any archive in the job is encrypted.
-    private func scanForEncryption() {
+    /// True when any archive in the job is encrypted — or the lister failed
+    /// in a password-looking way. Listing runs off the main actor.
+    func archivesEncrypted() async -> Bool {
         let lister = self.lister
         let urls = archives
-        Task.detached(priority: .utility) { [weak self] in
-            var encrypted = false
+        return await Task.detached(priority: .utility) {
             for url in urls {
                 do {
                     let listing = try lister.list(url)
                     if listing.hasEncryptedContent {
-                        encrypted = true
-                        break
+                        return true
                     }
                 } catch let error as ArchiveListError {
                     // For header-encrypted (or fully encrypted) 7z archives
@@ -507,15 +527,21 @@ final class ExtractSession: ObservableObject {
                     // message now carries. Treat that as "encrypted".
                     if case .toolFailed(_, _, let message) = error,
                        ExtractError.messageLooksPasswordRelated(message) {
-                        encrypted = true
-                        break
+                        return true
                     }
                 } catch {
-                    // Other failures: leave needsPassword alone.
+                    // Other failures: not treated as encrypted.
                 }
             }
-            guard encrypted else { return }
-            await MainActor.run { self?.needsPassword = true }
+            return false
+        }.value
+    }
+
+    /// Shows the password field when any archive in the job is encrypted.
+    private func scanForEncryption() {
+        Task { @MainActor [weak self] in
+            guard let self, await self.archivesEncrypted() else { return }
+            self.needsPassword = true
         }
     }
 }

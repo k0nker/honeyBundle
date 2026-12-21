@@ -137,12 +137,16 @@ public struct ArchiveWriter: Sendable {
     ///   - rebuildPlan: when non-nil, the save rebuilds the archive
     ///     (extract → re-create with the plan's format/tool/options)
     ///     instead of editing in place. Mutations may be empty.
+    ///   - sourcePassword: the password of an already-encrypted original
+    ///     archive, needed to unpack or edit it. New passwords for the
+    ///     result belong in `rebuildPlan.options.password`.
     /// - Returns: the URL of the saved archive.
     @discardableResult
     public func apply(mutations: [ArchiveMutation],
                       to archiveURL: URL,
                       destinationURL: URL? = nil,
-                      rebuildPlan: ArchiveRebuildPlan? = nil) throws -> URL {
+                      rebuildPlan: ArchiveRebuildPlan? = nil,
+                      sourcePassword: String? = nil) throws -> URL {
         guard !mutations.isEmpty || rebuildPlan != nil else {
             throw ArchiveWriteError.emptyMutations
         }
@@ -175,7 +179,8 @@ public struct ArchiveWriter: Sendable {
                                            archiveURL: archiveURL,
                                            destinationURL: destinationURL,
                                            plan: rebuildPlan,
-                                           workDir: workDir)
+                                           workDir: workDir,
+                                           sourcePassword: sourcePassword)
             return try placeResult(workingCopy: rebuilt,
                                    originalURL: archiveURL,
                                    destinationURL: destinationURL)
@@ -216,24 +221,30 @@ public struct ArchiveWriter: Sendable {
             if stripMacOSFiles {
                 try stripJunkEntries(sevenZipPath: sevenZip.path,
                                      workDir: workDir,
-                                     workingCopy: workingCopy)
+                                     workingCopy: workingCopy,
+                                     password: sourcePassword)
             }
-            let before = (try? ArchiveLister().list(workingCopy).entries) ?? []
+            let before = (try? ArchiveLister().list(workingCopy,
+                                                    password: sourcePassword).entries) ?? []
             for mutation in mutations {
                 try runMutation(sevenZipPath: sevenZip.path,
                                 workDir: workDir,
                                 workingCopy: workingCopy,
-                                mutation: mutation)
+                                mutation: mutation,
+                                password: sourcePassword)
             }
             // Some containers accept `7z a/d/rn` with exit 0 yet leave the
             // archive untouched; verify each mutation actually landed.
             try verifyMutations(mutations: mutations,
                                 before: before,
-                                workingCopy: workingCopy)
+                                workingCopy: workingCopy,
+                                password: sourcePassword)
 
             // Verify the mutated archive still lists before placing it.
             let verify = try runner.run(executable: sevenZip.path,
-                                        arguments: ["l", workingCopy.path],
+                                        arguments: ["l"]
+                                            + Self.sevenZipPasswordArgs(sourcePassword)
+                                            + [workingCopy.path],
                                         timeout: .seconds(120))
             guard verify.succeeded else {
                 throw ArchiveWriteError.failed(
@@ -258,7 +269,8 @@ public struct ArchiveWriter: Sendable {
                               archiveURL: URL,
                               destinationURL: URL?,
                               plan: ArchiveRebuildPlan,
-                              workDir: URL) throws -> URL {
+                              workDir: URL,
+                              sourcePassword: String?) throws -> URL {
         let fileManager = FileManager.default
 
         // D3: a format change can never replace the original file — its
@@ -301,9 +313,12 @@ public struct ArchiveWriter: Sendable {
                 guard let sevenZip = registry.locate(ToolCatalog.sevenZip) else {
                     throw ArchiveWriteError.missingSevenZip
                 }
+                // An encrypted original needs its password here, or 7zz
+                // stalls on an interactive prompt ("Break signaled").
                 extractArguments = (sevenZip.path,
-                                    ["x", "-y", "-o" + stagingDir.path,
-                                     archiveURL.path])
+                                    ["x", "-y", "-o" + stagingDir.path]
+                                        + Self.sevenZipPasswordArgs(sourcePassword)
+                                        + [archiveURL.path])
             }
             do {
                 let extract = try runner.run(executable: extractArguments.executable,
@@ -337,7 +352,18 @@ public struct ArchiveWriter: Sendable {
                                           outputName: destinationURL?.lastPathComponent
                                               ?? archiveURL.lastPathComponent)
         do {
-            _ = try ArchiveLister().list(rebuilt)
+            _ = try ArchiveLister().list(rebuilt,
+                                         password: plan.options.password)
+        } catch let error as ArchiveListError {
+            // A freshly encrypted archive cannot be listed without a
+            // password; a password-style failure means the rebuild landed
+            // and encrypted, which is exactly what was asked for.
+            guard case .toolFailed(_, _, let message) = error,
+                  ExtractError.messageLooksPasswordRelated(message) else {
+                throw ArchiveWriteError.failed(
+                    "The rebuilt archive could not be read back: "
+                    + error.localizedDescription)
+            }
         } catch {
             throw ArchiveWriteError.failed(
                 "The rebuilt archive could not be read back: "
@@ -665,8 +691,10 @@ public struct ArchiveWriter: Sendable {
     /// containers where 7z exits 0 but leaves the archive untouched.
     private func verifyMutations(mutations: [ArchiveMutation],
                                  before: [ArchiveEntry],
-                                 workingCopy: URL) throws {
-        guard let after = try? ArchiveLister().list(workingCopy).entries else {
+                                 workingCopy: URL,
+                                 password: String?) throws {
+        guard let after = try? ArchiveLister().list(workingCopy,
+                                                    password: password).entries else {
             return
         }
         let afterPaths = after.map(\.path)
@@ -712,8 +740,10 @@ public struct ArchiveWriter: Sendable {
     /// patterns and could delete unrelated entries.
     private func stripJunkEntries(sevenZipPath: String,
                                   workDir: URL,
-                                  workingCopy: URL) throws {
-        let entries = (try? ArchiveLister().list(workingCopy).entries) ?? []
+                                  workingCopy: URL,
+                                  password: String?) throws {
+        let entries = (try? ArchiveLister().list(workingCopy,
+                                                 password: password).entries) ?? []
         let junk = entries.map(\.path).filter { path in
             guard Self.isMacOSMetadata(name: (path as NSString).lastPathComponent)
             else { return false }
@@ -721,7 +751,8 @@ public struct ArchiveWriter: Sendable {
         }
         guard !junk.isEmpty else { return }
         try runSevenZip(sevenZipPath,
-                        ["d", workingCopy.path] + junk,
+                        ["d"] + Self.sevenZipPasswordArgs(password)
+                            + [workingCopy.path] + junk,
                         currentDirectory: workDir,
                         action: "strip macOS metadata")
     }
@@ -731,33 +762,37 @@ public struct ArchiveWriter: Sendable {
     private func runMutation(sevenZipPath: String,
                              workDir: URL,
                              workingCopy: URL,
-                             mutation: ArchiveMutation) throws {
+                             mutation: ArchiveMutation,
+                             password: String?) throws {
         // Always reference the working copy by absolute path: mutations run
         // with varied working directories (e.g. the add stage root) and a
         // relative name would silently operate on a fresh empty archive.
         let archive = workingCopy.path
+        let pwd = Self.sevenZipPasswordArgs(password)
         switch mutation {
         case .add(let sourceURL, let targetPath):
             try runAdd(sevenZipPath: sevenZipPath,
                        workDir: workDir,
                        archive: archive,
                        sourceURL: sourceURL,
-                       targetPath: targetPath)
+                       targetPath: targetPath,
+                       password: password)
         case .remove(let targetPath):
             try runSevenZip(sevenZipPath,
-                            ["d", archive, targetPath],
+                            ["d"] + pwd + [archive, targetPath],
                             currentDirectory: workDir,
                             action: "remove '\(targetPath)'")
         case .rename(let fromPath, let toPath):
             try runSevenZip(sevenZipPath,
-                            ["rn", archive, fromPath, toPath],
+                            ["rn"] + pwd + [archive, fromPath, toPath],
                             currentDirectory: workDir,
                             action: "rename '\(fromPath)' → '\(toPath)'")
         case .createFolder(let targetPath):
             try runCreateFolder(sevenZipPath: sevenZipPath,
                                 workDir: workDir,
                                 archive: archive,
-                                targetPath: targetPath)
+                                targetPath: targetPath,
+                                password: password)
         }
     }
 
@@ -766,7 +801,8 @@ public struct ArchiveWriter: Sendable {
     private func runCreateFolder(sevenZipPath: String,
                                  workDir: URL,
                                  archive: String,
-                                 targetPath: String) throws {
+                                 targetPath: String,
+                                 password: String?) throws {
         let fileManager = FileManager.default
         guard !targetPath.isEmpty else {
             throw ArchiveWriteError.failed("Invalid folder path.")
@@ -779,7 +815,8 @@ public struct ArchiveWriter: Sendable {
             at: stageRoot.appendingPathComponent(targetPath),
             withIntermediateDirectories: true)
         try runSevenZip(sevenZipPath,
-                        ["a", archive, targetPath],
+                        ["a"] + Self.sevenZipPasswordArgs(password)
+                            + [archive, targetPath],
                         currentDirectory: stageRoot,
                         action: "create folder '\(targetPath)'")
     }
@@ -792,7 +829,8 @@ public struct ArchiveWriter: Sendable {
                         workDir: URL,
                         archive: String,
                         sourceURL: URL,
-                        targetPath: String) throws {
+                        targetPath: String,
+                        password: String?) throws {
         let fileManager = FileManager.default
         let stageRoot = workDir.appendingPathComponent("stage-\(UUID().uuidString)")
         try fileManager.createDirectory(at: stageRoot,
@@ -818,9 +856,19 @@ public struct ArchiveWriter: Sendable {
         try pruneMacOSMetadata(in: staged)
 
         try runSevenZip(sevenZipPath,
-                        ["a", archive, targetPath],
+                        ["a"] + Self.sevenZipPasswordArgs(password)
+                            + [archive, targetPath],
                         currentDirectory: stageRoot,
                         action: "add '\(finalName)'")
+    }
+
+    /// `-p<password>` for 7z calls against an encrypted archive; empty for
+    /// unencrypted ones (a bare `-p` would mean "prompt", which stalls).
+    static func sevenZipPasswordArgs(_ password: String?) -> [String] {
+        if let password, !password.isEmpty {
+            return ["-p" + password]
+        }
+        return []
     }
 
     private func runSevenZip(_ path: String,

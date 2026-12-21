@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import AppKit
 import ArchiveKit
 import ToolRegistry
 import SharedSettings
@@ -431,6 +432,19 @@ final class ExploreModel {
                 try lister.list(target, password: password)
             }.value
             listing = result
+            // Content-encrypted archive (e.g. 7z without header
+            // encryption): the listing succeeds because only names are
+            // exposed, but extraction and saving require the original
+            // password. Prompt now instead of letting the user reach a
+            // save/extract failure with no password on file.
+            let hasPasswordOnFile =
+                !(archivePassword ?? "").isEmpty
+            if result.hasEncryptedContent, !hasPasswordOnFile {
+                state = .needsPassword(
+                    "Encrypted files were found inside this archive. "
+                    + "The password is required to extract them or save changes.")
+                return
+            }
             pendingMutations = []
             savePhase = .idle
             state = .loaded
@@ -721,28 +735,72 @@ final class ExploreModel {
         }
 
         let target = destination.map(applyFormatExtension(to:))
-        let result = await Task.detached(priority: .userInitiated) {
-            Result {
-                try ArchiveWriter(stripMacOSFiles: ZimZipSettings().stripMacOSFiles)
-                    .apply(mutations: mutations,
-                                          to: archiveURL,
-                                          destinationURL: target,
-                                          rebuildPlan: rebuildPlan)
+        // Snapshot before hopping off the main actor.
+        var sourcePassword = archivePassword
+        let outputPassword = options.password
+
+        while true {
+            let attemptPassword = sourcePassword
+            let result = await Task.detached(priority: .userInitiated) {
+                Result {
+                    try ArchiveWriter(stripMacOSFiles: ZimZipSettings().stripMacOSFiles)
+                        .apply(mutations: mutations,
+                                              to: archiveURL,
+                                              destinationURL: target,
+                                              rebuildPlan: rebuildPlan,
+                                              sourcePassword: attemptPassword)
+                }
+            }.value
+            switch result {
+            case .success(let savedURL):
+                pendingMutations = []
+                savePhase = .idle
+                // The file exists now — later saves edit it like any archive.
+                isNewArchive = false
+                if destination == nil, rebuildPlan != nil {
+                    // Replacing the original with rebuilt content: the
+                    // password on disk is now the pane's, whatever it is.
+                    // Keeping the stale original here would make the next
+                    // save or extract try the old one.
+                    archivePassword = (outputPassword?.isEmpty ?? true) ? nil : outputPassword
+                }
+                if destination != nil { return savedURL }
+                await load()
+                return nil
+            case .failure(let error):
+                let message = error.localizedDescription
+                // The source password we tried was wrong or missing —
+                // give the user another shot before failing outright.
+                if ExtractError.messageLooksPasswordRelated(message),
+                   let retry = promptForSavePassword() {
+                    sourcePassword = retry
+                    archivePassword = retry
+                    continue
+                }
+                savePhase = .failed(message)
+                return nil
             }
-        }.value
-        switch result {
-        case .success(let savedURL):
-            pendingMutations = []
-            savePhase = .idle
-            // The file exists now — later saves edit it like any archive.
-            isNewArchive = false
-            if destination != nil { return savedURL }
-            await load()
-            return nil
-        case .failure(let error):
-            savePhase = .failed(error.localizedDescription)
-            return nil
         }
+    }
+
+    /// Re-prompt for the source archive's password after a save failed
+    /// with a wrong-password error. Returns nil when the user cancels.
+    private func promptForSavePassword() -> String? {
+        let alert = NSAlert()
+        alert.messageText = "Wrong Password"
+        alert.informativeText =
+            "The archive password is unknown or incorrect. "
+            + "Enter a password to try:"
+        alert.addButton(withTitle: "Retry")
+        alert.addButton(withTitle: "Cancel")
+
+        let field = NSSecureTextField(
+            frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        return field.stringValue
     }
 
     /// Rewrites a Save As destination's extension to the selected

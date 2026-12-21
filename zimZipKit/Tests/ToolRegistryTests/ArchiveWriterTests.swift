@@ -517,6 +517,78 @@ struct ArchiveWriterTests {
         #expect(try listedPaths(archive2).contains(".DS_Store"))
     }
 
+    /// Creates a password-encrypted 7z (content + header) containing the
+    /// same layout as `makeBaseArchive`.
+    @discardableResult
+    private func makeEncryptedArchive(in dir: URL,
+                                      sevenZip: String,
+                                      password: String) throws -> URL {
+        try "alpha contents".write(to: dir.appendingPathComponent("alpha.txt"),
+                                   atomically: true, encoding: .utf8)
+        try "beta contents".write(to: dir.appendingPathComponent("beta.txt"),
+                                  atomically: true, encoding: .utf8)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: sevenZip)
+        process.currentDirectoryURL = dir
+        process.arguments = ["a", "-y", "-p" + password, "-mhe=on",
+                             "locked.7z", "alpha.txt", "beta.txt"]
+        try process.run()
+        process.waitUntilExit()
+        #expect(process.terminationStatus == 0)
+        return dir.appendingPathComponent("locked.7z")
+    }
+
+    /// In-place edits of an encrypted archive need the source password on
+    /// every 7z call, or 7zz stalls on its interactive prompt.
+    @Test func encryptedArchiveEditsInPlaceWithSourcePassword() throws {
+        guard let sevenZip = sevenZipPath() else { return }
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let archive = try makeEncryptedArchive(in: dir, sevenZip: sevenZip,
+                                               password: "s3cret")
+
+        let extra = dir.appendingPathComponent("delta.txt")
+        try "delta contents".write(to: extra, atomically: true, encoding: .utf8)
+
+        let saved = try ArchiveWriter().apply(
+            mutations: [.add(sourceURL: extra, targetPath: "delta.txt"),
+                        .remove(targetPath: "beta.txt")],
+            to: archive,
+            sourcePassword: "s3cret")
+        #expect(saved == archive)
+
+        let paths = try ArchiveLister().list(archive,
+                                             password: "s3cret").entries.map(\.path)
+        #expect(paths.contains("alpha.txt"))
+        #expect(paths.contains("delta.txt"))
+        #expect(!paths.contains("beta.txt"))
+    }
+
+    /// The rebuild path unpacks the encrypted original with the source
+    /// password and verifies the rebuilt (new-password) archive.
+    @Test func encryptedArchiveRebuildsWithSourcePassword() throws {
+        guard let sevenZip = sevenZipPath() else { return }
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let archive = try makeEncryptedArchive(in: dir, sevenZip: sevenZip,
+                                               password: "s3cret")
+
+        let plan = ArchiveRebuildPlan(targetFormat: .sevenZip,
+                                      tool: ToolCatalog.sevenZip,
+                                      options: OperationOptions(password: "n3wpass"))
+        let saved = try ArchiveWriter().apply(
+            mutations: [.remove(targetPath: "beta.txt")],
+            to: archive,
+            rebuildPlan: plan,
+            sourcePassword: "s3cret")
+        #expect(saved == archive)
+
+        let paths = try ArchiveLister().list(archive,
+                                             password: "n3wpass").entries.map(\.path)
+        #expect(paths.contains("alpha.txt"))
+        #expect(!paths.contains("beta.txt"))
+    }
+
     private func makeJunkArchive(in dir: URL, sevenZip: String) throws -> URL {
         try "alpha contents".write(to: dir.appendingPathComponent("alpha.txt"),
                                    atomically: true, encoding: .utf8)
