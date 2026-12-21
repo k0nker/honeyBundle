@@ -60,6 +60,7 @@ enum EntryExporter {
                        unsavedSourceURL: URL?,
                        stagesEmptyFolder: Bool,
                        archivePath: String,
+                       password: String?,
                        to destination: URL) async throws -> URL {
         try await Task.detached(priority: .userInitiated) {
             try exportSync(entryPath: entryPath,
@@ -67,6 +68,7 @@ enum EntryExporter {
                            unsavedSourceURL: unsavedSourceURL,
                            stagesEmptyFolder: stagesEmptyFolder,
                            archivePath: archivePath,
+                           password: password,
                            to: destination)
         }.value
     }
@@ -77,6 +79,7 @@ enum EntryExporter {
                            unsavedSourceURL: URL?,
                            stagesEmptyFolder: Bool,
                            archivePath: String,
+                           password: String?,
                            to destination: URL) throws -> URL {
         let finalURL = destination.appendingPathComponent(entryPath)
 
@@ -114,7 +117,8 @@ enum EntryExporter {
                                                  timeout: .seconds(300))
             guard result.succeeded else {
                 throw ArchiveWriteError.failed(
-                    "Could not export '\(entryPath)': \(result.errorText)")
+                    "Could not export '\(entryPath)': "
+                    + Self.errorSummary(result))
             }
             let produced = destination.appendingPathComponent(entryPath)
             guard FileManager.default.fileExists(atPath: produced.path) else {
@@ -134,11 +138,14 @@ enum EntryExporter {
                 for: format!, installed: installed,
                 preferences: ToolPreferences.stored)
             if let chosen, chosen.descriptor.id == ToolCatalog.sevenZip.id {
-                result = try ProcessRunner().run(executable: chosen.path,
-                                                 arguments: ["x", "-y",
-                                                             "-o" + destination.path,
-                                                             archivePath, sourcePath],
-                                                 timeout: .seconds(300))
+                result = try ProcessRunner().run(
+                    executable: chosen.path,
+                    arguments: sevenZipExtractArguments(
+                        destination: destination.path,
+                        archivePath: archivePath,
+                        entryPath: sourcePath,
+                        password: password),
+                    timeout: .seconds(300))
             } else if let tar = installed[ToolCatalog.tar] {
                 result = try ProcessRunner().run(executable: tar.path,
                                                  arguments: ["-xf", archivePath,
@@ -152,15 +159,21 @@ enum EntryExporter {
             guard let sevenZip = registry.locate(ToolCatalog.sevenZip) else {
                 throw ArchiveWriteError.missingSevenZip
             }
-            result = try ProcessRunner().run(executable: sevenZip.path,
-                                             arguments: ["x", "-y",
-                                                         "-o" + destination.path,
-                                                         archivePath, sourcePath],
-                                             timeout: .seconds(300))
+            result = try ProcessRunner().run(
+                executable: sevenZip.path,
+                arguments: sevenZipExtractArguments(
+                    destination: destination.path,
+                    archivePath: archivePath,
+                    entryPath: sourcePath,
+                    password: password),
+                timeout: .seconds(300))
         }
         guard result.succeeded else {
+            // An encrypted archive with no (or wrong) password surfaces as a
+            // failure; the caller detects that via the password-prompt text
+            // carried in the message.
             throw ArchiveWriteError.failed(
-                "Could not export '\(entryPath)': \(result.errorText)")
+                "Could not export '\(entryPath)': " + Self.errorSummary(result))
         }
         // Extraction by the on-disk path produces that path's structure;
         // relabel it so the display entry path is what lands on disk.
@@ -178,6 +191,33 @@ enum EntryExporter {
         return finalURL
     }
 
+    /// 7-Zip single-entry extract arguments. The password (when present) is
+    /// passed as `-pPASSWORD` — 7zz requires no space between the flag and
+    /// the value; an empty password would be indistinguishable from none.
+    private static func sevenZipExtractArguments(destination: String,
+                                                 archivePath: String,
+                                                 entryPath: String,
+                                                 password: String?) -> [String] {
+        var args = ["x", "-y", "-o" + destination]
+        if let password, !password.isEmpty {
+            args.append("-p" + password)
+        }
+        args.append(archivePath)
+        args.append(entryPath)
+        return args
+    }
+
+    /// Last lines of stderr and stdout joined — 7zz writes its
+    /// "Enter password:" prompt to stdout and failure signals to stderr, so
+    /// both streams must be represented for password detection to work.
+    private static func errorSummary(_ result: ProcessResult) -> String {
+        let err = result.errorText.trimmedTail
+        let out = result.outputText.trimmedTail
+        if err.isEmpty { return out }
+        if out.isEmpty { return err }
+        return err + " | " + out
+    }
+
     /// The `unar`/`lsar` binary beside a located tool path — the unar
     /// descriptor may resolve to either binary; both ship together.
     private static func siblingBinary(named name: String,
@@ -187,6 +227,16 @@ enum EntryExporter {
         let sibling = ns.deletingLastPathComponent + "/\(name)"
         return FileManager.default.isExecutableFile(atPath: sibling)
             ? sibling : nil
+    }
+}
+
+private extension String {
+    /// Last few non-empty lines of text, trimmed — for error messages.
+    var trimmedTail: String {
+        let lines = components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        return lines.suffix(3).joined(separator: " | ")
     }
 }
 

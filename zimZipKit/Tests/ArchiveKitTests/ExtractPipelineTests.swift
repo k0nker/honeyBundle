@@ -2,6 +2,32 @@ import Testing
 import Foundation
 @testable import ArchiveKit
 
+struct ExtractErrorPasswordTests {
+    @Test func detectsPasswordRelatedFailures() {
+        // 7zz prompts on stdout when no password is supplied.
+        let prompt = ExtractError.toolFailed(tool: "7zz", exitCode: 255,
+                                             message: "Enter password:")
+        #expect(prompt.isPasswordRelated)
+
+        // Wrong password on a plain encrypted 7z.
+        let wrong = ExtractError.toolFailed(
+            tool: "7zz", exitCode: 2,
+            message: "ERROR: Data Error in encrypted file. Wrong password? : f.txt")
+        #expect(wrong.isPasswordRelated)
+
+        // Wrong password on a header-encrypted 7z.
+        let headers = ExtractError.toolFailed(tool: "7zz", exitCode: 2,
+                                              message: "ERRORS:\nHeaders Error")
+        #expect(headers.isPasswordRelated)
+
+        // Unrelated failures are not password-related.
+        let missing = ExtractError.toolFailed(tool: "tar", exitCode: 2,
+                                              message: "tar: missing file")
+        #expect(!missing.isPasswordRelated)
+        #expect(!ExtractError.cancelled.isPasswordRelated)
+    }
+}
+
 struct SubfolderNameTests {
     @Test func stripsAllArchiveExtensions() {
         #expect(ArchiveFormat.subfolderName(forPath: "bundle.tar.gz") == "bundle")

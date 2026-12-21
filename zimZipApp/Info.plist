@@ -682,7 +682,7 @@
 			<key>NSMenuItem</key>
 			<dict>
 				<key>default</key>
-				<string>zimZip: Add to Archive…</string>
+				<string>zimZip: Create Archive</string>
 			</dict>
 			<key>NSMessage</key>
 			<string>zimZipAddToArchive</string>
@@ -693,7 +693,7 @@
 				<string>public.item</string>
 			</array>
 			<key>NSServiceDescription</key>
-			<string>Add the selected files to an archive.</string>
+			<string>Create a new archive containing the selected items.</string>
 		</dict>
 		<dict>
 			<key>NSMenuItem</key>

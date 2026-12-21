@@ -171,11 +171,28 @@ struct WelcomeView: View {
                 .animation(.easeInOut(duration: 0.15), value: isDropTargeted)
                 .allowsHitTesting(false)
         }
-        .sheet(isPresented: $model.showCreateSheet) {
+        .sheet(isPresented: $model.showCreateSheet,
+               onDismiss: { model.stagedFiles = [] }) {
             CreateArchiveSheet(model: model)
+        }
+        .onAppear {
+            // Quick action arrived while the welcome window was closed:
+            // present the staged create sheet now that the window exists.
+            if model.pendingCreateAfterOpen {
+                model.pendingCreateAfterOpen = false
+                showCreateSheetDeferred()
+            }
         }
         .task {
             await model.scanTools()
+        }
+    }
+
+    /// Flips the sheet binding on the next runloop turn — toggling it inside
+    /// onAppear can be swallowed by the window's first layout pass.
+    private func showCreateSheetDeferred() {
+        DispatchQueue.main.async {
+            model.showCreateSheet = true
         }
     }
 }
@@ -310,6 +327,16 @@ final class WelcomeModel: ObservableObject {
     @Published var createFormats: [CreateFormatOption] = []
     @Published var selectedFormatID: CreateFormatOption.ID?
 
+    /// Items pre-staged for the create sheet by the "zimZip: Create Archive"
+    /// quick action; empty when the sheet is opened from the welcome window.
+    @Published var stagedFiles: [URL] = []
+
+    /// Set when the quick action needs the create sheet but the welcome
+    /// window is not on screen yet — SwiftUI drops a sheet whose binding
+    /// flips before its window exists, so WelcomeView presents it from
+    /// onAppear once the window is up.
+    var pendingCreateAfterOpen = false
+
     private var bannerDismissed = false
 
     func scanTools() async {
@@ -371,6 +398,42 @@ final class WelcomeModel: ObservableObject {
         }
     }
 
+    /// Stages the given items and presents the create sheet — used by the
+    /// "zimZip: Create Archive" quick action so the Finder service reuses
+    /// the same popup as the welcome window instead of its own picker.
+    func stageFilesForCreate(_ files: [URL]) {
+        stagedFiles = files
+        prepareCreate()
+        if Self.isWelcomeWindowVisible {
+            showCreateSheet = true
+            return
+        }
+        WelcomeWindowManager.open()
+        pendingCreateAfterOpen = true
+        watchForWelcomeWindow()
+    }
+
+    // The welcome window may already be mid-open when a quick action lands
+    // (the launch-alone grace period can race the job), in which case the
+    // view's onAppear has fired — or fires — without ever seeing the pending
+    // flag. Poll until the window is on screen, then present the sheet from
+    // here instead; bounded so a failed open cannot spin forever.
+    private func watchForWelcomeWindow() {
+        var attempts = 0
+        func check() {
+            guard pendingCreateAfterOpen else { return }
+            if Self.isWelcomeWindowVisible {
+                pendingCreateAfterOpen = false
+                showCreateSheet = true
+                return
+            }
+            attempts += 1
+            guard attempts < 30 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { check() }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { check() }
+    }
+
     // MARK: Package section actions (§1.9)
 
     func openPackageProject() {
@@ -413,7 +476,9 @@ final class WelcomeModel: ObservableObject {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "NewArchive.\(format.fileExtension)"
         panel.allowedContentTypes = [format.contentType]
-        panel.message = "Choose where to create the \(format.displayName) archive."
+        panel.message = stagedFiles.isEmpty
+            ? "Choose where to create the \(format.displayName) archive."
+            : "Choose where to create the \(format.displayName) archive containing \(stagedFiles.count) items."
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
         // Container formats are not writer-creatable yet — say so honestly
@@ -433,9 +498,14 @@ final class WelcomeModel: ObservableObject {
             .first(where: { installedIDs.contains($0.id) })?.id ?? ""
 
         showCreateSheet = false
+        // Quick-action flows stage items to include; the welcome window's
+        // own New Archive has none staged.
+        let initialFiles = stagedFiles
+        stagedFiles = []
         ExploreWindowManager.shared.openNewArchive(url: url,
                                                    format: archiveFormat,
-                                                   toolID: toolID)
+                                                   toolID: toolID,
+                                                   initialFiles: initialFiles)
     }
 
     /// Create-sheet ids the ArchiveWriter can create from scratch today.
@@ -604,8 +674,30 @@ struct CreateArchiveSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Create a new archive")
+            Text(model.stagedFiles.isEmpty
+                 ? "Create a new archive"
+                 : "Create a new archive with:")
                 .font(.headline)
+
+            // Shown when the "zimZip: Create Archive" quick action staged
+            // Finder selections for the new archive.
+            if !model.stagedFiles.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(model.stagedFiles, id: \.self) { url in
+                        HStack(spacing: 6) {
+                            Image(systemName: "doc")
+                                .foregroundStyle(.secondary)
+                            Text(url.lastPathComponent)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        .font(.callout)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
+                .background(.quaternary, in: .rect(cornerRadius: 8))
+            }
 
             if model.createFormats.isEmpty {
                 Text("No archive formats can be created — no supported tools were detected. Install 7-Zip with `brew install sevenzip`.")

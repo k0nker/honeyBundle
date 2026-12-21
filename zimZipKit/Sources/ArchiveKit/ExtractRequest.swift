@@ -101,4 +101,26 @@ public enum ExtractError: Error, LocalizedError {
                 + "Put all the volumes in the same folder and try again."
         }
     }
+
+    /// True when the failure indicates the archive is encrypted and needs
+    /// a password (missing password or wrong password). 7z prompts on
+    /// stdout ("Enter password:") and reports wrong passwords as
+    /// "Wrong password?" / "Headers Error".
+    public var isPasswordRelated: Bool {
+        switch self {
+        case .toolFailed(_, _, let message):
+            return Self.messageLooksPasswordRelated(message)
+        default:
+            return false
+        }
+    }
+
+    /// Shared text-matching rule used by both the error type and the UI.
+    public static func messageLooksPasswordRelated(_ message: String) -> Bool {
+        let lower = message.lowercased()
+        return lower.contains("enter password")
+            || lower.contains("wrong password")
+            || lower.contains("data error in encrypted file")
+            || lower.contains("headers error")
+    }
 }

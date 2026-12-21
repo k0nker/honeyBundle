@@ -4,12 +4,26 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [0.1.0-beta.8] - 2026-12-21
+
+### Changes
+- New Archive Builder view updated to ask for type of archive to created.
+- Archives that support passwords are now checked to see if they are encrypted and require a password to explore/extract any files.
+- "Add to Archive" Finder quick action renamed to "zimZip: Create Archive"; it now opens the same create-new-archive sheet as the welcome window (with the selected items listed and pre-staged) instead of a separate picker window
+
 ## [0.1.0-beta.7] - 2026-12-20
 
 ### Added
 - New Archive builder flow: pick a format and tool, stage adds/removes/renames/folders, set options, then save to build the archive where you choose
 - Settings → Behavior → "Strip macOS Specific Files" (default on): removes .DS_Store, AppleDouble ._* sidecars, __MACOSX, .Spotlight-V100, .Trashes and similar junk from archives zimZip builds or saves
-- "Add to Archive" Finder quick action: pick an archive type, choose where to save, and the New Archive builder opens with the selected files pre-staged
+- "zimZip: Create Archive" Finder quick action: pick an archive type, choose where to save, and the New Archive builder opens with the selected files pre-staged
+
+### Fixed
+- Extracting password-protected 7z archives: encrypted archives (including header-encrypted ones) now reliably show the password field, and a missing or wrong password returns to the form with a hint instead of failing outright
+
+### Added
+- Exporting entries from an encrypted archive prompts for the password (and remembers it for the session) instead of failing
+- Opening an encrypted archive (e.g. header-encrypted 7z) in Explore prompts for the password up front; a wrong password asks again
 
 ## [0.1.0-beta.6] - 2026-12-20
 

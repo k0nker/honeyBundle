@@ -2,6 +2,7 @@ import AppKit
 import ArchiveKit
 import Darwin
 import SharedSettings
+import SwiftUI
 import ToolRegistry
 
 // Hosts jobs handed over from the Quick Action extension via the
@@ -76,14 +77,18 @@ final class QuickActionJobRouter {
 
     func handle(url: URL) {
         hasHandledJob = true
+        let job = QuickActionJob.parse(url)
         // Safety net for the welcome window's delayed launch open (§1.1):
         // a service job that lands after the grace period may have found the
         // window on screen already; a job launch must never show it.
-        if wasColdLaunched {
+        // "Create Archive" is the exception — it deliberately shows the
+        // welcome window, and closing it here would race the open and
+        // terminate the app when the last window goes away.
+        if wasColdLaunched, job?.kind != .addToArchive {
             WelcomeWindowManager.closeIfVisible()
         }
 
-        guard let job = QuickActionJob.parse(url) else {
+        guard let job else {
             // Plain file URLs (Finder double-click, "Open With…") follow the
             // §1.5 double-click behavior; everything else is unrecognized.
             if url.isFileURL {
@@ -245,69 +250,17 @@ final class QuickActionJobRouter {
         ExploreWindowManager.shared.open(url: url)
     }
 
-    // "Add to Archive": ask which archive type to create, then where to save
-    // it, and open the New Archive builder with the selected items already
-    // staged so the user can review/tweak before saving. NSAlert (one button
-    // per format) rather than a sheet because a service invocation may
-    // arrive with no window to attach one to.
+    // "zimZip: Create Archive": stage the selected items and present the
+    // welcome window's create sheet, so the quick action reuses the same
+    // popup as the welcome screen instead of a bespoke picker.
     private func addFilesToNewArchive(files: [URL]) {
         guard !files.isEmpty else {
-            present(title: "Add to Archive",
+            present(title: "Create Archive",
                     message: "No items were selected to add.")
             return
         }
         NSApp.activate(ignoringOtherApps: true)
-
-        let found = ToolRegistry().locateAll()
-        // Only formats the ArchiveWriter can create — the builder's Save
-        // must always be able to finish.
-        let formats = CreateFormatOption.allAvailable(in: found)
-            .filter { WelcomeModel.writerSupportedCreateIDs.contains($0.id) }
-        guard !formats.isEmpty else {
-            present(title: "Add to Archive",
-                    message: "No supported archive tools were detected. "
-                        + "Install 7-Zip with `brew install sevenzip` first.")
-            return
-        }
-
-        let alert = NSAlert()
-        alert.messageText = files.count == 1
-            ? "Add \(files[0].lastPathComponent) to a new archive"
-            : "Add \(files.count) items to a new archive"
-        alert.informativeText = "Pick the archive type:"
-        alert.addButton(withTitle: "Cancel")
-        for format in formats {
-            alert.addButton(withTitle: format.displayName)
-        }
-        // NSAlert numbers buttons from the right: Cancel (added first) is
-        // leftmost; format buttons follow in added order from 1001 up.
-        let response = alert.runModal()
-        guard response != .alertFirstButtonReturn else { return }
-        let index = Int(response.rawValue)
-            - Int(NSApplication.ModalResponse.alertSecondButtonReturn.rawValue)
-        guard formats.indices.contains(index) else { return }
-        let format = formats[index]
-
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = "NewArchive.\(format.fileExtension)"
-        panel.allowedContentTypes = [format.contentType]
-        panel.message = files.count == 1
-            ? "Choose where to create the \(format.displayName) archive."
-            : "Choose where to create the \(format.displayName) archive containing \(files.count) items."
-        panel.prompt = "Create"
-        guard panel.runModal() == .OK, let destination = panel.url else { return }
-
-        guard let archiveFormat = WelcomeModel.archiveFormat(forCreateID: format.id) else { return }
-        // Default the builder's tool to the first installed tool that can
-        // handle the format (same rule as the welcome screen).
-        let installedIDs = Set(found.values.map { $0.descriptor.id })
-        let toolID = FormatToolSupport.tools(for: archiveFormat)
-            .first(where: { installedIDs.contains($0.id) })?.id ?? ""
-
-        ExploreWindowManager.shared.openNewArchive(url: destination,
-                                                   format: archiveFormat,
-                                                   toolID: toolID,
-                                                   initialFiles: files)
+        WelcomeModel.shared.stageFilesForCreate(files)
     }
 
     // §1.9: cloning always asks where the .zimpkg project folder is stored,

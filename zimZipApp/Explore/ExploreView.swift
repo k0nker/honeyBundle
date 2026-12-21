@@ -357,6 +357,8 @@ struct ExploreView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed(let message, _):
             errorBody(message)
+        case .needsPassword(let message):
+            passwordBody(message)
         case .loaded:
             if let root = model.rootNode {
                 List(selection: $model.selectedFolderPath) {
@@ -390,6 +392,8 @@ struct ExploreView: View {
             Text(" ")
         case .failed(let message, let missingTool):
             errorBody(message, missingTool: missingTool)
+        case .needsPassword(let message):
+            passwordBody(message)
         case .loaded:
             VStack(spacing: 0) {
                 if model.isReadOnly {
@@ -458,9 +462,10 @@ struct ExploreView: View {
              newFolder: model.isUnsavedNewFolder(path))
         }
         let archivePath = model.url.path
+        let knownPassword = model.archivePassword
 
-        Task {
-            do {
+        Task { @MainActor in
+            func runExport(password: String?) async throws -> [URL] {
                 var produced: [URL] = []
                 for spec in specs {
                     produced.append(try await EntryExporter.export(
@@ -469,12 +474,33 @@ struct ExploreView: View {
                         unsavedSourceURL: spec.unsavedSource,
                         stagesEmptyFolder: spec.newFolder,
                         archivePath: archivePath,
+                        password: password,
                         to: destination))
                 }
-                await MainActor.run {
-                    NSWorkspace.shared.activateFileViewerSelecting(produced)
-                }
+                return produced
+            }
+
+            do {
+                let produced = try await runExport(password: knownPassword)
+                NSWorkspace.shared.activateFileViewerSelecting(produced)
             } catch {
+                // The archive is encrypted and we have no password (or the
+                // one on file is wrong): prompt once and retry.
+                if ExtractError.messageLooksPasswordRelated(
+                        error.localizedDescription) {
+                    if let password = promptForArchivePassword(
+                            subject: subject, previous: knownPassword) {
+                        model.archivePassword = password
+                        do {
+                            let produced = try await runExport(password: password)
+                            NSWorkspace.shared
+                                .activateFileViewerSelecting(produced)
+                            return
+                        } catch {
+                            // Wrong password again — fall through to alert.
+                        }
+                    }
+                }
                 let alert = NSAlert()
                 alert.messageText = "Could not export \(subject)"
                 alert.informativeText = error.localizedDescription
@@ -483,6 +509,28 @@ struct ExploreView: View {
                 alert.runModal()
             }
         }
+    }
+
+    /// Secure password prompt for encrypted-archive exports. Returns nil
+    /// when cancelled.
+    @MainActor
+    private func promptForArchivePassword(subject: String,
+                                          previous: String?) -> String? {
+        let alert = NSAlert()
+        alert.messageText = "Password Required"
+        alert.informativeText =
+            "\(subject) is in an encrypted archive. Enter its password."
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+
+        let field = NSSecureTextField(
+            frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = previous ?? ""
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        return field.stringValue
     }
 
     /// Rename prompt; commits through the model so the toolbar Save button
@@ -528,6 +576,34 @@ struct ExploreView: View {
     }
 
     @ViewBuilder
+    /// Encrypted-archive prompt: ask for the password and retry the load.
+    private func passwordBody(_ message: String) -> some View {
+        VStack(spacing: 12) {
+            Image(systemName: "lock.fill")
+                .font(.largeTitle)
+                .foregroundStyle(.secondary)
+            Text("This archive is encrypted. Enter its password to browse it.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .lineLimit(3)
+                .truncationMode(.tail)
+                .multilineTextAlignment(.center)
+            Button("Enter Password…") {
+                guard let password = promptForArchivePassword(
+                        subject: "This archive", previous: nil) else { return }
+                model.archivePassword = password
+                Task { await model.load() }
+            }
+            .keyboardShortcut(.defaultAction)
+        }
+        .padding(24)
+        .frame(maxWidth: 480)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     private func errorBody(_ message: String, missingTool: Bool = false) -> some View {
         VStack(spacing: 12) {
             if missingTool {

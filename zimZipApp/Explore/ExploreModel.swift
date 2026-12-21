@@ -44,6 +44,9 @@ final class ExploreModel {
         case loading
         case loaded
         case failed(String, missingTool: Bool)
+        /// The archive is encrypted and the listing needs a password
+        /// (missing or wrong). Carries the tool's failure message.
+        case needsPassword(String)
     }
 
     /// Save progress for the Save button / title indicator.
@@ -63,6 +66,10 @@ final class ExploreModel {
     /// in the New Archive sheet and no file exists on disk yet. The first
     /// successful Save creates it; later saves behave like a normal archive.
     private(set) var isNewArchive = false
+
+    /// Password supplied for reading encrypted entries (export). Kept for
+    /// the session so repeated exports do not re-prompt.
+    var archivePassword: String?
 
     /// Anything the Save button should light up for: staged mutations or
     /// options pane drift from the loaded baseline. A brand-new archive has
@@ -314,7 +321,7 @@ final class ExploreModel {
     /// pane baseline. An empty synthetic listing lets the tree render like
     /// a loaded archive; the file itself appears only on the first save.
     /// `initialFiles` pre-stages local files/folders as pending adds (the
-    /// "Add to Archive" quick action), so they appear in the tree and land
+    /// "zimZip: Create Archive" quick action), so they appear in the tree and land
     /// in the archive on the first save.
     init(newArchiveAt url: URL, format: ArchiveFormat, toolID: String,
          initialFiles: [URL] = []) {
@@ -419,8 +426,9 @@ final class ExploreModel {
         do {
             let lister = ArchiveLister()
             let target = url
+            let password = archivePassword
             let result = try await Task.detached(priority: .userInitiated) {
-                try lister.list(target)
+                try lister.list(target, password: password)
             }.value
             listing = result
             pendingMutations = []
@@ -441,10 +449,19 @@ final class ExploreModel {
             options = OperationOptions()
             await refreshAppliedFacts()
         } catch {
-            let missingTool = (error as? ArchiveListError).map {
+            let listError = error as? ArchiveListError
+            let missingTool = listError.map {
                 if case .missingTool = $0 { return true }
                 return false
             } ?? false
+            // Encrypted archive: the listing failed because a password is
+            // missing or wrong. Ask for one instead of dead-ending.
+            if let listError,
+               case .toolFailed(_, _, let message) = listError,
+               ExtractError.messageLooksPasswordRelated(message) {
+                state = .needsPassword(message)
+                return
+            }
             state = .failed(error.localizedDescription, missingTool: missingTool)
         }
     }
@@ -459,10 +476,16 @@ final class ExploreModel {
         let registry = ToolRegistry()
         guard let sevenZip = registry.locate(ToolCatalog.sevenZip) else { return }
         let archivePath = url.path
+        let password = archivePassword
+        var arguments = ["l", "-slt"]
+        if let password, !password.isEmpty {
+            arguments.append("-p" + password)
+        }
+        arguments.append(archivePath)
         let result = await Task.detached(priority: .utility) {
             let runner = ProcessRunner()
             return try? runner.run(executable: sevenZip.path,
-                                   arguments: ["l", "-slt", archivePath],
+                                   arguments: arguments,
                                    timeout: .seconds(60))
         }.value
         guard let result, result.succeeded else { return }

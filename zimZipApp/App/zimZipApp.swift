@@ -322,7 +322,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         runService(pasteboard, error: error, kind: .extractTo, transient: false)
     }
 
-    /// "zimZip: Add to Archive…" — keeps zimZip running (not transient).
+    /// "zimZip: Create Archive" — keeps zimZip running (not transient).
     @objc
     func zimZipAddToArchive(_ pasteboard: NSPasteboard, userData: String?,
                             error: AutoreleasingUnsafeMutablePointer<NSString>) {

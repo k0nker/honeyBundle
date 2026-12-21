@@ -85,4 +85,55 @@ struct ArchiveListerIntegrationTests {
         #expect(beta?.modified != nil)
         #expect(listing.hasEncryptedContent == false)
     }
+
+    @Test func listsHeaderEncryptedSevenZipWithPassword() throws {
+        let registry = ToolRegistry()
+        guard let tool = registry.locate(ToolCatalog.sevenZip)
+        else { return } // 7-Zip not installed; nothing to verify.
+
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try "secret contents".write(to: dir.appendingPathComponent("f.txt"),
+                                    atomically: true, encoding: .utf8)
+        let archiveURL = dir.appendingPathComponent("enc.7z")
+
+        // Header-encrypted: the file list itself needs the password.
+        let create = Process()
+        create.executableURL = URL(fileURLWithPath: tool.path)
+        create.currentDirectoryURL = dir
+        create.arguments = ["a", "-psec123", "-mhe=on",
+                            archiveURL.lastPathComponent, "f.txt"]
+        try create.run()
+        create.waitUntilExit()
+        #expect(create.terminationStatus == 0)
+
+        // Without a password the listing fails with a password prompt.
+        do {
+            _ = try ArchiveLister().list(archiveURL)
+            Issue.record("Expected listing without password to fail.")
+        } catch let error as ArchiveListError {
+            guard case .toolFailed(_, _, let message) = error else {
+                Issue.record("Unexpected error: \(error)")
+                return
+            }
+            #expect(message.lowercased().contains("password"))
+        }
+
+        // With the password the entries list normally.
+        let listing = try ArchiveLister().list(archiveURL, password: "sec123")
+        #expect(listing.entries.contains { $0.path == "f.txt" })
+
+        // A wrong password also fails, detectably.
+        do {
+            _ = try ArchiveLister().list(archiveURL, password: "nope")
+            Issue.record("Expected listing with wrong password to fail.")
+        } catch let error as ArchiveListError {
+            guard case .toolFailed(_, _, let message) = error else {
+                Issue.record("Unexpected error: \(error)")
+                return
+            }
+            #expect(message.lowercased().contains("password")
+                    || message.lowercased().contains("headers error"))
+        }
+    }
 }

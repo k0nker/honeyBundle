@@ -25,7 +25,11 @@ public struct ArchiveLister: Sendable {
     // MARK: - Public API
 
     /// List the contents of `archiveURL`.
-    public func list(_ archiveURL: URL) throws -> ArchiveListing {
+    ///
+    /// `password` is forwarded to tools that support it (7-Zip's `l`
+    /// command); it is required for header-encrypted 7z archives, whose
+    /// file list cannot be read without it.
+    public func list(_ archiveURL: URL, password: String? = nil) throws -> ArchiveListing {
         guard FileManager.default.fileExists(atPath: archiveURL.path) else {
             throw ArchiveListError.unreadable(archiveURL.path)
         }
@@ -115,6 +119,7 @@ public struct ArchiveLister: Sendable {
                                                preferences: preferences)
         if let chosen, chosen.descriptor.id == ToolCatalog.sevenZip.id {
             return try listWithSevenZip(chosen.path, archive: path, format: format,
+                                        password: password,
                                         archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
         }
         // Fallbacks per container family.
@@ -134,9 +139,17 @@ public struct ArchiveLister: Sendable {
     private func listWithSevenZip(_ toolPath: String,
                                   archive: String,
                                   format: ArchiveFormat,
+                                  password: String?,
                                   archiveSizeOnDisk: Int64) throws -> ArchiveListing {
         // -slt = technical (machine-readable) listing format.
-        let output = try run(toolPath, ["l", "-slt", archive], tool: "7z")
+        var arguments = ["l", "-slt"]
+        // 7zz requires no space between -p and the value; an empty password
+        // would be indistinguishable from none, so skip it.
+        if let password, !password.isEmpty {
+            arguments.append("-p" + password)
+        }
+        arguments.append(archive)
+        let output = try run(toolPath, arguments, tool: "7z")
         let parsed = Self.parseSevenZipList(output)
         return ArchiveListing(format: format,
                               entries: parsed.entries,
@@ -165,9 +178,18 @@ public struct ArchiveLister: Sendable {
                                               message: error.localizedDescription)
         }
         guard result.succeeded else {
+            // Include stdout as well: 7z writes its "Enter password:"
+            // prompt to stdout and the failure signal ("Break signaled")
+            // to stderr — callers detect encrypted archives by looking
+            // for the prompt in the message.
+            var message = result.errorText.trimmedTail
+            let out = result.outputText.trimmedTail
+            if !out.isEmpty {
+                message = message.isEmpty ? out : message + "\n" + out
+            }
             throw ArchiveListError.toolFailed(tool: tool,
                                               exitCode: result.exitCode,
-                                              message: result.errorText.trimmedTail)
+                                              message: message)
         }
         return result.outputText
     }

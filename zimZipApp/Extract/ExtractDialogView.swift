@@ -54,6 +54,13 @@ struct ExtractDialogView: View {
             }
             .pickerStyle(.radioGroup)
             if session.needsPassword {
+                if let hint = session.passwordHint {
+                    Text(hint)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                        .truncationMode(.tail)
+                }
                 SecureField("Password", text: $session.password)
                     .textFieldStyle(.roundedBorder)
             }

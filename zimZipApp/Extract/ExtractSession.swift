@@ -26,6 +26,10 @@ final class ExtractSession: ObservableObject {
     @Published var existingFileMode: FileExistsMode = .ask
     @Published var password: String = ""
     @Published private(set) var needsPassword = false
+    /// Set when extraction failed because of a missing or wrong password;
+    /// shown above the password field so the user knows why they are being
+    /// prompted. Cleared when the run restarts.
+    @Published var passwordHint: String?
     @Published private(set) var progress = ExtractProgress()
     @Published private(set) var logLines: [String] = []
     @Published private(set) var resultSummary: String?
@@ -108,6 +112,7 @@ final class ExtractSession: ObservableObject {
         cancelFlag.reset()
         logLines = []
         progress = ExtractProgress()
+        passwordHint = nil
 
         let engine = self.engine
         let cancelFlag = self.cancelFlag
@@ -118,6 +123,7 @@ final class ExtractSession: ObservableObject {
             var totalFiles = 0
             var lastDestination: URL?
             var failureMessage: String?
+            var failureIsPasswordRelated = false
 
             for (archive, destination, replaceExisting) in jobs {
                 if cancelFlag.isCancelled { break }
@@ -150,6 +156,9 @@ final class ExtractSession: ObservableObject {
                 } catch let error as ExtractError {
                     if case .cancelled = error { break }
                     failureMessage = error.errorDescription
+                    // A password-related failure is recoverable: show the
+                    // password field instead of dead-ending in .failed.
+                    failureIsPasswordRelated = error.isPasswordRelated
                 } catch {
                     failureMessage = error.localizedDescription
                 }
@@ -159,8 +168,17 @@ final class ExtractSession: ObservableObject {
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 if let failureMessage {
-                    self.phase = .failed(failureMessage)
-                    self.onFinished?(false)
+                    if failureIsPasswordRelated {
+                        // The archive needs a password (missing or wrong).
+                        // Flip back to configuration so the user can type
+                        // one and retry instead of hitting a dead end.
+                        self.needsPassword = true
+                        self.passwordHint = failureMessage
+                        self.phase = .configuring
+                    } else {
+                        self.phase = .failed(failureMessage)
+                        self.onFinished?(false)
+                    }
                 } else if cancelFlag.isCancelled {
                     self.phase = .finished
                     self.resultSummary = "Extraction cancelled."
@@ -283,10 +301,24 @@ final class ExtractSession: ObservableObject {
         Task.detached(priority: .utility) { [weak self] in
             var encrypted = false
             for url in urls {
-                if let listing = try? lister.list(url),
-                   listing.hasEncryptedContent {
-                    encrypted = true
-                    break
+                do {
+                    let listing = try lister.list(url)
+                    if listing.hasEncryptedContent {
+                        encrypted = true
+                        break
+                    }
+                } catch let error as ArchiveListError {
+                    // For header-encrypted (or fully encrypted) 7z archives
+                    // the lister cannot even read the file list without a
+                    // password — 7zz prompts on stdout, which the failure
+                    // message now carries. Treat that as "encrypted".
+                    if case .toolFailed(_, _, let message) = error,
+                       ExtractError.messageLooksPasswordRelated(message) {
+                        encrypted = true
+                        break
+                    }
+                } catch {
+                    // Other failures: leave needsPassword alone.
                 }
             }
             guard encrypted else { return }
