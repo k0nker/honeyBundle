@@ -2,6 +2,24 @@
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
     <channel>
         <item>
+            <title>Version 0.1.0-beta.8</title>
+            <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.8</link>
+            <sparkle:version>14</sparkle:version>
+            <sparkle:shortVersionString>0.1.0-beta.8</sparkle:shortVersionString>
+            <sparkle:channel>beta</sparkle:channel>
+            <description><![CDATA[
+        <h2>What's New in v0.1.0-beta.8</h2>
+        <h3>Changes</h3>
+        <ul>
+            <li>New Archive Builder view updated to ask for type of archive to created.</li>
+            <li>Archives that support passwords are now checked to see if they are encrypted and require a password to explore/extract any files.</li>
+            <li>"Add to Archive" Finder quick action renamed to "zimZip: Create Archive"; it now opens the same create-new-archive sheet as the welcome window (with the selected items listed and pre-staged) instead of a separate picker window</li>
+        </ul>
+    ]]></description>
+            <pubDate>Mon, 21 Dec 2026 07:40:12 +0000</pubDate>
+            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.8/zimZip-0.1.0-beta.8.dmg" sparkle:version="14" sparkle:shortVersionString="0.1.0-beta.8" sparkle:edSignature="9zsjrPqqeOQdIcj6QB9oHEin08/3J8JgNOGmhQTlvfUNlyfKTls05t5R3Z5/TjOhHBThsbrDJLox2/9XYwvuBQ==" length="4798464" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 0.1.0-beta.7</title>
             <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.7</link>
             <sparkle:version>13</sparkle:version>
