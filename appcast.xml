@@ -2,6 +2,49 @@
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
     <channel>
         <item>
+            <title>Version 1.1.0</title>
+            <link>https://github.com/k0nker/zimzip/releases/tag/v1.1.0</link>
+            <sparkle:version>21</sparkle:version>
+            <sparkle:shortVersionString>1.1.0</sparkle:shortVersionString>
+
+            <description><![CDATA[
+        <h2>What's New in v1.1.0</h2>
+        <h3>Added</h3>
+        <ul>
+            <li>The archive explore window gets a full UI overhaul matching the package window design: a sidebar with a search pill, an archive identity card, and archive options embedded inline — no floating shelf, no pane switching</li>
+            <li>Breadcrumb path bar under the action bar for drill-down navigation: archive name › folder › folder, with a live match count while searching</li>
+            <li>Double-clicking a folder now navigates into it; the disclosure chevron still expands inline as before</li>
+            <li>The package window gets a full UI overhaul with sidebar navigation across panes: General, Payload, Scripts, Requirements, Distribution, Signing, and Build</li>
+            <li>The Welcome window gets a full redesign: squircle-logo hero with a version pill, ARCHIVES and PACKAGES action cards with tonal icon wells, and a footer launch checkbox</li>
+            <li>Recent Items column on the Welcome window: filter chips (All / zimPkg / Archives), persisted open history that reopens items in their kind's window, and a drop target for archives, .pkg files, and folders</li>
+            <li>Dropping an archive or .pkg file onto the Welcome window now opens it directly</li>
+            <li>Keyboard shortcuts for the main actions: ⌘1 Open Archive, ⌘2 New Archive, ⌘3 Open Package Project, ⌘4 New Package Project, ⌘5 Explore Package, ⌘6 Clone Package</li>
+            <li>The Live Installer simulation now draws the Distribution's background image across the whole installer window — the way Installer.app does — honoring its `scaling` (`tofit`, `proportional`, or `none`) and `alignment` attributes, and using the `<background-darkAqua>` image in the dark preview</li>
+        </ul>
+        <h3>Fixed</h3>
+        <ul>
+            <li>Dropping a .pkg on the Welcome window now opens it in the package explorer only — it no longer also tries to open in the archive explorer</li>
+        </ul>
+        <h3>Changed</h3>
+        <ul>
+            <li>Explore actions (Extract, New Folder, Add, Export, Save, Reload) move from the titlebar toolbar to an action bar above the file list, styled as bubble button groups</li>
+            <li>Sidebar search narrows the file pane to flat matches across the whole archive, replacing the folder listing</li>
+            <li>Inline archive-option controls are right-aligned: labels flush-left, dropdowns, steppers, toggles, and text fields flush-right</li>
+            <li>App Icons updated</li>
+            <li>Welcome, explore, and package windows all float their traffic lights over a hidden titlebar; sidebars gained top clearance for the lights</li>
+            <li>Explore and package window content runs to the true top edge: the sidebar and its divider reach the top of the window, and pane content shifts up into the taller drag region</li>
+        </ul>
+        <h3>Removed</h3>
+        <ul>
+            <li>The floating Archive Options shelf, the options-shelf toolbar button, the toggle-sidebar toolbar button, and the folder-tree sidebar in the explore window</li>
+            <li>Settings → General "Show Archive Options" — archive options now always live in the explore sidebar</li>
+            <li>Archive quick actions (Extract Here, Extract per Settings, Extract To, Explore Archive) no longer apply to .pkg, .zimpkg, and package-project files — Inspect Package and Clone Package remain for packages</li>
+        </ul>
+    ]]></description>
+            <pubDate>Tue, 22 Dec 2026 13:49:27 +0000</pubDate>
+            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v1.1.0/zimZip-1.1.0.dmg" sparkle:version="21" sparkle:shortVersionString="1.1.0" sparkle:edSignature="t+skfeXCM1778XXtw6orqBSx84qrZgQO9bInw7swMRKVzerBFWlaDY3UhTmvCK8XTW6hx1D3yEx0hnYHsAOPAg==" length="6020096" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 1.1.0-beta.01</title>
             <link>https://github.com/k0nker/zimzip/releases/tag/v1.1.0-beta.01</link>
             <sparkle:version>20</sparkle:version>
