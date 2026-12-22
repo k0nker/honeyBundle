@@ -59,11 +59,14 @@ struct SigningPane: View {
             HStack(spacing: 12) {
                 Label("Signed By", systemImage: "person.badge.shield.checkmark")
                     .foregroundStyle(ZimPalette.textSecondary)
-                Spacer(minLength: 12)
+                    .fixedSize()
+                // Fill the remaining width instead of a Spacer so long
+                // signer names get all the space and wrap, not truncate.
                 Text(certificate.signerName)
                     .font(.callout)
                     .textSelection(.enabled)
                     .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .padding(.vertical, 9)
             .overlay(alignment: .bottom) { Divider().opacity(0.5) }

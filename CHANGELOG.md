@@ -15,6 +15,20 @@ H3 Headings in order of appearance must be:
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased]
+
+### Added
+- The package explorer's pane header now shows an eyebrow line with the package's file name above the pane title, styled to match the subtitle text
+
+### Changed
+- Window frame autosave is gone: explore and package windows no longer persist or restore their frames across launches (and windows are no longer state-restorable), which kept resurrecting frames collapsed mid-attach of the SwiftUI hosting controller
+- The file-count badge in the package sidebar appears only once per component: distribution packages badge the component name in the group header (the duplicate badge on its payload row is removed), flat packages keep the badge on the Payload row
+
+### Fixed
+- Long signer names in the Signing pane's "Signed By" row no longer truncate — the label keeps its intrinsic width and the name fills the remaining space and wraps
+- A fresh install's default tool search path is now the full built-in default list (Homebrew, MacPorts, and system locations) instead of only the directories where tools happened to be found at first launch — "Reset to defaults" and first-run defaults now match
+- The "7z not found" banner on the Welcome window now clears on rescan when 7z is detected, instead of sticking from an earlier scan
+
 ## [1.1.1] - 2026-12-22
 
 ### Fixed

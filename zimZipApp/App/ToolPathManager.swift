@@ -8,42 +8,34 @@ import ToolRegistry
 /// (Apple bsdtar shells out to `zstd` through PATH, for example).
 ///
 /// The persisted list (`settings.toolSearchPath`) is the source of truth
-/// once configured. On first launch the manager seeds it from a discovery
-/// scan: the entries of the legacy `settings.extraSearchDirectories`
-/// first (they used to be searched before everything else), then the
-/// directories of every tool found by the built-in default search, then
-/// the system baseline.
+/// once configured. On first launch the manager seeds it with the built-in
+/// default search order (`ToolRegistry.defaultExtraDirectories`), keeping
+/// the entries of the legacy `settings.extraSearchDirectories` first (they
+/// used to be searched before everything else).
 @MainActor
 enum ToolPathManager {
 
     /// Directories currently in effect — the Settings UI's starting point.
     private(set) static var currentDirectories: [String] = ToolRegistry.defaultExtraDirectories
 
-    /// System locations that anchor the seed even when nothing was found
-    /// in them during the discovery scan.
-    nonisolated private static let systemBaseline = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
-
     /// Apply the persisted tool search path (called at launch).
     static func configureAtLaunch() {
-        let settings = ZimZipSettings()
+        var settings = ZimZipSettings()
         if let configured = settings.toolSearchPath {
             apply(configured)
             return
         }
-        // First run: provisionally apply the built-in defaults so tools
-        // spawned before the seed scan finishes still get a sane PATH,
-        // then seed from a discovery scan and re-apply.
-        apply(ToolRegistry.defaultExtraDirectories)
-        let legacyExtras = settings.extraSearchDirectories
-        Task.detached(priority: .userInitiated) {
-            let seed = Self.computeSeed(legacyExtras: legacyExtras)
-            await MainActor.run {
-                var persisted = ZimZipSettings()
-                persisted.toolSearchPath = seed
-                persisted.toolSearchPath = seed
-                apply(seed)
-            }
+        // First run: the built-in default search order IS the default
+        // list — the full set (Homebrew, MacPorts, system locations),
+        // not just the directories where tools happened to be found at
+        // first launch. Legacy extra directories keep their historical
+        // position at the top of the list.
+        var seed = settings.extraSearchDirectories
+        for dir in ToolRegistry.defaultExtraDirectories where !seed.contains(dir) {
+            seed.append(dir)
         }
+        settings.toolSearchPath = seed
+        apply(seed)
     }
 
     /// Push `directories` to the process environment — spawned tools
@@ -55,30 +47,4 @@ enum ToolPathManager {
         setenv("PATH", directories.joined(separator: ":"), 1)
     }
 
-    /// Discovery-based seed for the first run: the legacy extra
-    /// directories first (they used to be searched before everything
-    /// else), then the directory of every tool found by the built-in
-    /// default search (catalog order), then the system baseline —
-    /// deduped, first occurrence wins.
-    ///
-    /// Runs an exact-list scan so the result never depends on the
-    /// currently configured path. Nonisolated so reset/seed scans can run
-    /// off the main actor (each `locate` spawns a version probe).
-    nonisolated static func computeSeed(legacyExtras: [String]) -> [String] {
-        let registry = ToolRegistry(
-            searchDirectories: ToolRegistry.defaultExtraDirectories)
-        var seed: [String] = []
-        func add(_ dir: String) {
-            let normalized = (dir as NSString).standardizingPath
-            if !seed.contains(normalized) { seed.append(normalized) }
-        }
-        for dir in legacyExtras { add(dir) }
-        for descriptor in ToolCatalog.all {
-            if let path = registry.locate(descriptor)?.path {
-                add((path as NSString).deletingLastPathComponent)
-            }
-        }
-        for dir in systemBaseline { add(dir) }
-        return seed
-    }
 }

@@ -69,7 +69,8 @@ struct PkgWindowView: View {
     private var headerRow: some View {
         HStack(alignment: .top, spacing: 16) {
             ZimPaneHeader(title: model.destination.title,
-                          subtitle: model.destination.subtitle)
+                          subtitle: model.destination.subtitle,
+                          eyebrow: model.url.lastPathComponent)
             Spacer(minLength: 0)
             toolbarBubbles
         }

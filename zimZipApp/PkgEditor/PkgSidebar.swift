@@ -260,17 +260,8 @@ struct PkgSidebar: View {
                     .foregroundStyle(isActive ? Color.primary : Color.primary.opacity(0.75))
                     .lineLimit(1)
                 Spacer(minLength: 4)
-                if destination == .payload {
-                    let count = model.payloadFileCount(componentIndex: componentIndex)
-                    if count > 0 {
-                        Text("\(count)")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(ZimPalette.textSecondary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .zimWell(cornerRadius: 999)
-                    }
-                }
+                // No payload count here: the component group header above
+                // already carries it.
             }
             .padding(.leading, 24)
             .padding(.trailing, 10)

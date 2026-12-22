@@ -89,8 +89,10 @@ final class ExploreWindowManager {
         window.title = title
         window.center()
         window.isReleasedWhenClosed = false
+        window.isRestorable = false
         ZimChrome.makeTitlebarLess(window)
-        window.setFrameAutosaveName("ZimZipExplore-\(key)")
+        // No frame autosave: window state persistence kept resurrecting
+        // collapsed frames captured mid-attach of the hosting controller.
         window.identifier = NSUserInterfaceItemIdentifier("zimzip.explore")
 
         let delegate = ExploreWindowCloseDelegate { [weak self] in
@@ -110,10 +112,9 @@ final class ExploreWindowManager {
         delegates[key] = delegate
         window.makeKeyAndOrderFront(nil)
 
-        // Assigning a hosting controller resizes the window to SwiftUI's
-        // ideal content size — asynchronously, sometimes after the next
-        // runloop tick. A frame autosave saved by an older build may also
-        // have captured that collapsed size. If the restored width is
+        // Assigning a hosting controller can transiently collapse the
+        // window to SwiftUI's ideal content size — asynchronously,
+        // sometimes after the next runloop tick. If the width ends up
         // at/below our minimum, snap back to the default content size
         // (one-shot, so a later deliberate resize to the minimum is kept).
         // (Compare against the intended-minimum constant: the hosting

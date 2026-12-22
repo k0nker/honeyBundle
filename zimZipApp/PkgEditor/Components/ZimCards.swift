@@ -103,12 +103,21 @@ struct ZimStatCard: View {
 }
 
 /// Pane header: title + one-line descriptive subtitle (plan §2.3).
+/// An optional eyebrow line (small grey text) renders above the title.
 struct ZimPaneHeader: View {
     let title: String
     let subtitle: String
+    var eyebrow: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
+            if let eyebrow {
+                Text(eyebrow)
+                    .font(.callout)
+                    .foregroundStyle(ZimPalette.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
             Text(title)
                 .font(.title2.weight(.semibold))
             Text(subtitle)

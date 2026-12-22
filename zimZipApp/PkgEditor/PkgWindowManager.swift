@@ -59,22 +59,10 @@ final class PkgWindowManager {
         window.title = title
         window.center()
         window.isReleasedWhenClosed = false
+        window.isRestorable = false
         ZimChrome.makeTitlebarLess(window)
-        // Capture the saved frame before setting the autosave name.
-        // Attaching the hosting controller below transiently collapses the
-        // window, and AppKit auto-saves that collapsed frame over the real
-        // one — so reading the frame back later (setFrameUsingName) would
-        // return garbage. Reassert the captured rect directly instead.
-        let autosaveName = "ZimZipPackageWindow-\(key)"
-        let savedFrameRect: NSRect? =
-            UserDefaults.standard.string(forKey: "NSWindow Frame \(autosaveName)")
-                .flatMap { s in
-                    let p = s.split(separator: " ").prefix(4).compactMap(Double.init)
-                    return p.count == 4
-                        ? NSRect(x: p[0], y: p[1], width: p[2], height: p[3])
-                        : nil
-                }
-        window.setFrameAutosaveName(autosaveName)
+        // No frame autosave: window state persistence kept resurrecting
+        // collapsed frames captured mid-attach of the hosting controller.
         window.identifier = NSUserInterfaceItemIdentifier("zimzip.package-window")
 
         let delegate = PkgWindowCloseDelegate { [weak self] in
@@ -94,24 +82,18 @@ final class PkgWindowManager {
         delegates[key] = delegate
         window.makeKeyAndOrderFront(nil)
 
-        // Snap back to the intended frame after the hosting controller's
-        // transient collapse (same one-shot logic as explore, plus a
-        // position reassert). Attaching the hosting controller resizes the
-        // window and AppKit auto-saves the collapsed frame over the real
-        // one, which drifts a fresh window flush against the top of the
-        // screen and pushes a restored frame upward. Reassert the frame
-        // captured before autosave was enabled; center() for fresh windows.
+        // Snap back to the intended size after the hosting controller's
+        // transient collapse (same one-shot logic as explore). Attaching
+        // the hosting controller can resize the window to SwiftUI's ideal
+        // content size, which drifts a fresh window flush against the top
+        // of the screen.
         let sizeFlag = OneShotSizeFlag()
         let enforceDefaultSize: @MainActor () -> Void = {
             guard !sizeFlag.isSet else { return }
-            if let savedFrameRect {
-                window.setFrame(savedFrameRect, display: true)
-            } else {
-                if window.frame.width <= ZimZipSettings.minExploreWindowWidth {
-                    window.setContentSize(size)
-                }
-                window.center()
+            if window.frame.width <= ZimZipSettings.minExploreWindowWidth {
+                window.setContentSize(size)
             }
+            window.center()
             sizeFlag.isSet = true
         }
         enforceDefaultSize()

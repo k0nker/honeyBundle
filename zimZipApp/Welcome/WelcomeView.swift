@@ -796,9 +796,11 @@ final class WelcomeModel: ObservableObject {
         createFormats = CreateFormatOption.allAvailable(in: found)
         selectedFormatID = createFormats.first?.id
 
-        if !found.values.contains(where: { $0.descriptor.id == "7z" }) && !bannerDismissed {
-            showSevenZipBanner = true
-        }
+        // Reflect the latest scan in both directions: a rescan that now
+        // finds 7z must clear a banner an earlier scan raised (unless the
+        // user dismissed it — dismissal stays dismissed).
+        let hasSevenZip = found.values.contains { $0.descriptor.id == "7z" }
+        showSevenZipBanner = !hasSevenZip && !bannerDismissed
     }
 
     func dismissSevenZipBanner() {
