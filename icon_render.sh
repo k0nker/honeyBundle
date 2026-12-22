@@ -138,4 +138,8 @@ done
 
 render_doc_icon "$ROOT/icon_zimpkg.svg" "$RES/ZimZipPkg.pdf"
 
+# Welcome-window hero logo: the bordered squircle artwork from the
+# root-level SVG (icon_welcome_logo.svg), shown large on the welcome page.
+rsvg-convert -f pdf -o "$RES/ZimZipWelcomeLogo.pdf" "$ROOT/icon_welcome_logo.svg"
+
 echo "Rendered AppIcon.icon bundle + document icon PDFs."

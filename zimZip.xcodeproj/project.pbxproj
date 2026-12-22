@@ -93,6 +93,8 @@
 		E6F0E68E5DC3D0851946ACC5 /* ZimZip7zaFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 9AB7A752E7AC47D97BF4ED3A /* ZimZip7zaFile.pdf */; };
 		ECDC649B215DB2E5A12203F9 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8627BF0CA232EF849F025FB2 /* Cocoa.framework */; };
 		F1C3518B95306B47919896DE /* ZimZipPkg.pdf in Resources */ = {isa = PBXBuildFile; fileRef = C4620791EE51AA1252A8C7AC /* ZimZipPkg.pdf */; };
+		6B1716E4C71B9C8DDDC3265C /* ZimZipWelcomeLogo.pdf in Resources */ = {isa = PBXBuildFile; fileRef = DC7BD8FC0FF27371CE59469F /* ZimZipWelcomeLogo.pdf */; };
+		912D360F120881C618A725A9 /* RecentItemsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CEC472D4631E3ECF91A8D34 /* RecentItemsStore.swift */; };
 		F623C438F3DAF9E9479C2293 /* ZimZipBinFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 3A89EFF3AE8729E5003C1BB1 /* ZimZipBinFile.pdf */; };
 /* End PBXBuildFile section */
 
@@ -198,6 +200,8 @@
 		BF9A364C1B3C765CDBB77640 /* ZimZipIsoFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipIsoFile.pdf; path = zimZipApp/Resources/ZimZipIsoFile.pdf; sourceTree = "<group>"; };
 		BFDAF9406B86AD02F8E9A866 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; name = Info.plist; path = zimZipApp/Info.plist; sourceTree = "<group>"; };
 		C4620791EE51AA1252A8C7AC /* ZimZipPkg.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipPkg.pdf; path = zimZipApp/Resources/ZimZipPkg.pdf; sourceTree = "<group>"; };
+		DC7BD8FC0FF27371CE59469F /* ZimZipWelcomeLogo.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipWelcomeLogo.pdf; path = zimZipApp/Resources/ZimZipWelcomeLogo.pdf; sourceTree = "<group>"; };
+		9CEC472D4631E3ECF91A8D34 /* RecentItemsStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = RecentItemsStore.swift; path = zimZipApp/Welcome/RecentItemsStore.swift; sourceTree = "<group>"; };
 		C52946F65B670B2379FCBADF /* WelcomeView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = WelcomeView.swift; path = zimZipApp/Welcome/WelcomeView.swift; sourceTree = "<group>"; };
 		CAF2FFE871BD9531BD5277BC /* ZimZipBrFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipBrFile.pdf; path = zimZipApp/Resources/ZimZipBrFile.pdf; sourceTree = "<group>"; };
 		CF368ADA1205D08FDF29B15E /* ZimZipRarFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipRarFile.pdf; path = zimZipApp/Resources/ZimZipRarFile.pdf; sourceTree = "<group>"; };
@@ -316,6 +320,7 @@
 				E63CE7ABA44BAB9E723DCC19 /* ZimZipMspFile.pdf */,
 				04478FD60E7C99B0A0C09089 /* ZimZipNsisFile.pdf */,
 				C4620791EE51AA1252A8C7AC /* ZimZipPkg.pdf */,
+				DC7BD8FC0FF27371CE59469F /* ZimZipWelcomeLogo.pdf */,
 				7B4CA7ECF68D2A08E4DD70BB /* ZimZipQcow2File.pdf */,
 				9572C94C609F19EC08B8CAFF /* ZimZipQcowFile.pdf */,
 				CF368ADA1205D08FDF29B15E /* ZimZipRarFile.pdf */,
@@ -373,6 +378,7 @@
 				43EE4F39920C79E2641B2C29 /* FileTypeAssociations.swift */,
 				B3C806483A70FC6B5AA2C06A /* SettingsView.swift */,
 				C52946F65B670B2379FCBADF /* WelcomeView.swift */,
+				9CEC472D4631E3ECF91A8D34 /* RecentItemsStore.swift */,
 				94688667406E17ABD5FA9200 /* WelcomeWindowManager.swift */,
 				BFDAF9406B86AD02F8E9A866 /* Info.plist */,
 				88B9AF975143D03FB7A3F3C2 /* zimZipApp.entitlements */,
@@ -502,6 +508,7 @@
 				D90A0005F5088E26C8D2C5F5 /* ZimZipMspFile.pdf in Resources */,
 				56545C3B3635FCD7983E985B /* ZimZipNsisFile.pdf in Resources */,
 				F1C3518B95306B47919896DE /* ZimZipPkg.pdf in Resources */,
+				6B1716E4C71B9C8DDDC3265C /* ZimZipWelcomeLogo.pdf in Resources */,
 				7A82CF164C0AA59BF5B03A04 /* ZimZipQcow2File.pdf in Resources */,
 				819D82DAC25C17DF43310E46 /* ZimZipQcowFile.pdf in Resources */,
 				1B7E8E6FB0A7BBC840FE153C /* ZimZipRarFile.pdf in Resources */,
@@ -569,6 +576,7 @@
 				6D80E078BFFB8EA4E606C625 /* FileTypeAssociations.swift in Sources */,
 				039C9CCA01AC2E119BFAB4D4 /* SettingsView.swift in Sources */,
 				BA1A733155979F8BEC6064E7 /* WelcomeView.swift in Sources */,
+				912D360F120881C618A725A9 /* RecentItemsStore.swift in Sources */,
 				E5E5BF6B924BD751E5D73299 /* WelcomeWindowManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

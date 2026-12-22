@@ -52,6 +52,7 @@ public struct ZimZipSettings: @unchecked Sendable {
         static let exploreWindowWidth = "settings.exploreWindowWidth"
         static let exploreWindowHeight = "settings.exploreWindowHeight"
         static let theme = "settings.theme"
+        static let showWelcomeOnLaunch = "settings.showWelcomeOnLaunch"
         static let hideWelcomeOnArchiveOpen = "settings.hideWelcomeOnArchiveOpen"
         static let showExtractionDetails = "settings.showExtractionDetails"
         static let stripMacOSFiles = "settings.stripMacOSFiles"
@@ -62,6 +63,16 @@ public struct ZimZipSettings: @unchecked Sendable {
     }
 
     // MARK: - Behavior
+
+    /// True when a plain launch (no file, no service job) shows the welcome
+    /// window. Defaults to true — a plain UserDefaults bool defaults to
+    /// false, so an unset key reads as the on default. Toggled from the
+    /// welcome window's footer checkbox.
+    public var showWelcomeOnLaunch: Bool {
+        get { defaults.object(forKey: Keys.showWelcomeOnLaunch) == nil
+                || defaults.bool(forKey: Keys.showWelcomeOnLaunch) }
+        set { defaults.set(newValue, forKey: Keys.showWelcomeOnLaunch) }
+    }
 
     /// True when opening an archive should close the welcome window.
     /// Defaults to false: the welcome window stays put (Settings → Behavior).
@@ -319,6 +330,7 @@ public struct ZimZipSettings: @unchecked Sendable {
         defaults.removeObject(forKey: Keys.exploreWindowWidth)
         defaults.removeObject(forKey: Keys.exploreWindowHeight)
         defaults.removeObject(forKey: Keys.theme)
+        defaults.removeObject(forKey: Keys.showWelcomeOnLaunch)
         defaults.removeObject(forKey: Keys.hideWelcomeOnArchiveOpen)
         defaults.removeObject(forKey: Keys.showExtractionDetails)
         defaults.removeObject(forKey: Keys.stripMacOSFiles)

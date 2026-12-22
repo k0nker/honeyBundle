@@ -13,7 +13,8 @@ struct PkgSidebar: View {
         VStack(spacing: 0) {
             searchPill
                 .padding(.horizontal, 12)
-                .padding(.top, 12)
+                // Clear the floating traffic lights (ZimChrome.makeTitlebarLess).
+                .padding(.top, 34)
                 .padding(.bottom, 10)
 
             if case .loaded = model.state {

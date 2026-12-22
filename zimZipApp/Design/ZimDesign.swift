@@ -275,3 +275,51 @@ extension View {
         }
     }
 }
+
+// MARK: - Titlebar-less window chrome
+//
+// Every main window (welcome, explore, package) floats its traffic lights
+// over the content instead of reserving a title bar (SwiftUI-AppKit-UI-
+// Architecture-Guide.md §"Make titlebar hide and show traffic lights like
+// the mockups"). SwiftUI scenes get there with `.windowStyle(.hiddenTitleBar)`
+// plus WindowAccessor; AppKit-managed windows get the same treatment via
+// `ZimChrome.makeTitlebarLess(_:)`.
+
+/// Bridges a SwiftUI view to its hosting NSWindow so the window chrome can
+/// be adjusted once the window exists. Attach with `.background(WindowAccessor())`.
+struct WindowAccessor: NSViewRepresentable {
+    let configure: (NSWindow) -> Void
+
+    init(_ configure: @escaping (NSWindow) -> Void = { _ in }) {
+        self.configure = configure
+    }
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async {
+            guard let window = view.window else { return }
+            configure(window)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+enum ZimChrome {
+    /// Height of the floating traffic-light zone at the top of a window.
+    /// Content that starts at the window's top edge (sidebars, hero panels)
+    /// reserves this much clearance so it never sits under the buttons.
+    static let trafficLightHeight: CGFloat = 28
+
+    /// Configures an AppKit window for the titlebar-less look: transparent,
+    /// title-less title bar with the content extending underneath it, and
+    /// background dragging. SwiftUI-side companions:
+    /// `.windowStyle(.hiddenTitleBar)` + `.ignoresSafeArea(.container, edges: .top)`.
+    static func makeTitlebarLess(_ window: NSWindow) {
+        window.styleMask.insert(.fullSizeContentView)
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isMovableByWindowBackground = true
+    }
+}

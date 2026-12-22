@@ -3,144 +3,72 @@ import AppKit
 import UniformTypeIdentifiers
 import ArchiveKit
 import ToolRegistry
+import SharedSettings
 
 // MARK: - Welcome window (§1.1 entry point 2, §1.8 design notes)
 
 struct WelcomeView: View {
     // Shared with the menu-bar commands so both entry points drive one model.
     @ObservedObject private var model = WelcomeModel.shared
+    @ObservedObject private var recents = RecentItemsStore.shared
 
     /// True while a file drag hovers over the window (drop-target highlight).
     @State private var isDropTargeted = false
 
+    /// Recent Items filter; nil shows every kind ("All" chip).
+    @State private var recentFilter: RecentItemKind?
+
+    /// Filter chips in mockup order; .pkg items appear under "All" only.
+    private static let kindChips: [RecentItemKind] = [.zimpkg, .archive]
+
+    /// Backing for the footer checkbox; written through to settings on change.
+    @State private var showOnLaunch = ZimZipSettings().showWelcomeOnLaunch
+
     /// Light purple accent from the zimZip logo palette (#D8B4FE).
     private static let dropAccent = Color(red: 0.847, green: 0.706, blue: 0.996)
 
-    /// The zimZip logo artwork (rendered from icon_app.svg), shown on the
-    /// left side of the welcome window without any macOS icon chrome.
+    /// The welcome hero artwork (icon_welcome_logo.svg rendered to PDF):
+    /// the bordered squircle, shown large beside the app name.
     static let appLogoImage: NSImage = {
-        if let url = Bundle.main.url(forResource: "ZimZipAppLogo", withExtension: "pdf"),
+        if let url = Bundle.main.url(forResource: "ZimZipWelcomeLogo", withExtension: "pdf"),
            let image = NSImage(contentsOf: url) {
             return image
         }
         return NSImage(size: NSSize(width: 1, height: 1))
     }()
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            if model.showSevenZipBanner {
-                SevenZipMissingBanner {
-                    model.dismissSevenZipBanner()
-                }
-            }
-
-            HStack(alignment: .top, spacing: 36) {
-                // MARK: Left column — the app logo with the name below it,
-                // centered vertically on the side of the window.
-                VStack(spacing: 16) {
-                    Spacer()
-                    Image(nsImage: Self.appLogoImage)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: 200, height: 200)
-                        .accessibilityHidden(true)
-                    Text("zimZip")
-                        .font(.largeTitle.bold())
-                    Spacer()
-                }
-                .frame(width: 220)
-                .frame(maxHeight: .infinity)
-
-                // MARK: Right column — the two option sections
-                VStack(alignment: .leading, spacing: 18) {
-                    // Archives section
-                    VStack(alignment: .leading, spacing: 10) {
-                        Label("Archives", systemImage: "archivebox")
-                            .font(.headline)
-                        // ⌘O / ⌘N live on the menu-bar commands (File menu),
-                        // not here, so the shortcuts keep working while this
-                        // window is closed.
-                        HStack(spacing: 20) {
-                            Spacer()
-                            WelcomeTileButton(
-                                title: "Open Archive",
-                                baseSymbol: "archivebox",
-                                cornerBadge: "magnifyingglass",
-                                action: model.openArchive)
-                            WelcomeTileButton(
-                                title: "New Archive",
-                                baseSymbol: "archivebox",
-                                cornerBadge: "plus") {
-                                model.prepareCreate()
-                                model.showCreateSheet = true
-                            }
-                            Spacer()
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-
-                    // The only divider on the window: a faint line between the
-                    // two sections.
-                    Divider()
-
-                    // Packages section (§1.9)
-                    VStack(alignment: .leading, spacing: 10) {
-                        Label("Packages", systemImage: "shippingbox")
-                            .font(.headline)
-                        HStack(spacing: 20) {
-                            Spacer()
-                            WelcomeTileButton(
-                                title: "Open\nzimPkg Project",
-                                baseSymbol: "shippingbox",
-                                showsZ: true,
-                                cornerBadge: "magnifyingglass",
-                                action: model.openPackageProject)
-                            WelcomeTileButton(
-                                title: "New\nzimPkg Project",
-                                baseSymbol: "shippingbox",
-                                showsZ: true,
-                                cornerBadge: "plus",
-                                action: model.newPackageProject)
-                            Spacer()
-                        }
-                        .frame(maxWidth: .infinity)
-
-                        // Gap between the project actions and the package actions.
-                        Color.clear.frame(height: 16)
-
-                        HStack(spacing: 20) {
-                            Spacer()
-                            WelcomeTileButton(
-                                title: "Explore .PKG",
-                                baseSymbol: "shippingbox",
-                                cornerBadge: "magnifyingglass",
-                                action: model.explorePackage)
-                            WelcomeTileButton(
-                                title: "Clone .PKG",
-                                baseSymbol: "shippingbox",
-                                cornerBadge: "doc.on.doc",
-                                action: model.clonePackage)
-                            Spacer()
-                        }
-                        .frame(maxWidth: .infinity)
-                    }
-                }
-
-                Spacer(minLength: 0)
-            }
-            .frame(maxHeight: .infinity)
-
-            Spacer(minLength: 0)
-
-            if let status = model.statusMessage {
-                Text(status)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-            }
+    /// The .zimpkg document icon, used on the zimPkg action buttons.
+    static let zimpkgIconImage: NSImage = {
+        if let url = Bundle.main.url(forResource: "ZimZipPkg", withExtension: "pdf"),
+           let image = NSImage(contentsOf: url) {
+            return image
         }
-        .padding(32)
-        .frame(minWidth: 450, minHeight: 600)
+        return NSImage(size: NSSize(width: 1, height: 1))
+    }()
+
+    private var appVersion: String {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? ""
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            mainPanel
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Rectangle()
+                .fill(Color.primary.opacity(0.12))
+                .frame(width: 1)
+                .allowsHitTesting(false)
+
+            recentColumn
+                .frame(width: 292)
+        }
+        .background(ZimPalette.canvas)
+        // The traffic lights float over the hero panel; content starts below
+        // them (SwiftUI-AppKit-UI-Architecture-Guide.md).
+        .ignoresSafeArea(.container, edges: .top)
+        .frame(minWidth: 880, minHeight: 580)
+        .background(WindowAccessor())
         // Dropping archive files from Finder explores them (§1.1): the drop
         // replaces the welcome window with an explore window, so only the
         // formats the explorer understands are accepted.
@@ -164,7 +92,7 @@ struct WelcomeView: View {
         }
         .overlay {
             // Highlight while a drag hovers the window; the stroke sits inside
-            // the window bounds so it never clips the title bar.
+            // the window bounds so it never clips the traffic lights.
             RoundedRectangle(cornerRadius: 8)
                 .strokeBorder(Self.dropAccent, lineWidth: 3)
                 .opacity(isDropTargeted ? 1 : 0)
@@ -195,91 +123,609 @@ struct WelcomeView: View {
             model.showCreateSheet = true
         }
     }
+
+    // MARK: Left panel — hero, action cards, footer
+
+    private var mainPanel: some View {
+        ZStack(alignment: .topLeading) {
+            // Purple radial glow behind the hero (mockup: heroGlow gradient).
+            RadialGradient(colors: [WelcomeTint.glow, .clear],
+                           center: .topLeading,
+                           startRadius: 0, endRadius: 460)
+                .allowsHitTesting(false)
+
+            VStack(alignment: .leading, spacing: 0) {
+                // Clearance for the floating traffic lights.
+                Color.clear.frame(height: ZimChrome.trafficLightHeight + 10)
+
+                if model.showSevenZipBanner {
+                    SevenZipMissingBanner {
+                        model.dismissSevenZipBanner()
+                    }
+                    .padding(.bottom, 14)
+                }
+
+                // Cards keep their natural (mockup) heights; any extra
+                // vertical space is distributed evenly between the sections
+                // instead of inflating one card.
+                heroHeader
+
+                Spacer(minLength: 14)
+
+                archivesSection
+
+                Spacer(minLength: 14)
+
+                packagesSection
+
+                Spacer(minLength: 16)
+
+                if let status = model.statusMessage {
+                    Text(status)
+                        .font(.callout)
+                        .foregroundStyle(ZimPalette.textSecondary)
+                        .textSelection(.enabled)
+                        .padding(.bottom, 10)
+                }
+
+                footer
+            }
+            .padding(.horizontal, 28)
+            .padding(.bottom, 16)
+        }
+    }
+
+    private var heroHeader: some View {
+        HStack(spacing: 16) {
+            Image(nsImage: Self.appLogoImage)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 68, height: 68)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 9) {
+                    Text("zimZip")
+                        .font(.system(size: 24, weight: .bold))
+                        .tracking(-0.4)
+                        .foregroundStyle(ZimPalette.textPrimary)
+                    Text("v\(appVersion)")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(WelcomeTint.versionText)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(
+                            Capsule().fill(WelcomeTint.versionFill)
+                        )
+                        .overlay {
+                            Capsule().strokeBorder(WelcomeTint.versionStroke, lineWidth: 0.9)
+                        }
+                }
+                Text("Archive Suite & macOS Package Studio")
+                    .font(.system(size: 13))
+                    .foregroundStyle(ZimPalette.textSecondary)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var archivesSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Archives")
+                .zimMicroLabelStyle()
+                .padding(.leading, 2)
+            HStack(spacing: 14) {
+                WelcomeActionButton(
+                    title: "Open Archive",
+                    subtitle: "Browse ZIP, 7z, TAR, ISO",
+                    icon: .symbol("archivebox", tint: .blue),
+                    style: .tonal,
+                    action: model.openArchive)
+                WelcomeActionButton(
+                    title: "New Archive",
+                    subtitle: "Compress files or folders",
+                    icon: .symbol("plus", tint: .white),
+                    style: .archivePrimary,
+                    action: {
+                        model.prepareCreate()
+                        model.showCreateSheet = true
+                    })
+            }
+            .padding(14)
+            .zimCard(cornerRadius: 14)
+        }
+    }
+
+    private var packagesSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Packages")
+                .zimMicroLabelStyle()
+                .padding(.leading, 2)
+            VStack(spacing: 10) {
+                HStack(spacing: 14) {
+                    WelcomeActionButton(
+                        title: "Open zimPkg",
+                        subtitle: "Load existing project bundle",
+                        icon: .document(Self.zimpkgIconImage, tint: .purple),
+                        style: .tonal,
+                        action: model.openPackageProject)
+                    WelcomeActionButton(
+                        title: "New zimPkg",
+                        subtitle: "Component or Distribution",
+                        icon: .symbol("plus", tint: .white),
+                        style: .packagePrimary,
+                        action: model.newPackageProject)
+                }
+
+                // Divider row between the project actions and the .pkg tools.
+                HStack(spacing: 10) {
+                    Rectangle().fill(ZimPalette.cardStroke).frame(height: 1)
+                    Text("Existing .pkg Tools")
+                        .font(.system(size: 10, weight: .semibold))
+                        .textCase(.uppercase)
+                        .tracking(0.6)
+                        .foregroundStyle(ZimPalette.microLabel)
+                    Rectangle().fill(ZimPalette.cardStroke).frame(height: 1)
+                }
+
+                HStack(spacing: 14) {
+                    WelcomeActionButton(
+                        title: "Explore .pkg",
+                        subtitle: "Inspect BOM, scripts & sigs",
+                        icon: .symbol("magnifyingglass", tint: .green),
+                        style: .tonal,
+                        action: model.explorePackage)
+                    WelcomeActionButton(
+                        title: "Clone .pkg",
+                        subtitle: "Convert flat pkg to zimPkg",
+                        icon: .symbol("square.on.square", tint: .orange),
+                        style: .tonal,
+                        action: model.clonePackage)
+                }
+            }
+            .padding(14)
+            .zimCard(cornerRadius: 14)
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 0) {
+            Button {
+                showOnLaunch.toggle()
+                var settings = ZimZipSettings()
+                settings.showWelcomeOnLaunch = showOnLaunch
+            } label: {
+                HStack(spacing: 8) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(showOnLaunch ? ZimBrand.start : ZimPalette.wellFill)
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .strokeBorder(showOnLaunch ? Color.clear : ZimPalette.wellStroke,
+                                          lineWidth: 1)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.white)
+                            .opacity(showOnLaunch ? 1 : 0)
+                    }
+                    .frame(width: 16, height: 16)
+                    Text("Show this window when ZimZip launches")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(ZimPalette.textSecondary)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(showOnLaunch ? "On" : "Off")
+
+            Spacer()
+
+            Text("⌘1 – ⌘6 Shortcuts")
+                .font(.system(size: 11))
+                .foregroundStyle(ZimPalette.microLabel)
+        }
+    }
+
+    // MARK: Right column — recent items
+
+    private var recentColumn: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Recent Items")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(ZimPalette.textPrimary)
+                Spacer()
+                Button("Clear") {
+                    recents.clear()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11))
+                .foregroundStyle(ZimPalette.textSecondary)
+                .disabled(recents.items.isEmpty)
+                .zimTooltip("Remove all recent items")
+            }
+            .padding(.top, 18)
+
+            HStack(spacing: 6) {
+                RecentFilterChip(title: "All",
+                                 isSelected: recentFilter == nil) {
+                    recentFilter = nil
+                }
+                ForEach(Self.kindChips, id: \.self) { kind in
+                    RecentFilterChip(title: kind.filterLabel,
+                                     isSelected: recentFilter == kind) {
+                        recentFilter = kind
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+
+            let visible = recents.filtered(by: recentFilter)
+            if visible.isEmpty {
+                Spacer()
+                emptyRecentsState
+                Spacer()
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 4) {
+                        ForEach(visible) { item in
+                            RecentItemRow(item: item) {
+                                openRecent(item)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+
+            // Dashed drop-target card (mockup): a visual affordance for the
+            // window-level drop handler — drops land anywhere on the window.
+            dropTargetCard
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 14)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(ZimPalette.sidebar)
+    }
+
+    private var dropTargetCard: some View {
+        VStack(spacing: 4) {
+            Image(systemName: "arrow.down")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(ZimBrand.start)
+            Text("Drop Archive or .pkg")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(ZimPalette.textPrimary)
+            Text("Opens the explorer or package inspector")
+                .font(.system(size: 10))
+                .foregroundStyle(ZimPalette.microLabel)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(ZimPalette.wellFill)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(ZimPalette.textSecondary.opacity(0.4),
+                              style: StrokeStyle(lineWidth: 1.2, dash: [5, 4]))
+        }
+    }
+
+    private var emptyRecentsState: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "clock.arrow.circlepath")
+                .font(.system(size: 26))
+                .foregroundStyle(ZimPalette.microLabel)
+            Text("Nothing opened yet")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(ZimPalette.textSecondary)
+            Text("Archives and packages you open\nwill appear here.")
+                .font(.system(size: 11))
+                .foregroundStyle(ZimPalette.microLabel)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// Reopens a recent item in the window its kind belongs to.
+    private func openRecent(_ item: RecentItem) {
+        switch item.kind {
+        case .archive:
+            ExploreWindowManager.shared.open(url: item.url)
+        case .zimpkg:
+            model.openPackageProject(url: item.url)
+        case .pkg:
+            PkgWindowManager.shared.open(url: item.url)
+        }
+    }
 }
 
-// MARK: - Tile button (big square click target with a light purple hover)
+// MARK: - Welcome tints
+//
+// Per-action hues from the mockup (blue archive, purple zimPkg, green
+// explore, amber clone). Base surfaces adapt to the appearance; the hues
+// stay recognizably theirs in both.
 
-struct WelcomeTileButton: View {
+enum WelcomeTint {
+    static let glow = Color(light: ZimBrand.start.opacity(0.10),
+                            dark: ZimBrand.start.opacity(0.20))
+
+    static let versionFill = Color(light: ZimBrand.start.opacity(0.12),
+                                   dark: Color(red: 0x2D / 255, green: 0x2A / 255, blue: 0x42 / 255))
+    static let versionStroke = Color(light: ZimBrand.start.opacity(0.35),
+                                     dark: Color(red: 0x5B / 255, green: 0x4B / 255, blue: 0x8A / 255))
+    static let versionText = Color(light: ZimBrand.end,
+                                   dark: Color(red: 0xC4 / 255, green: 0xB5 / 255, blue: 0xFD / 255))
+
+    /// Icon-well fill for a hue: tonal dark fill / pale light fill.
+    static func well(_ hue: Color) -> Color {
+        switch hue {
+        case .blue:
+            return Color(light: hue.opacity(0.12),
+                         dark: Color(red: 0x1E / 255, green: 0x3A / 255, blue: 0x5F / 255))
+        case .purple:
+            return Color(light: hue.opacity(0.12),
+                         dark: Color(red: 0x2E / 255, green: 0x24 / 255, blue: 0x4D / 255))
+        case .green:
+            return Color(light: hue.opacity(0.13),
+                         dark: Color(red: 0x19 / 255, green: 0x34 / 255, blue: 0x2D / 255))
+        case .orange:
+            return Color(light: hue.opacity(0.14),
+                         dark: Color(red: 0x36 / 255, green: 0x2A / 255, blue: 0x1B / 255))
+        default:
+            return ZimPalette.wellFill
+        }
+    }
+}
+
+// MARK: - Action button (216×56 mockup row button)
+
+/// What sits in the button's icon well.
+enum WelcomeActionIcon {
+    case symbol(String, tint: Color)
+    case document(NSImage, tint: Color)
+}
+
+struct WelcomeActionButton: View {
+    enum Style {
+        /// Dark/white tonal button with a tinted icon well.
+        case tonal
+        /// Blue gradient primary (New Archive).
+        case archivePrimary
+        /// Brand violet gradient primary (New zimPkg).
+        case packagePrimary
+    }
+
     let title: String
-    let baseSymbol: String
-    var showsZ = false
-    var cornerBadge: String?
+    let subtitle: String
+    let icon: WelcomeActionIcon
+    let style: Style
     let action: () -> Void
 
     @State private var isHovered = false
 
-    /// Fixed square footprint so every tile on the window matches.
-    private static let side: CGFloat = 128
+    private static let width: CGFloat = 216
+    private static let height: CGFloat = 56
 
-    /// Light purple accent from the zimZip logo palette (#D8B4FE).
-    private static let accent = Color(red: 0.847, green: 0.706, blue: 0.996)
+    private var isPrimary: Bool { style != .tonal }
+
+    private var primaryGradient: LinearGradient {
+        switch style {
+        case .archivePrimary:
+            return LinearGradient(colors: [Color(red: 0x3B / 255, green: 0x82 / 255, blue: 0xF6 / 255),
+                                           Color(red: 0x25 / 255, green: 0x63 / 255, blue: 0xEB / 255)],
+                                  startPoint: .top, endPoint: .bottom)
+        default:
+            return ZimBrand.gradient
+        }
+    }
+
+    private var subtitleColor: Color {
+        switch style {
+        case .archivePrimary: return Color.white.opacity(0.85)
+        case .packagePrimary: return Color(red: 0xED / 255, green: 0xE9 / 255, blue: 0xFE / 255)
+        case .tonal: return ZimPalette.textSecondary
+        }
+    }
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 12) {
-                WelcomeTileGlyph(
-                    baseSymbol: baseSymbol,
-                    showsZ: showsZ,
-                    cornerBadge: cornerBadge)
-                Text(title)
-                    .font(.body.weight(.medium))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                iconWell
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(isPrimary ? Color.white : ZimPalette.textPrimary)
+                    Text(subtitle)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(subtitleColor)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
             }
-            .padding(12)
-            .frame(width: Self.side, height: Self.side)
+            .padding(.horizontal, 12)
+            .frame(minWidth: Self.width, maxWidth: .infinity, minHeight: Self.height)
             .contentShape(.rect)
-            .background(
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(isHovered ? Self.accent.opacity(0.25) : Color.secondary.opacity(0.08))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(
-                        isHovered ? Self.accent : Color.secondary.opacity(0.25),
-                        lineWidth: isHovered ? 1.5 : 1)
-            )
         }
         .buttonStyle(.plain)
-        // No keyboard focus ring: the tiles are mouse targets, and the focus
-        // outline looks like a hard selection box when the window is clicked.
         .focusable(false)
+        .background {
+            if isPrimary {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(primaryGradient)
+                    .opacity(isHovered ? 0.9 : 1)
+            } else {
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(isHovered ? ZimPalette.bubbleFill : ZimPalette.wellFill)
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(isHovered ? ZimBrand.start.opacity(0.5) : ZimPalette.wellStroke,
+                                  lineWidth: 1)
+            }
+        }
+        .zimAnimated(.snappy, value: isHovered)
+        .onHover { isHovered = $0 }
+    }
+
+    @ViewBuilder
+    private var iconWell: some View {
+        ZStack {
+            switch icon {
+            case .symbol(let name, let tint):
+                Image(systemName: name)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(tint)
+            case .document(let image, _):
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 20, height: 20)
+            }
+        }
+        .frame(width: 32, height: 32)
+        .background {
+            if isPrimary {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(.white.opacity(0.18))
+            } else {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(WelcomeTint.well(iconTint))
+            }
+        }
+    }
+
+    private var iconTint: Color {
+        switch icon {
+        case .symbol(_, let tint): return tint
+        case .document(_, let tint): return tint
+        }
+    }
+}
+
+// MARK: - Recent items column pieces
+
+struct RecentFilterChip: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                .foregroundStyle(isSelected ? .white : ZimPalette.textSecondary)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .background(
+                    Capsule().fill(isSelected ? WelcomeTint.versionFill : Color.clear)
+                )
+                .overlay {
+                    Capsule().strokeBorder(
+                        isSelected ? ZimBrand.start
+                            : (isHovered ? ZimPalette.textSecondary : ZimPalette.cardStroke),
+                        lineWidth: 0.8)
+                }
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .zimAnimated(.snappy, value: isHovered)
         .onHover { isHovered = $0 }
     }
 }
 
-// MARK: - Tile glyph (base symbol with optional Z and corner badge)
+struct RecentItemRow: View {
+    let item: RecentItem
+    let action: () -> Void
 
-struct WelcomeTileGlyph: View {
-    let baseSymbol: String
-    var showsZ = false
-    var cornerBadge: String?
+    @State private var isHovered = false
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            Image(systemName: baseSymbol)
-                .font(.system(size: 34, weight: .regular))
-            if let cornerBadge {
-                // Overlaps the bottom-right corner of the symbol.
-                Image(systemName: cornerBadge)
-                    .font(.system(size: 13, weight: .bold))
-                    .offset(x: 6, y: 4)
+        Button(action: action) {
+            HStack(spacing: 8) {
+                iconWell
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.name)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(ZimPalette.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(subtitle)
+                        .font(.system(size: 10))
+                        .foregroundStyle(ZimPalette.microLabel)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
             }
-        }
-        .overlay(alignment: .bottomLeading) {
-            if showsZ {
-                // Overlaps the bottom-left corner of the symbol.
-                Text("Z")
-                    .font(.system(size: 11, weight: .black, design: .rounded))
-                    .foregroundStyle(.white)
-                    .frame(width: 16, height: 16)
-                    .background(
-                        Circle().fill(Color(red: 0.427, green: 0.188, blue: 0.796))
-                    )
-                    .offset(x: -5, y: 4)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(isHovered ? WelcomeTint.versionFill : Color.clear)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(isHovered ? WelcomeTint.versionStroke : Color.clear,
+                                  lineWidth: 0.9)
             }
+            .contentShape(.rect)
         }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .zimTooltip(item.url.path)
+        .zimAnimated(.snappy, value: isHovered)
+        .onHover { isHovered = $0 }
+    }
+
+    /// "Directory • Today, 5:42 AM" style line (mockup).
+    private var subtitle: String {
+        let calendar = Calendar.current
+        let date = item.openedAt
+        if calendar.isDateInToday(date) {
+            let time = date.formatted(.dateTime.hour().minute())
+            return "\(item.parentDirectory) • Today, \(time)"
+        }
+        if calendar.isDateInYesterday(date) {
+            return "\(item.parentDirectory) • Yesterday"
+        }
+        return "\(item.parentDirectory) • \(date.formatted(.dateTime.month().day()))"
+    }
+
+    /// 32×32 tonal well with the kind's glyph: extension text for archives,
+    /// "Z" for zimPkg, "PKG" for .pkg (mockup).
+    private var iconWell: some View {
+        ZStack {
+            Text(glyph.text)
+                .font(.system(size: glyph.size, weight: .bold))
+                .foregroundStyle(glyph.tint)
+        }
+        .frame(width: 32, height: 32)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(WelcomeTint.well(glyph.tint == .white ? .purple : glyph.wellHue))
+        )
+    }
+
+    private var glyph: (text: String, size: CGFloat, tint: Color, wellHue: Color) {
+        switch item.kind {
+        case .archive:
+            let ext = (item.name.split(separator: ".").last.map(String.init) ?? "?").upperPrefix(4)
+            return (ext, ext.count > 3 ? 9 : 11, .blue, .blue)
+        case .zimpkg:
+            return ("Z", 13, Color(red: 0xA7 / 255, green: 0x8B / 255, blue: 0xFA / 255), .purple)
+        case .pkg:
+            return ("PKG", 9.5, Color(red: 0x34 / 255, green: 0xD3 / 255, blue: 0x99 / 255), .green)
+        }
+    }
+}
+
+private extension String {
+    /// Uppercased, length-capped prefix (archive glyph wells).
+    func upperPrefix(_ max: Int) -> String {
+        let upper = uppercased()
+        return upper.count <= max ? upper : String(upper.prefix(max))
     }
 }
 
@@ -371,21 +817,28 @@ final class WelcomeModel: ObservableObject {
 
     /// Explores the archives among files dropped onto the welcome window.
     /// Each supported archive opens in its own explore window (an already
-    /// open archive just focuses its window); unsupported drops leave the
-    /// window untouched and explain why in the status line.
+    /// open archive just focuses its window); dropped .pkg files open in
+    /// the package inspector; anything else leaves the window untouched
+    /// and explains why in the status line.
     func exploreDroppedFiles(_ urls: [URL]) {
-        let archives = urls.filter { url in
-            FileManager.default.fileExists(atPath: url.path)
-                && ArchiveFormat.format(forFileName: url.lastPathComponent) != nil
+        let existing = urls.filter { FileManager.default.fileExists(atPath: $0.path) }
+        let archives = existing.filter {
+            ArchiveFormat.format(forFileName: $0.lastPathComponent) != nil
         }
-        guard !archives.isEmpty else {
-            reportStatus(urls.isEmpty
+        let packages = existing.filter {
+            $0.pathExtension.lowercased() == "pkg"
+        }
+        guard !archives.isEmpty || !packages.isEmpty else {
+            reportStatus(existing.isEmpty
                          ? "No files were found in the drop."
-                         : "Drop a supported archive file to explore it.")
+                         : "Drop an archive or .pkg file to open it.")
             return
         }
         for url in archives {
             ExploreWindowManager.shared.open(url: url)
+        }
+        for url in packages {
+            PkgWindowManager.shared.open(url: url)
         }
     }
 
@@ -445,6 +898,13 @@ final class WelcomeModel: ObservableObject {
         panel.canCreateDirectories = true
         panel.message = "Choose a .zimpkg project to open."
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        openPackageProject(url: url)
+    }
+
+    /// Opens a .zimpkg project chosen elsewhere (recent items column),
+    /// recording it in the recents history either way.
+    func openPackageProject(url: URL) {
+        RecentItemsStore.shared.record(url, kind: .zimpkg)
         reportStatus("Opening \(url.lastPathComponent) — the project editor arrives in Milestone 5.")
     }
 

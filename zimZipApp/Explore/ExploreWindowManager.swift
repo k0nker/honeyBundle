@@ -35,6 +35,7 @@ final class ExploreWindowManager {
         // the window key and title are stable regardless of which part the
         // user double-clicked.
         let url = ArchiveVolume.canonicalFirstURL(for: url)
+        RecentItemsStore.shared.record(url, kind: .archive)
         presentWindow(key: url.resolvingSymlinksInPath().standardizedFileURL.path,
                       title: url.lastPathComponent,
                       view: ExploreView(url: url))
@@ -87,6 +88,7 @@ final class ExploreWindowManager {
         window.title = title
         window.center()
         window.isReleasedWhenClosed = false
+        ZimChrome.makeTitlebarLess(window)
         window.setFrameAutosaveName("ZimZipExplore-\(key)")
         window.identifier = NSUserInterfaceItemIdentifier("zimzip.explore")
 

@@ -15,6 +15,7 @@ final class PkgWindowManager {
 
     func open(url: URL) {
         activateAppAndMaybeCloseWelcome()
+        RecentItemsStore.shared.record(url, kind: .pkg)
         presentWindow(key: url.resolvingSymlinksInPath().standardizedFileURL.path,
                       title: url.lastPathComponent,
                       view: PkgWindowView(url: url))
@@ -56,6 +57,7 @@ final class PkgWindowManager {
         window.title = title
         window.center()
         window.isReleasedWhenClosed = false
+        ZimChrome.makeTitlebarLess(window)
         // Capture the saved frame before setting the autosave name.
         // Attaching the hosting controller below transiently collapses the
         // window, and AppKit auto-saves that collapsed frame over the real

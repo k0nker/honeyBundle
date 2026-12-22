@@ -18,6 +18,9 @@ struct zimZipApp: App {
         Window("zimZip", id: "welcome") {
             WelcomeView()
         }
+        // The welcome window's mockup floats the traffic lights over the
+        // hero panel (no titlebar band), same as the explore/package windows.
+        .windowStyle(.hiddenTitleBar)
         .defaultLaunchBehavior(.suppressed)
         // The welcome window is coordinated entirely by the launch policy
         // (§1.1), so window state restoration must not resurrect it: a
@@ -202,6 +205,7 @@ struct ZimMainMenuCommands: Commands {
                 WelcomeModel.shared.openArchive()
             }
             .keyboardShortcut("o", modifiers: .command)
+            .keyboardShortcut("1", modifiers: .command)
 
             Button("New Archive…") {
                 let model = WelcomeModel.shared
@@ -212,21 +216,26 @@ struct ZimMainMenuCommands: Commands {
                 model.showCreateSheet = true
             }
             .keyboardShortcut("n", modifiers: .command)
+            .keyboardShortcut("2", modifiers: .command)
         }
 
         CommandMenu("Packages") {
             Button("Open Package Project…") {
                 WelcomeModel.shared.openPackageProject()
             }
+            .keyboardShortcut("3", modifiers: .command)
             Button("New Package Project…") {
                 WelcomeModel.shared.newPackageProject()
             }
+            .keyboardShortcut("4", modifiers: .command)
             Button("Explore Package…") {
                 WelcomeModel.shared.explorePackage()
             }
+            .keyboardShortcut("5", modifiers: .command)
             Button("Clone Package…") {
                 WelcomeModel.shared.clonePackage()
             }
+            .keyboardShortcut("6", modifiers: .command)
         }
 
         CommandGroup(after: .windowArrangement) {
@@ -269,6 +278,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             !arg.hasPrefix("-") && FileManager.default.fileExists(atPath: arg)
         }
         guard !launchedWithFiles else { return }
+        // The footer checkbox on the welcome window turns this off; the
+        // user can still open it from Window → Show Welcome Screen.
+        guard ZimZipSettings().showWelcomeOnLaunch else { return }
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
             guard !QuickActionJobRouter.shared.hasHandledJob else { return }
