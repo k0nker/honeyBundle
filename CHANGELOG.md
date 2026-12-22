@@ -15,14 +15,16 @@ H3 Headings in order of appearance must be:
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased]
+## [1.1.1] - 2026-12-22
 
 ### Fixed
 - The Live Installer simulation no longer blows up small background artwork: `tofit` now scales down only images larger than the window and `proportional` covers without ever enlarging — both anchor per `alignment`, matching Installer.app with corner-artwork backgrounds (e.g. BoxDrive, Microsoft Remote Help)
 - Welcome, License, Read Me, and Acknowledgements pages that live exclusively inside localized `Resources/<locale>.lproj/` bundles are now resolved against the user's preferred languages (exact locale → base language → region variant → any), so Microsoft-style installers show their real pages in the simulation
-- Exploring a .pkg now opens on the Distribution & UI pane (the first row of the product sidebar) instead of General & Metadata; .zimpkg project editing still opens on General & Metadata
+- Exploring a .pkg now opens on the top pane of its sidebar: distribution (product) packages land on Distribution & UI, flat packages on General & Metadata; .zimpkg project editing still opens on General & Metadata
 - The Welcome window stays open when opening other archives or packages if "Show welcome at startup" is enabled — the exception is a cold double-click that auto-extracts, where the extraction session takes over
 - Extraction with "Create a folder named after the archive" no longer produces a folder ending in `.app`: the extension is trimmed from the folder name (`Foo.app.tar.bz2` → `Foo`) so the result doesn't masquerade as an app bundle
+- Right-clicking a .pkg no longer offers the archive quick actions: the `public.archive`/`public.data` catch-alls were removed from the Extract and Explore service type lists (a .pkg conforms to both, which re-admitted it), and the Quick Action activation rule now excludes installer packages; only Create Archive, Explore Package, and Clone Package remain
+- The "Inspect Package" service is renamed to "zimZip: Explore Package" to match the in-app wording
 
 ## [1.1.0] - 2026-12-22
 

@@ -126,11 +126,10 @@ final class PkgDocumentModel {
 
     init(url: URL) {
         self.url = url
-        // Exploring a .pkg opens on Distribution & UI — the first row of
-        // the product sidebar — while the project editor opens on
-        // General & Metadata.
-        destination = url.pathExtension.lowercased() == "zimpkg" ? .general : .distribution
     }
+
+    /// True until `load()` has placed the sidebar on its default pane.
+    private var hasSetInitialDestination = false
 
     deinit {
         // PkgDocument owns a temp expansion directory; remove it when the
@@ -165,6 +164,14 @@ final class PkgDocumentModel {
             expansionPathBox.path = loaded.expansionURL?.path
             componentScope = 0
             payloadSelection = nil
+            // First open lands on the top pane of whichever sidebar the
+            // package uses: Distribution & UI for product (distribution)
+            // packages, General & Metadata for flat packages and projects.
+            if !hasSetInitialDestination {
+                hasSetInitialDestination = true
+                let isProject = url.pathExtension.lowercased() == "zimpkg"
+                destination = (!isProject && loaded.isProduct) ? .distribution : .general
+            }
             // Canonical install order: preinstall before postinstall,
             // not the directory's alphabetical order.
             let names = loaded.components.first?.scriptNames ?? []
