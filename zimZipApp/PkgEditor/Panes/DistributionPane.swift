@@ -260,7 +260,8 @@ struct DistributionPane: View {
             InstallerSimulation(distribution: distribution,
                                 title: model.displayName,
                                 pages: Self.simulationPages(distribution),
-                                backgroundImage: Self.simulationBackground(distribution),
+                                background: Self.simulationBackground(distribution,
+                                                                      dark: previewMode == .dark),
                                 dark: previewMode == .dark)
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity)
@@ -291,12 +292,18 @@ struct DistributionPane: View {
         }
     }
 
-    private static func simulationBackground(_ distribution: PkgDistribution)
-        -> NSImage? {
-        guard let referenced = distribution.installerPages["background"],
-              let url = distribution.resourceIndex[Self.resourceKey(referenced)]
+    private static func simulationBackground(_ distribution: PkgDistribution,
+                                             dark: Bool) -> SimBackground? {
+        let page: PkgDistribution.BackgroundPage? = dark
+            ? (distribution.backgroundDarkAqua ?? distribution.background)
+            : distribution.background
+        guard let page,
+              let url = distribution.resourceIndex[Self.resourceKey(page.file)],
+              let image = NSImage(contentsOf: url)
         else { return nil }
-        return NSImage(contentsOf: url)
+        return SimBackground(image: image,
+                             scaling: page.scaling,
+                             alignment: page.alignment)
     }
 
     /// Resource references match loosely: "welcome.rtf", "welcome", and
@@ -390,6 +397,68 @@ private struct SimPage {
     let referencedName: String
 }
 
+/// A resolved `<background>` element: the image plus the `scaling` and
+/// `alignment` attributes from the Distribution XML that tell Installer.app
+/// how to draw it behind the whole window.
+private struct SimBackground {
+    let image: NSImage
+    let scaling: String
+    let alignment: String
+}
+
+/// Draws a Distribution `<background>` image the way Installer.app does:
+/// behind the whole window, scaled per the `scaling` attribute
+/// ("proportional" covers the window, "tofit" fits it entirely, "none"
+/// draws at natural size) and anchored per `alignment`.
+private struct SimBackgroundView: View {
+    let background: SimBackground
+
+    var body: some View {
+        GeometryReader { geo in
+            image
+                .frame(width: geo.size.width, height: geo.size.height,
+                       alignment: alignment)
+        }
+        .clipped()
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private var image: some View {
+        switch background.scaling.lowercased() {
+        case "none":
+            // Natural size, anchored at the alignment; the window clips it.
+            Image(nsImage: background.image)
+                .frame(width: background.image.size.width,
+                       height: background.image.size.height)
+        case "proportional":
+            // Scale proportionally to cover the window.
+            Image(nsImage: background.image)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+        default:
+            // "tofit": the whole image fits inside the window.
+            Image(nsImage: background.image)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+        }
+    }
+
+    private var alignment: Alignment {
+        switch background.alignment.lowercased() {
+        case "top": return .top
+        case "topleft": return .topLeading
+        case "topright": return .topTrailing
+        case "left": return .leading
+        case "bottom": return .bottom
+        case "bottomleft": return .bottomLeading
+        case "bottomright": return .bottomTrailing
+        case "right": return .trailing
+        default: return .center
+        }
+    }
+}
+
 /// A read-only SwiftUI mock of the macOS Installer window (plan §5.2 —
 /// no WKWebView for v1). `dark` selects the simulated appearance; it does
 /// not affect zimZip's own chrome. When the Distribution defines
@@ -399,7 +468,7 @@ private struct InstallerSimulation: View {
     let distribution: PkgDistribution
     let title: String
     let pages: [SimPage]
-    let backgroundImage: NSImage?
+    let background: SimBackground?
     let dark: Bool
 
     @State private var page = 0
@@ -466,18 +535,23 @@ private struct InstallerSimulation: View {
     }
 
     private var window: some View {
-        VStack(spacing: 0) {
-            titlebar
-            HStack(spacing: 0) {
-                banner
-                    .frame(width: 112)
-                content
-                    .frame(maxWidth: .infinity, maxHeight: .infinity,
-                           alignment: .topLeading)
-                    .background(palette.contentFill)
+        ZStack {
+            if let background {
+                SimBackgroundView(background: background)
             }
-            Divider().opacity(0.6)
-            buttonBar
+            VStack(spacing: 0) {
+                titlebar
+                HStack(spacing: 0) {
+                    banner
+                        .frame(width: 112)
+                    content
+                        .frame(maxWidth: .infinity, maxHeight: .infinity,
+                               alignment: .topLeading)
+                        .background(palette.contentFill)
+                }
+                Divider().opacity(0.6)
+                buttonBar
+            }
         }
         .background(palette.windowFill)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -537,13 +611,10 @@ private struct InstallerSimulation: View {
 
     private var banner: some View {
         ZStack(alignment: .topLeading) {
-            if let backgroundImage {
-                Image(nsImage: backgroundImage)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
-                    .overlay(Color.black.opacity(0.28))
+            if background != nil {
+                // The window-wide background image shows through here; a
+                // scrim keeps the step list legible over it.
+                Color.black.opacity(0.25)
             } else {
                 LinearGradient(colors: [palette.bannerTop, palette.bannerBottom],
                                startPoint: .topLeading, endPoint: .bottomTrailing)

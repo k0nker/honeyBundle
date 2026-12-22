@@ -14,6 +14,23 @@ public struct PkgDistribution: Sendable {
         public var isRequired: Bool = false
     }
 
+    /// One `<background>` / `<background-darkAqua>` element of a
+    /// Distribution: an image Installer.app paints behind the whole
+    /// install window, scaled and aligned per its attributes.
+    public struct BackgroundPage: Sendable {
+        /// Image resource name from the `file` attribute.
+        public var file: String = ""
+        /// How the image is scaled: "tofit" (default), "none", or
+        /// "proportional", per the Distribution XML Reference.
+        public var scaling: String = "tofit"
+        /// Where the image is anchored when it does not cover the window:
+        /// "center" (default), "top", "topleft", "topright", "left",
+        /// "bottom", "bottomleft", "bottomright", or "right".
+        public var alignment: String = "center"
+
+        public init() {}
+    }
+
     public var title: String = ""
     public var minSpecVersion: String = ""
     public var hostArchitectures: [String] = []
@@ -26,6 +43,10 @@ public struct PkgDistribution: Sendable {
     /// Installer page resource file names keyed by page kind
     /// (`background`, `welcome`, `readme`, `license`, `conclusion`).
     public var installerPages: [String: String] = [:]
+    /// The `<background>` element, when present.
+    public var background: BackgroundPage?
+    /// The `<background-darkAqua>` element, when present.
+    public var backgroundDarkAqua: BackgroundPage?
     /// Files at the product root's Resources/, keyed by base name with
     /// the extension removed and lowercased ("welcome.rtf" → "welcome").
     /// Empty when the resource index is unavailable.
@@ -46,6 +67,8 @@ public struct PkgDistribution: Sendable {
         components = parsed.components
         comments = parsed.comments
         installerPages = parsed.installerPages
+        background = parsed.background
+        backgroundDarkAqua = parsed.backgroundDarkAqua
         locales = parsed.locales
         hasInstallationCheck = parsed.hasInstallationCheck
         hasVolumeCheck = parsed.hasVolumeCheck
@@ -63,6 +86,8 @@ private final class DistributionParser: NSObject, XMLParserDelegate {
         var components: [PkgDistribution.ComponentReference]
         var comments: String
         var installerPages: [String: String]
+        var background: PkgDistribution.BackgroundPage?
+        var backgroundDarkAqua: PkgDistribution.BackgroundPage?
         var locales: [String]
         var hasInstallationCheck: Bool
         var hasVolumeCheck: Bool
@@ -79,6 +104,8 @@ private final class DistributionParser: NSObject, XMLParserDelegate {
                        components: parser.components,
                        comments: parser.comments,
                        installerPages: parser.installerPages,
+                       background: parser.background,
+                       backgroundDarkAqua: parser.backgroundDarkAqua,
                        locales: parser.locales,
                        hasInstallationCheck: parser.hasInstallationCheck,
                        hasVolumeCheck: parser.hasVolumeCheck)
@@ -90,6 +117,8 @@ private final class DistributionParser: NSObject, XMLParserDelegate {
     var components: [PkgDistribution.ComponentReference] = []
     var comments = ""
     var installerPages: [String: String] = [:]
+    var background: PkgDistribution.BackgroundPage?
+    var backgroundDarkAqua: PkgDistribution.BackgroundPage?
     var locales: [String] = []
     var hasInstallationCheck = false
     var hasVolumeCheck = false
@@ -144,6 +173,19 @@ private final class DistributionParser: NSObject, XMLParserDelegate {
             hasInstallationCheck = true
         case "volume-check":
             hasVolumeCheck = true
+        case "background", "background-darkAqua":
+            if let file = attributeDict["file"], !file.isEmpty {
+                installerPages[elementName] = file
+                var page = PkgDistribution.BackgroundPage()
+                page.file = file
+                page.scaling = attributeDict["scaling"] ?? page.scaling
+                page.alignment = attributeDict["alignment"] ?? page.alignment
+                if elementName == "background" {
+                    background = page
+                } else {
+                    backgroundDarkAqua = page
+                }
+            }
         default:
             if Self.pageKinds.contains(elementName),
                let file = attributeDict["file"], !file.isEmpty {

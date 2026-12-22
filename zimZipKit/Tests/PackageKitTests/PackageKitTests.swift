@@ -222,4 +222,43 @@ struct PkgDistributionTests {
         #expect(dist.comments == "First line of comments.\nSecond line.")
         #expect(dist.rawText == text)
     }
+
+    @Test func parsesBackgroundScalingAndAlignment() throws {
+        let text = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <installer-gui-script minSpecVersion="1">
+            <background file="bulb.pdf" scaling="tofit" alignment="bottomright"/>
+            <background-darkAqua file="bulb-dark.pdf" scaling="none" alignment="center"/>
+            <welcome file="welcome.html"/>
+        </installer-gui-script>
+        """
+        let dist = try #require(PkgDistribution(text: text))
+        let light = try #require(dist.background)
+        #expect(light.file == "bulb.pdf")
+        #expect(light.scaling == "tofit")
+        #expect(light.alignment == "bottomright")
+        let dark = try #require(dist.backgroundDarkAqua)
+        #expect(dark.file == "bulb-dark.pdf")
+        #expect(dark.scaling == "none")
+        #expect(dark.alignment == "center")
+        // installerPages keeps its background entries for existing consumers.
+        #expect(dist.installerPages["background"] == "bulb.pdf")
+        #expect(dist.installerPages["welcome"] == "welcome.html")
+    }
+
+    @Test func backgroundDefaultsMatchAppleDocs() throws {
+        // The Distribution XML Reference documents tofit/center as the
+        // attribute defaults.
+        let text = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <installer-gui-script minSpecVersion="1">
+            <background file="bulb.pdf"/>
+        </installer-gui-script>
+        """
+        let dist = try #require(PkgDistribution(text: text))
+        let page = try #require(dist.background)
+        #expect(page.scaling == "tofit")
+        #expect(page.alignment == "center")
+        #expect(dist.backgroundDarkAqua == nil)
+    }
 }
