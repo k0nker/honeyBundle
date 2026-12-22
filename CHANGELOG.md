@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Removed
 - The floating Archive Options shelf, the options-shelf toolbar button, the toggle-sidebar toolbar button, and the folder-tree sidebar in the explore window
+- Settings → General "Show Archive Options" — archive options now always live in the explore sidebar
 
 ## [1.1.0-beta.01] - ????-??-??
 
