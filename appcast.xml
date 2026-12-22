@@ -2,6 +2,28 @@
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
     <channel>
         <item>
+            <title>Version 1.1.1</title>
+            <link>https://github.com/k0nker/zimzip/releases/tag/v1.1.1</link>
+            <sparkle:version>22</sparkle:version>
+            <sparkle:shortVersionString>1.1.1</sparkle:shortVersionString>
+
+            <description><![CDATA[
+        <h2>What's New in v1.1.1</h2>
+        <h3>Fixed</h3>
+        <ul>
+            <li>The Live Installer simulation no longer blows up small background artwork: `tofit` now scales down only images larger than the window and `proportional` covers without ever enlarging — both anchor per `alignment`, matching Installer.app with corner-artwork backgrounds (e.g. BoxDrive, Microsoft Remote Help)</li>
+            <li>Welcome, License, Read Me, and Acknowledgements pages that live exclusively inside localized `Resources/<locale>.lproj/` bundles are now resolved against the user's preferred languages (exact locale → base language → region variant → any), so Microsoft-style installers show their real pages in the simulation</li>
+            <li>Exploring a .pkg now opens on the top pane of its sidebar: distribution (product) packages land on Distribution & UI, flat packages on General & Metadata; .zimpkg project editing still opens on General & Metadata</li>
+            <li>The Welcome window stays open when opening other archives or packages if "Show welcome at startup" is enabled — the exception is a cold double-click that auto-extracts, where the extraction session takes over</li>
+            <li>Extraction with "Create a folder named after the archive" no longer produces a folder ending in `.app`: the extension is trimmed from the folder name (`Foo.app.tar.bz2` → `Foo`) so the result doesn't masquerade as an app bundle</li>
+            <li>Right-clicking a .pkg no longer offers the archive quick actions: the `public.archive`/`public.data` catch-alls were removed from the Extract and Explore service type lists (a .pkg conforms to both, which re-admitted it), and the Quick Action activation rule now excludes installer packages; only Create Archive, Explore Package, and Clone Package remain</li>
+            <li>The "Inspect Package" service is renamed to "zimZip: Explore Package" to match the in-app wording</li>
+        </ul>
+    ]]></description>
+            <pubDate>Tue, 22 Dec 2026 14:36:20 +0000</pubDate>
+            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v1.1.1/zimZip-1.1.1.dmg" sparkle:version="22" sparkle:shortVersionString="1.1.1" sparkle:edSignature="GVB2O9eL4KRW6keljY2qJxI4yHALxPKfvvH+a4sj4NcqEoSmuyk+03iFsWFjojJ1b4PgAKLT92DOEbwcq5W1Dw==" length="6030336" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 1.1.0</title>
             <link>https://github.com/k0nker/zimzip/releases/tag/v1.1.0</link>
             <sparkle:version>21</sparkle:version>
