@@ -262,3 +262,89 @@ struct PkgDistributionTests {
         #expect(dist.backgroundDarkAqua == nil)
     }
 }
+@Suite("PkgDocument — localized resource index")
+struct ResourceIndexTests {
+    private func makeExpansion() throws -> (URL, FileManager) {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory
+            .appending(path: "zimzip-rt-\(UUID().uuidString)")
+        let resources = root.appending(path: "Resources")
+        try fm.createDirectory(at: resources, withIntermediateDirectories: true)
+        return (root, fm)
+    }
+
+    /// FileManager listings return /private/var/… while constructed URLs keep
+    /// /var/…; normalize before comparing.
+    private func sameFile(_ lhs: URL?, _ rhs: URL) -> Bool {
+        func norm(_ u: URL) -> String {
+            u.path.hasPrefix("/private") ? String(u.path.dropFirst("/private".count)) : u.path
+        }
+        return lhs.map(norm) == norm(rhs)
+    }
+
+    @Test func topLevelResourceWins() throws {
+        let (root, fm) = try makeExpansion()
+        defer { try? fm.removeItem(at: root) }
+        let top = root.appending(path: "Resources/welcome.txt")
+        try "top".write(to: top, atomically: true, encoding: .utf8)
+        let index = PkgDocument.resourceIndex(in: root)
+        #expect(sameFile(index["welcome"], top))
+    }
+
+    @Test func localizedOnlyResourceIsIndexed() throws {
+        let (root, fm) = try makeExpansion()
+        defer { try? fm.removeItem(at: root) }
+        let lproj = root.appending(path: "Resources/en.lproj")
+        try fm.createDirectory(at: lproj, withIntermediateDirectories: true)
+        let file = lproj.appending(path: "welcome.txt")
+        try "localized".write(to: file, atomically: true, encoding: .utf8)
+
+        let index = PkgDocument.resourceIndex(in: root)
+        #expect(sameFile(index["welcome"], file))
+    }
+
+    @Test func preferredLocalizationBeatsOtherLocales() throws {
+        let (root, fm) = try makeExpansion()
+        defer { try? fm.removeItem(at: root) }
+        for locale in ["de", "fr", "ja"] {
+            let lproj = root.appending(path: "Resources/\(locale).lproj")
+            try fm.createDirectory(at: lproj, withIntermediateDirectories: true)
+            try "x".write(to: lproj.appending(path: "license.html"),
+                          atomically: true, encoding: .utf8)
+        }
+        // Preferred code drives the pick; force a preference list that
+        // contains "fr" to prove matching, then "en" fallback.
+        let frPick = PkgDocument.bestLocalizationMatch(
+            candidatesForTest(root), preferred: ["fr"])
+        #expect(frPick?.path.contains("/fr.lproj/") == true)
+        let fallback = PkgDocument.bestLocalizationMatch(
+            candidatesForTest(root), preferred: ["en"])
+        #expect(fallback != nil) // any locale is better than nothing
+    }
+
+    @Test func regionVariantSatisfiesBasePreference() throws {
+        let (root, fm) = try makeExpansion()
+        defer { try? fm.removeItem(at: root) }
+        let lproj = root.appending(path: "Resources/en-GB.lproj")
+        try fm.createDirectory(at: lproj, withIntermediateDirectories: true)
+        let file = lproj.appending(path: "welcome.rtf")
+        try "x".write(to: file, atomically: true, encoding: .utf8)
+
+        let match = PkgDocument.bestLocalizationMatch(
+            candidatesForTest(root), preferred: ["en"])
+        #expect(sameFile(match, file))
+    }
+
+    private func candidatesForTest(_ root: URL) -> [String: URL] {
+        var out: [String: URL] = [:]
+        for locale in ["de", "fr", "ja", "en-GB"] {
+            let lproj = root.appending(path: "Resources/\(locale).lproj")
+            guard let files = try? FileManager.default.contentsOfDirectory(
+                    at: lproj, includingPropertiesForKeys: nil) else { continue }
+            for file in files {
+                out[locale.lowercased()] = file
+            }
+        }
+        return out
+    }
+}

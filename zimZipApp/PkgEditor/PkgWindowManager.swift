@@ -25,9 +25,11 @@ final class PkgWindowManager {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
 
-        // Same gating as the explore windows: Settings → Behavior lets the
-        // user close the welcome window when a package opens.
-        if ZimZipSettings().hideWelcomeOnArchiveOpen {
+        // Same gating as the explore windows: Settings → Behavior lets
+        // the user close the welcome window when a package opens, unless
+        // "show welcome at launch" marks the window as the user's.
+        if ZimZipSettings().hideWelcomeOnArchiveOpen,
+           !ZimZipSettings().showWelcomeOnLaunch {
             WelcomeWindowManager.closeIfVisible()
         }
     }

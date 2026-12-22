@@ -36,6 +36,17 @@ struct SubfolderNameTests {
         #expect(ArchiveFormat.subfolderName(forPath: "thing.tbz2") == "thing")
         #expect(ArchiveFormat.subfolderName(forPath: "weird") == "weird")
     }
+
+    @Test func stripsTrailingAppFromFolderName() {
+        // A folder named `Foo.app` would masquerade as an app bundle.
+        #expect(ArchiveFormat.subfolderName(forPath: "Foo.app.tar.bz2") == "Foo")
+        #expect(ArchiveFormat.subfolderName(forPath: "/tmp/Bar.app.zip") == "Bar")
+        #expect(ArchiveFormat.subfolderName(forPath: "Baz.APP.tar.gz") == "Baz")
+        // ".app" in the middle of the file name is untouched.
+        #expect(ArchiveFormat.subfolderName(forPath: "/tmp/Foo.app/Contents.zip") == "Contents")
+        // A name that is only ".app" has nothing to strip.
+        #expect(ArchiveFormat.subfolderName(forPath: ".app.tar.gz") == ".app")
+    }
 }
 
 struct StreamingRunnerTests {

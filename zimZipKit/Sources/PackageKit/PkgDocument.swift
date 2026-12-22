@@ -153,13 +153,65 @@ public struct PkgDocument: Sendable {
                             scriptNames: scriptNames)
     }
 
-    private static func resourceIndex(in directory: URL) -> [String: URL] {
+    static func resourceIndex(in directory: URL) -> [String: URL] {
+        let resourcesURL = directory.appending(path: "Resources")
+        guard let contents = try? FileManager.default.contentsOfDirectory(
+                at: resourcesURL,
+                includingPropertiesForKeys: [.isDirectoryKey]) else { return [:] }
+
+        // Top-level files win; localized variants (Resources/<locale>.lproj/)
+        // are candidates only when the top level has no match — many
+        // products (e.g. Microsoft installers) ship welcome/license pages
+        // exclusively inside .lproj bundles, which Installer.app resolves
+        // against the user's preferred localization.
         var index: [String: URL] = [:]
-        for url in resourceFiles(in: directory) {
-            let key = url.deletingPathExtension().lastPathComponent.lowercased()
-            if index[key] == nil { index[key] = url }
+        var localized: [String: [String: URL]] = [:]
+        for url in contents.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            let name = url.lastPathComponent
+            if isDirectory, name.hasSuffix(".lproj"), name.count > ".lproj".count {
+                let locale = String(name.dropLast(".lproj".count)).lowercased()
+                guard let files = try? FileManager.default.contentsOfDirectory(
+                        at: url, includingPropertiesForKeys: nil) else { continue }
+                for file in files {
+                    let key = file.deletingPathExtension().lastPathComponent.lowercased()
+                    localized[key, default: [:]][locale] = file
+                }
+            } else if !isDirectory {
+                let key = url.deletingPathExtension().lastPathComponent.lowercased()
+                if index[key] == nil { index[key] = url }
+            }
+        }
+        let preferred = preferredLocalizations
+        for (key, candidates) in localized where index[key] == nil {
+            if let best = bestLocalizationMatch(candidates, preferred: preferred) {
+                index[key] = best
+            }
         }
         return index
+    }
+
+    /// Locale codes the running user prefers, normalized for .lproj matching
+    /// ("en-US" also tries "en").
+    static let preferredLocalizations: [String] = {
+        Locale.preferredLanguages
+            .map { $0.replacingOccurrences(of: "_", with: "-").lowercased() }
+    }()
+
+    static func bestLocalizationMatch(_ candidates: [String: URL],
+                                      preferred: [String]) -> URL? {
+        for code in preferred {
+            if let exact = candidates[code] { return exact }
+            // Exact locale, or the .lproj is a region variant of the
+            // preferred language ("en-GB" .lproj satisfies preferred "en").
+            let base = code.split(separator: "-").first.map(String.init) ?? code
+            if let baseMatch = candidates[base] { return baseMatch }
+            if let variant = candidates.first(where: { key, _ in
+                let variantBase = key.split(separator: "-").first.map(String.init) ?? key
+                return variantBase == base
+            }) { return variant.value }
+        }
+        return candidates.values.first
     }
 
     private static func resourceFiles(in directory: URL) -> [URL] {

@@ -87,6 +87,15 @@ final class QuickActionJobRouter {
         }
     }
 
+    /// Mirrors the §1.5 plain-URL dispatch: a file double-click that the
+    /// settings turn into an automatic extraction session.
+    private func isDoubleClickAutoExtract(url: URL, job: QuickActionJob?) -> Bool {
+        guard job == nil, url.isFileURL else { return false }
+        guard url.pathExtension.lowercased() != "pkg" else { return false }
+        return ZimZipSettings().doubleClickBehavior == .extract
+            && ArchiveFormat.format(forFileName: url.lastPathComponent) != nil
+    }
+
     func handle(url: URL) {
         hasHandledJob = true
         let job = QuickActionJob.parse(url)
@@ -97,7 +106,15 @@ final class QuickActionJobRouter {
         // welcome window, and closing it here would race the open and
         // terminate the app when the last window goes away.
         if wasColdLaunched, job?.kind != .addToArchive {
-            WelcomeWindowManager.closeIfVisible()
+            // When the user opted into "show welcome at launch" (§1.1), a
+            // job launch keeps the welcome window; the exception is the cold
+            // double-click auto-extract flow, where the extraction session
+            // takes over the screen (§1.5).
+            let keepWelcome = ZimZipSettings().showWelcomeOnLaunch
+                && !isDoubleClickAutoExtract(url: url, job: job)
+            if !keepWelcome {
+                WelcomeWindowManager.closeIfVisible()
+            }
         }
 
         guard let job else {

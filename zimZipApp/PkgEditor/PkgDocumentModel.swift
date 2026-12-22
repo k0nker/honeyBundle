@@ -126,6 +126,10 @@ final class PkgDocumentModel {
 
     init(url: URL) {
         self.url = url
+        // Exploring a .pkg opens on Distribution & UI — the first row of
+        // the product sidebar — while the project editor opens on
+        // General & Metadata.
+        destination = url.pathExtension.lowercased() == "zimpkg" ? .general : .distribution
     }
 
     deinit {

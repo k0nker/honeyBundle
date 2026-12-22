@@ -408,14 +408,15 @@ private struct SimBackground {
 
 /// Draws a Distribution `<background>` image the way Installer.app does:
 /// behind the whole window, scaled per the `scaling` attribute
-/// ("proportional" covers the window, "tofit" fits it entirely, "none"
-/// draws at natural size) and anchored per `alignment`.
+/// ("proportional" covers the window, "tofit" scales down oversized
+/// images but never enlarges, "none" draws at natural size) and anchored
+/// per `alignment`.
 private struct SimBackgroundView: View {
     let background: SimBackground
 
     var body: some View {
         GeometryReader { geo in
-            image
+            image(in: geo.size)
                 .frame(width: geo.size.width, height: geo.size.height,
                        alignment: alignment)
         }
@@ -424,23 +425,38 @@ private struct SimBackgroundView: View {
     }
 
     @ViewBuilder
-    private var image: some View {
+    private func image(in box: CGSize) -> some View {
+        let natural = background.image.size
         switch background.scaling.lowercased() {
         case "none":
             // Natural size, anchored at the alignment; the window clips it.
             Image(nsImage: background.image)
-                .frame(width: background.image.size.width,
-                       height: background.image.size.height)
+                .frame(width: natural.width, height: natural.height)
         case "proportional":
-            // Scale proportionally to cover the window.
+            // Cover the window proportionally — but only downward.
+            // Installer.app never enlarges small artwork: e.g. Microsoft
+            // Remote Help ships a 184×220 PNG with scaling="proportional"
+            // alignment="bottomleft" and the real Installer draws it at
+            // natural size in the corner.
+            let scaleX = natural.width > 0 ? box.width / natural.width : 1
+            let scaleY = natural.height > 0 ? box.height / natural.height : 1
+            let scale = min(1, max(scaleX, scaleY))
             Image(nsImage: background.image)
                 .resizable()
-                .aspectRatio(contentMode: .fill)
+                .frame(width: natural.width * scale,
+                       height: natural.height * scale)
         default:
-            // "tofit": the whole image fits inside the window.
+            // "tofit", matching Installer.app: scale down only when the
+            // image is larger than the window; a smaller image keeps its
+            // natural size and is anchored at the alignment (this is why
+            // corner-artwork backgrounds declare e.g. alignment="bottomleft").
+            let scaleX = natural.width > 0 ? box.width / natural.width : 1
+            let scaleY = natural.height > 0 ? box.height / natural.height : 1
+            let scale = min(1, min(scaleX, scaleY))
             Image(nsImage: background.image)
                 .resizable()
-                .aspectRatio(contentMode: .fit)
+                .frame(width: natural.width * scale,
+                       height: natural.height * scale)
         }
     }
 

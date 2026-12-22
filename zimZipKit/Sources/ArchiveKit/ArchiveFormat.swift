@@ -218,6 +218,8 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
     /// Name for the "extract to `<name>`" subfolder 7-Zip-style: every
     /// archive extension is stripped, so `bundle.tar.gz` → `bundle` but
     /// `notes.txt.gz` → `notes.txt` (`.txt` is not an archive extension).
+    /// A trailing `.app` is stripped as well so archives named after an
+    /// app bundle (`Foo.app.tar.bz2`) don't produce a `Foo.app` folder.
     public static func subfolderName(forPath path: String) -> String {
         var name = (path as NSString).lastPathComponent
         // Multi-volume names collapse to the volume-set base:
@@ -251,7 +253,13 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
                 }
             }
         }
-        return name.isEmpty ? (path as NSString).lastPathComponent : name
+        if name.isEmpty { return (path as NSString).lastPathComponent }
+        // Strip a trailing ".app": an extraction folder named `Foo.app`
+        // would masquerade as an app bundle.
+        if name.lowercased().hasSuffix(".app"), name.count > 4 {
+            name = String(name.dropLast(4))
+        }
+        return name
     }
 }
 

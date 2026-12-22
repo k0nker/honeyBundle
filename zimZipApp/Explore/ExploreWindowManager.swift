@@ -60,10 +60,11 @@ final class ExploreWindowManager {
         NSApp.activate(ignoringOtherApps: true)
 
         // The welcome window stays put by default; Settings → Behavior lets
-        // the user close it on archive open. (The launch policy in
-        // QuickActionJobRouter stays unconditional — a job launch must never
-        // surface the welcome window regardless.)
-        if ZimZipSettings().hideWelcomeOnArchiveOpen {
+        // the user close it on archive open — unless they opted into
+        // "show welcome at launch", which means the window is theirs and
+        // opening another zip must not kill it.
+        if ZimZipSettings().hideWelcomeOnArchiveOpen,
+           !ZimZipSettings().showWelcomeOnLaunch {
             Self.closeWelcomeWindow()
         }
     }
