@@ -21,11 +21,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The archive explore window gets a full UI overhaul matching the package window design: a sidebar with a search pill, an archive identity card, and archive options embedded inline — no floating shelf, no pane switching
 - Breadcrumb path bar under the action bar for drill-down navigation: archive name › folder › folder, with a live match count while searching
 - Double-clicking a folder now navigates into it; the disclosure chevron still expands inline as before
+- The Welcome window gets a full redesign: squircle-logo hero with a version pill, ARCHIVES and PACKAGES action cards with tonal icon wells, and a footer launch checkbox
+- Recent Items column on the Welcome window: filter chips (All / zimPkg / Archives), persisted open history that reopens items in their kind's window, and a drop target for archives, .pkg files, and folders
+- Dropping an archive or .pkg file onto the Welcome window now opens it directly
+- Keyboard shortcuts for the main actions: ⌘1 Open Archive, ⌘2 New Archive, ⌘3 Open Package Project, ⌘4 New Package Project, ⌘5 Explore Package, ⌘6 Clone Package
 
 ### Changed
 - Explore actions (Extract, New Folder, Add, Export, Save, Reload) move from the titlebar toolbar to an action bar above the file list, styled as bubble button groups
 - Sidebar search narrows the file pane to flat matches across the whole archive, replacing the folder listing
 - Inline archive-option controls are right-aligned: labels flush-left, dropdowns, steppers, toggles, and text fields flush-right
+- App Icons updated
+- Welcome, explore, and package windows all float their traffic lights over a hidden titlebar; sidebars gained top clearance for the lights
 
 ### Removed
 - The floating Archive Options shelf, the options-shelf toolbar button, the toggle-sidebar toolbar button, and the folder-tree sidebar in the explore window
@@ -44,6 +50,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Changed
 - PackageKit parses the `pkgutil --check-signature` certificate chain (signer, team id, expiry, authorities) and indexes the product's Resources so distribution-referenced pages can be resolved
 - Package window colors and controls are tokenized for light and dark appearance: build banner, check/volume badges, filter pills, zebra striping, redesigned choice checkboxes, and a calmer payload stripe
+- App Icons updated
 
 ### Removed
 - Placeholder pane content in the package window; every destination now renders a real pane
