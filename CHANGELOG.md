@@ -27,7 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 - Long signer names in the Signing pane's "Signed By" row no longer truncate — the label keeps its intrinsic width and the name fills the remaining space and wraps
 - A fresh install's default tool search path is now the full built-in default list (Homebrew, MacPorts, and system locations) instead of only the directories where tools happened to be found at first launch — "Reset to defaults" and first-run defaults now match
-- The "7z not found" banner on the Welcome window now clears on rescan when 7z is detected, instead of sticking from an earlier scan
+- The "7z not found" banner on the Welcome window now clears on rescan when 7z is detected, instead of sticking from an earlier scan (Thanks Jonathan!)
 
 ## [1.1.1] - 2026-12-22
 
