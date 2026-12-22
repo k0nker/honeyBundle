@@ -144,12 +144,6 @@ final class QuickActionJobRouter {
             clonePackage(files: job.files)
             return
         }
-
-        // §1.7: auto-quit only when zimZip was cold-launched to perform a
-        // transient job; a warm launch keeps running.
-        if job.transient && wasColdLaunched {
-            pendingTransientQuit = true
-        }
     }
 
     // §1.6: "Extract Here" batch-extracts into the destination resolved from

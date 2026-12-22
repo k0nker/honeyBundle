@@ -316,6 +316,7 @@ enum ZimChrome {
     /// title-less title bar with the content extending underneath it, and
     /// background dragging. SwiftUI-side companions:
     /// `.windowStyle(.hiddenTitleBar)` + `.ignoresSafeArea(.container, edges: .top)`.
+    @MainActor
     static func makeTitlebarLess(_ window: NSWindow) {
         window.styleMask.insert(.fullSizeContentView)
         window.titlebarAppearsTransparent = true

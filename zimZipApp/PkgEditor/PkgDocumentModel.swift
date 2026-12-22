@@ -117,10 +117,12 @@ final class PkgDocumentModel {
     var payloadSelection: String?
     var scriptSelection: String?
 
-    /// The temp expansion directory, mirrored outside actor isolation so
-    /// `deinit` can remove it (the MainActor-isolated `document` can't be
-    /// touched from a nonisolated deinit).
-    nonisolated(unsafe) private var expansionPath: String?
+    /// The temp expansion directory, mirrored into a box outside actor
+    /// isolation so `deinit` can remove it (the MainActor-isolated
+    /// `document` can't be touched from a nonisolated deinit). The box
+    /// sidesteps the @Observable macro, which rewrites every mutable
+    /// stored property and makes isolation modifiers ineffective.
+    private let expansionPathBox = ExpansionPathBox()
 
     init(url: URL) {
         self.url = url
@@ -129,9 +131,15 @@ final class PkgDocumentModel {
     deinit {
         // PkgDocument owns a temp expansion directory; remove it when the
         // model goes away so closing the window doesn't leak temp trees.
-        if let expansionPath {
-            try? FileManager.default.removeItem(atPath: expansionPath)
+        if let path = expansionPathBox.path {
+            try? FileManager.default.removeItem(atPath: path)
         }
+    }
+
+    /// Thread-safe holder for the temp expansion path; written once from
+    /// the main actor after load, read only by `deinit`.
+    private final class ExpansionPathBox: @unchecked Sendable {
+        var path: String?
     }
 
     // MARK: - Loading
@@ -150,7 +158,7 @@ final class PkgDocumentModel {
                 try PkgDocument.load(pkgURL: target)
             }.value
             document = loaded
-            expansionPath = loaded.expansionURL?.path
+            expansionPathBox.path = loaded.expansionURL?.path
             componentScope = 0
             payloadSelection = nil
             // Canonical install order: preinstall before postinstall,
