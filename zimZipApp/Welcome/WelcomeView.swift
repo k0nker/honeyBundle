@@ -315,6 +315,7 @@ struct WelcomeView: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .focusable(false)
             .accessibilityValue(showOnLaunch ? "On" : "Off")
 
             Spacer()
@@ -338,6 +339,7 @@ struct WelcomeView: View {
                     recents.clear()
                 }
                 .buttonStyle(.plain)
+                .focusable(false)
                 .font(.system(size: 11))
                 .foregroundStyle(ZimPalette.textSecondary)
                 .disabled(recents.items.isEmpty)

@@ -15,12 +15,13 @@ H3 Headings in order of appearance must be:
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased]
+## [1.1.0] - 2026-12-22
 
 ### Added
 - The archive explore window gets a full UI overhaul matching the package window design: a sidebar with a search pill, an archive identity card, and archive options embedded inline — no floating shelf, no pane switching
 - Breadcrumb path bar under the action bar for drill-down navigation: archive name › folder › folder, with a live match count while searching
 - Double-clicking a folder now navigates into it; the disclosure chevron still expands inline as before
+- The package window gets a full UI overhaul with sidebar navigation across panes: General, Payload, Scripts, Requirements, Distribution, Signing, and Build
 - The Welcome window gets a full redesign: squircle-logo hero with a version pill, ARCHIVES and PACKAGES action cards with tonal icon wells, and a footer launch checkbox
 - Recent Items column on the Welcome window: filter chips (All / zimPkg / Archives), persisted open history that reopens items in their kind's window, and a drop target for archives, .pkg files, and folders
 - Dropping an archive or .pkg file onto the Welcome window now opens it directly
@@ -42,6 +43,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The floating Archive Options shelf, the options-shelf toolbar button, the toggle-sidebar toolbar button, and the folder-tree sidebar in the explore window
 - Settings → General "Show Archive Options" — archive options now always live in the explore sidebar
 - Archive quick actions (Extract Here, Extract per Settings, Extract To, Explore Archive) no longer apply to .pkg, .zimpkg, and package-project files — Inspect Package and Clone Package remain for packages
+
 
 ## [1.1.0-beta.01] - 2026-12-22
 
