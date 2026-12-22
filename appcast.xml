@@ -2,6 +2,37 @@
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
     <channel>
         <item>
+            <title>Version 1.1.0-beta.01</title>
+            <link>https://github.com/k0nker/zimzip/releases/tag/v1.1.0-beta.01</link>
+            <sparkle:version>20</sparkle:version>
+            <sparkle:shortVersionString>1.1.0-beta.01</sparkle:shortVersionString>
+            <sparkle:channel>beta</sparkle:channel>
+            <description><![CDATA[
+        <h2>What's New in v1.1.0-beta.01</h2>
+        <h3>Added</h3>
+        <ul>
+            <li>The package window gets a full UI overhaul with sidebar navigation across panes: General, Payload, Scripts, Requirements, Distribution, Signing, and Build</li>
+            <li>Scripts pane: lifecycle tabs in canonical install order (preinstall before postinstall) plus an **Other Files** tab for anything else in Scripts/ — a file browser in Explore mode, and add/remove in edit mode</li>
+            <li>Distribution pane: component choices with required/optional styling, drag-to-reorder install order (edit mode), and a raw XML disclosure</li>
+            <li>**Live Installer.app simulation** now renders the package's real installer pages — background, Welcome, Read Me, License, and Acknowledgements — resolved from the product's Resources, with prev/next paging arrows and working Go Back/Continue buttons; packages without custom pages keep the built-in welcome appearance</li>
+            <li>Signing pane shows certificate details for signed packages: signer name, team identifier, leaf expiry, and the issuing certificate chain</li>
+            <li>The sidebar footer reports the compact signing type (e.g. "Developer ID") with the full pkgutil sentence available as a hover tooltip</li>
+        </ul>
+        <h3>Changed</h3>
+        <ul>
+            <li>PackageKit parses the `pkgutil --check-signature` certificate chain (signer, team id, expiry, authorities) and indexes the product's Resources so distribution-referenced pages can be resolved</li>
+            <li>Package window colors and controls are tokenized for light and dark appearance: build banner, check/volume badges, filter pills, zebra striping, redesigned choice checkboxes, and a calmer payload stripe</li>
+            <li>App Icons updated</li>
+        </ul>
+        <h3>Removed</h3>
+        <ul>
+            <li>Placeholder pane content in the package window; every destination now renders a real pane</li>
+        </ul>
+    ]]></description>
+            <pubDate>Tue, 22 Dec 2026 13:40:21 +0000</pubDate>
+            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v1.1.0-beta.01/zimZip-1.1.0-beta.01.dmg" sparkle:version="20" sparkle:shortVersionString="1.1.0-beta.01" sparkle:edSignature="Fpyl5o7dM8Eeek1GEGTd/Aq16I4P3B+Ne5U0CxVLUsjPlt09WDlcMSu2yu7Xz/qwOQfiZwdGRmLfwQw0E5uuDg==" length="6024192" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 1.0.0</title>
             <link>https://github.com/k0nker/zimzip/releases/tag/v1.0.0</link>
             <sparkle:version>19</sparkle:version>
