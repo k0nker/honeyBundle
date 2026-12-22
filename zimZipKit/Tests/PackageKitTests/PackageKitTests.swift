@@ -223,6 +223,61 @@ struct PkgDistributionTests {
         #expect(dist.rawText == text)
     }
 
+    @Test func extractsOrganizationOSDomainsAndCustomize() throws {
+        let text = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <installer-gui-script minSpecVersion="2">
+            <title>Example Product</title>
+            <organization>com.example</organization>
+            <options customize="allow" require-scripts="false"/>
+            <domains enable_localSystem="true" enable_anywhere="false"
+                     enable_currentUserHome="true"/>
+            <choice id="default"/>
+            <pkg-ref id="com.example.a" version="1.0"/>
+            <os-version min="12.0"/>
+            <os-version min="13.0"/>
+            <authorization>true</authorization>
+        </installer-gui-script>
+        """
+        let dist = try #require(PkgDistribution(text: text))
+        #expect(dist.organization == "com.example")
+        #expect(dist.customize == "allow")
+        #expect(dist.domains?.enableLocalSystem == true)
+        #expect(dist.domains?.enableCurrentUserHome == true)
+        #expect(dist.domains?.enableAnywhere == false)
+        #expect(dist.minOSVersion == "13.0")
+        #expect(dist.hasAuthorization)
+    }
+
+    @Test func nestedChoicePkgRefsDoNotDuplicateComponents() throws {
+        // Modern layout: components are declared at the top level and
+        // re-referenced (without installKBytes) inside a choice.
+        let text = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <installer-gui-script minSpecVersion="2">
+            <pkg-ref id="com.example.a" version="1.0" installKBytes="12">#a.pkg</pkg-ref>
+            <choices-outline>
+                <line choice="default">
+                    <line choice="com.example.a"/>
+                </line>
+            </choices-outline>
+            <choice id="default"/>
+            <choice id="com.example.a" visible="false">
+                <pkg-ref id="com.example.a">
+                    <text>Component A</text>
+                </pkg-ref>
+            </choice>
+        </installer-gui-script>
+        """
+        let dist = try #require(PkgDistribution(text: text))
+        #expect(dist.components.count == 1)
+        #expect(dist.components[0].identifier == "com.example.a")
+        #expect(dist.components[0].location == "#a.pkg")
+        #expect(dist.components[0].installKBytes == 12)
+        let choice = try #require(dist.choices.first { $0.identifier == "com.example.a" })
+        #expect(choice.isVisible == false)
+    }
+
     @Test func parsesBackgroundScalingAndAlignment() throws {
         let text = """
         <?xml version="1.0" encoding="utf-8"?>

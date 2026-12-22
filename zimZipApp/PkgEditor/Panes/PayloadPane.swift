@@ -108,7 +108,7 @@ struct PayloadPane: View {
 
     /// The tree for the scoped component, pruned to the active filter.
     private var filteredTree: PkgNode? {
-        guard let root = model.payloadNode(componentIndex: model.componentScope) else {
+        guard let root = model.payloadNode(componentIndex: model.componentScope ?? 0) else {
             return nil
         }
         guard filter != .all else { return root }
@@ -198,6 +198,18 @@ struct PayloadPane: View {
                 .font(.callout.weight(isSelected ? .semibold : .regular))
                 .lineLimit(1)
                 .truncationMode(.middle)
+            // Orange flag on executables that request entitlements.
+            if let path,
+               node.systemImage != "folder",
+               model.entitledFilePaths(
+                   componentIndex: model.componentScope ?? 0).contains(path) {
+                // Native .help() tooltip: the custom bubble overlay does
+                // not composite reliably inside LazyVStack rows.
+                Image(systemName: "key.fill")
+                    .font(.system(size: 9))
+                    .foregroundStyle(ZimPalette.warning)
+                    .help("This executable requests entitlements")
+            }
             Spacer(minLength: 12)
             if let entry {
                 Text("\(octalMode(entry)) \(ownerName(entry.uid)):\(groupName(entry.gid))")

@@ -22,6 +22,7 @@ final class PkgDocumentModel {
         case general
         case distribution
         case payload
+        case entitlements
         case scripts
         case requirements
         case signing
@@ -34,6 +35,7 @@ final class PkgDocumentModel {
             case .general: return "General & Metadata"
             case .distribution: return "Distribution & UI"
             case .payload: return "Payload & BOM"
+            case .entitlements: return "Entitlements"
             case .scripts: return "Scripts & Actions"
             case .requirements: return "Requirements & Checks"
             case .signing: return "Signing & Notarization"
@@ -46,6 +48,7 @@ final class PkgDocumentModel {
             case .general: return "Identity, storage, and at-a-glance facts"
             case .distribution: return "Presentation, requirements summary, and comments"
             case .payload: return "What this package installs, and how"
+            case .entitlements: return "Entitlements requested by executable items"
             case .scripts: return "Installation scripts and the build pipeline"
             case .requirements: return "What this product needs in order to install"
             case .signing: return "Signature state, identities, and notarization"
@@ -58,6 +61,7 @@ final class PkgDocumentModel {
             case .general: return "info.circle"
             case .distribution: return "macwindow"
             case .payload: return "shippingbox"
+            case .entitlements: return "lock.shield"
             case .scripts: return "terminal"
             case .requirements: return "checklist"
             case .signing: return "checkmark.seal"
@@ -70,6 +74,7 @@ final class PkgDocumentModel {
             case .general: return .general
             case .distribution: return .distribution
             case .payload: return .payload
+            case .entitlements: return .entitlements
             case .scripts: return .scripts
             case .requirements: return .requirements
             case .signing: return .signing
@@ -87,7 +92,8 @@ final class PkgDocumentModel {
         /// while product-level destinations (distribution, requirements,
         /// signing, build) stay outside the groups.
         var isComponentScoped: Bool {
-            self == .general || self == .payload || self == .scripts
+            self == .general || self == .payload || self == .entitlements
+                || self == .scripts
         }
 
         /// Words the sidebar search matches against.
@@ -96,6 +102,7 @@ final class PkgDocumentModel {
             case .general: return ["general", "metadata", "identity", "overview", "settings", "info"]
             case .distribution: return ["distribution", "ui", "presentation", "comments", "welcome", "xml"]
             case .payload: return ["payload", "bom", "files", "contents"]
+            case .entitlements: return ["entitlements", "capabilities", "sandbox", "codesign"]
             case .scripts: return ["scripts", "actions", "preinstall", "postinstall", "build"]
             case .requirements: return ["requirements", "checks", "os", "architecture"]
             case .signing: return ["signing", "notarization", "signature", "identity"]
@@ -109,13 +116,21 @@ final class PkgDocumentModel {
     private(set) var document: PkgDocument?
 
     /// Active sidebar destination and component scope (plan §4/§6).
+    /// `nil` scope means product-level: for distribution packages the
+    /// top-level General & Metadata row describes the whole product.
     var destination: Destination = .general
-    var componentScope: Int = 0
+    var componentScope: Int? = 0
 
     /// Pane-local selection (payload tree row, script tab, …). Managed by
     /// the individual panes; kept on the model so panes stay stateless.
     var payloadSelection: String?
     var scriptSelection: String?
+
+    /// Facts the General & Metadata pane gathers beyond the parsed
+    /// document (quarantine provenance, staple state, receipts, deep
+    /// scan). Loaded once per document, lazily, on pane appear.
+    var enrichment = PkgEnrichment.empty
+    @ObservationIgnored private var enrichmentTask: Task<Void, Never>?
 
     /// The temp expansion directory, mirrored into a box outside actor
     /// isolation so `deinit` can remove it (the MainActor-isolated
@@ -164,14 +179,22 @@ final class PkgDocumentModel {
             expansionPathBox.path = loaded.expansionURL?.path
             componentScope = 0
             payloadSelection = nil
-            // First open lands on the top pane of whichever sidebar the
-            // package uses: Distribution & UI for product (distribution)
-            // packages, General & Metadata for flat packages and projects.
+            // First open lands on General & Metadata for every package
+            // kind. Distribution packages open on the product-level view
+            // (nil scope); flat packages and projects use component 0.
             if !hasSetInitialDestination {
                 hasSetInitialDestination = true
                 let isProject = url.pathExtension.lowercased() == "zimpkg"
-                destination = (!isProject && loaded.isProduct) ? .distribution : .general
+                destination = .general
+                if loaded.isProduct && !isProject {
+                    componentScope = nil
+                }
             }
+            // Provenance and deep-scan facts belong to the previous
+            // document once we reload; cancel any in-flight gather.
+            enrichmentTask?.cancel()
+            enrichmentTask = nil
+            enrichment = .empty
             // Canonical install order: preinstall before postinstall,
             // not the directory's alphabetical order.
             let names = loaded.components.first?.scriptNames ?? []
@@ -195,7 +218,13 @@ final class PkgDocumentModel {
     var packageCount: Int { document?.components.count ?? 0 }
 
     var scopedComponent: PkgComponent? {
-        document?.components[safe: componentScope]
+        componentScope.flatMap { document?.components[safe: $0] }
+    }
+
+    /// True when the sidebar sits on the product-level General &
+    /// Metadata row of a distribution package (vs. a component's own).
+    var isProductLevelGeneral: Bool {
+        destination == .general && isProduct && componentScope == nil
     }
 
     var totalPayloadFileCount: Int {
@@ -208,6 +237,16 @@ final class PkgDocumentModel {
     func payloadFileCount(componentIndex: Int) -> Int {
         document?.components[safe: componentIndex]?
             .bomEntries.filter(\.isRegularFile).count ?? 0
+    }
+
+    /// Install size (kB) declared by one component's PackageInfo.
+    func componentInstallKBytes(_ index: Int) -> Int {
+        document?.components[safe: index]?.packageInfo?.payloadInstallKBytes ?? 0
+    }
+
+    /// Number of install scripts shipped with one component.
+    func componentScriptCount(_ index: Int) -> Int {
+        document?.components[safe: index]?.scriptNames.count ?? 0
     }
 
     /// Display names of the product's components, in order.
@@ -333,6 +372,107 @@ final class PkgDocumentModel {
               let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
               let size = values.fileSize else { return nil }
         return Int64(size)
+    }
+
+    // MARK: - General enrichment
+
+    /// Status list for the General & Metadata pane. Component-scoped
+    /// views only receive facts about that component.
+    var generalNotices: [PkgNotice] {
+        PkgInspector.notices(document: document,
+                             enrichment: enrichment,
+                             componentScope: componentScope)
+    }
+
+    /// Install receipts narrowed to the visible component; the
+    /// product-level view sees every receipt.
+    var generalReceipts: [PkgInstallReceipt] {
+        guard isProduct, let scope = componentScope,
+              let identifier = document?.components[safe: scope]?
+                .packageInfo?.identifier,
+              !identifier.isEmpty else { return enrichment.receipts }
+        return enrichment.receipts.filter { $0.identifier == identifier }
+    }
+
+    // MARK: - Entitlements
+
+    /// Entitled executables found by one component's deep scan.
+    func entitledFiles(componentIndex: Int) -> [PkgEntitledFile] {
+        enrichment.componentScans[componentIndex]?.entitlements.files ?? []
+    }
+
+    /// Whether one component's deep scan found entitled executables.
+    func componentHasEntitlements(_ index: Int) -> Bool {
+        !entitledFiles(componentIndex: index).isEmpty
+    }
+
+    /// Whether the deep scan found entitled executables anywhere in the
+    /// document (product or flat). Gates the Entitlements sidebar rows.
+    var documentHasEntitlements: Bool {
+        enrichment.componentScans.values.contains { !$0.entitlements.files.isEmpty }
+    }
+
+    /// Normalized payload paths of entitled executables in one component,
+    /// for the orange glyph in the Payload & BOM tree.
+    func entitledFilePaths(componentIndex: Int) -> Set<String> {
+        Set(entitledFiles(componentIndex: componentIndex).map(\.path))
+    }
+
+    /// Component indices whose scan found entitled executables.
+    var entitledComponentIndices: [Int] {
+        guard let document else { return [] }
+        return document.components.indices.filter { componentHasEntitlements($0) }
+    }
+
+    /// Whether a distribution `<choice>` hides this component from the
+    /// customize panel — the payload still installs regardless.
+    func isComponentHidden(_ index: Int) -> Bool {
+        let hiddenIDs = document?.distribution?.choices
+            .filter { !$0.isVisible }
+            .map(\.identifier) ?? []
+        guard !hiddenIDs.isEmpty else { return false }
+        let identifier = document?.components[safe: index]?.packageInfo?.identifier
+            ?? document?.distribution?.components[safe: index]?.identifier
+            ?? ""
+        guard !identifier.isEmpty else { return false }
+        return hiddenIDs.contains { id in
+            identifier == id || identifier.hasPrefix(id + ".")
+        }
+    }
+
+    /// Kicks off the one-per-document provenance/staple/receipt/deep-scan
+    /// gather. Repeated calls (pane re-appear) are no-ops; the task
+    /// cancels when the pane goes away mid-gather.
+    func loadEnrichmentIfNeeded() {
+        guard state == .loaded, enrichmentTask == nil else { return }
+        let pkgURL = url
+        enrichmentTask = Task { [weak self] in
+            guard let self else { return }
+            let provenance = await PkgInspector.fileProvenance(pkgURL: pkgURL)
+            guard !Task.isCancelled else { return }
+            self.enrichment.quarantine = provenance.0
+            self.enrichment.sourceURL = provenance.1
+            self.enrichment.fileCreated = provenance.2
+            self.enrichment.fileModified = provenance.3
+            self.enrichment.provenanceLoaded = true
+
+            let identifiers = (self.document?.components ?? [])
+                .compactMap { $0.packageInfo?.identifier }
+                .filter { !$0.isEmpty }
+            let receipts = await PkgInspector.installReceipts(identifiers: identifiers)
+            guard !Task.isCancelled else { return }
+            self.enrichment.receipts = receipts
+            self.enrichment.receiptsLoaded = true
+
+            let staple = await PkgInspector.stapleState(pkgURL: pkgURL)
+            guard !Task.isCancelled else { return }
+            self.enrichment.isStapled = staple
+
+            let scan = await PkgInspector.scanPayload(
+                components: self.document?.components ?? [])
+            guard !Task.isCancelled else { return }
+            self.enrichment.componentScans = scan
+        }
     }
 
     // MARK: - Actions

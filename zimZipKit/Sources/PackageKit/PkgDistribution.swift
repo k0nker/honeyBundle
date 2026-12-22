@@ -31,10 +31,42 @@ public struct PkgDistribution: Sendable {
         public init() {}
     }
 
+    /// One `<choice>` element of the choices-outline: an install option
+    /// the customize panel renders.
+    public struct Choice: Sendable {
+        public var identifier: String = ""
+        public var title: String = ""
+        public var description: String = ""
+        /// False when the choice is hidden from the customize panel
+        /// (its components install regardless, e.g. helper scripts).
+        public var isVisible: Bool = true
+    }
+
+    /// Install-location domains declared via `<domains>`.
+    public struct Domains: Sendable {
+        public var enableLocalSystem: Bool = false
+        public var enableAnywhere: Bool = false
+        public var enableCurrentUserHome: Bool = false
+    }
+
     public var title: String = ""
+    /// The `<organization>` element (e.g. "com.microsoft").
+    public var organization: String = ""
     public var minSpecVersion: String = ""
     public var hostArchitectures: [String] = []
     public var components: [ComponentReference] = []
+    /// `<choice>` elements of the choices-outline, in document order.
+    public var choices: [Choice] = []
+    /// Minimum macOS version from `<allowed-os-versions>`, if declared.
+    public var minOSVersion: String = ""
+    /// Install-location domains from `<domains>`, when present.
+    public var domains: Domains?
+    /// The `customize` attribute of `<options>` ("allow", "force",
+    /// "never", or "oninstance"); empty when unspecified.
+    public var customize: String = ""
+    /// True when the distribution carries an `<authorization>` element
+    /// (Installer requests authorization before installing).
+    public var hasAuthorization: Bool = false
     /// Concatenated text of the Distribution's <comments> elements, if any.
     public var comments: String = ""
     /// The raw Distribution text, for the read-only text pane.
@@ -62,9 +94,15 @@ public struct PkgDistribution: Sendable {
         rawText = text
         guard let parsed = DistributionParser.summary(for: text) else { return nil }
         title = parsed.title
+        organization = parsed.organization
         minSpecVersion = parsed.minSpecVersion
         hostArchitectures = parsed.hostArchitectures
         components = parsed.components
+        choices = parsed.choices
+        minOSVersion = parsed.minOSVersion
+        domains = parsed.domains
+        customize = parsed.customize
+        hasAuthorization = parsed.hasAuthorization
         comments = parsed.comments
         installerPages = parsed.installerPages
         background = parsed.background
@@ -81,9 +119,15 @@ public struct PkgDistribution: Sendable {
 private final class DistributionParser: NSObject, XMLParserDelegate {
     struct Summary {
         var title: String
+        var organization: String
         var minSpecVersion: String
         var hostArchitectures: [String]
         var components: [PkgDistribution.ComponentReference]
+        var choices: [PkgDistribution.Choice]
+        var minOSVersion: String
+        var domains: PkgDistribution.Domains?
+        var customize: String
+        var hasAuthorization: Bool
         var comments: String
         var installerPages: [String: String]
         var background: PkgDistribution.BackgroundPage?
@@ -99,9 +143,17 @@ private final class DistributionParser: NSObject, XMLParserDelegate {
         xml.delegate = parser
         guard xml.parse() else { return nil }
         return Summary(title: parser.title,
+                       organization: parser.organization,
                        minSpecVersion: parser.minSpecVersion,
                        hostArchitectures: parser.hostArchitectures,
-                       components: parser.components,
+                       components: parser.components.isEmpty
+                           ? parser.nestedComponents
+                           : parser.components,
+                       choices: parser.choices,
+                       minOSVersion: parser.minOSVersion,
+                       domains: parser.domains,
+                       customize: parser.customize,
+                       hasAuthorization: parser.hasAuthorization,
                        comments: parser.comments,
                        installerPages: parser.installerPages,
                        background: parser.background,
@@ -112,9 +164,15 @@ private final class DistributionParser: NSObject, XMLParserDelegate {
     }
 
     var title = ""
+    var organization = ""
     var minSpecVersion = ""
     var hostArchitectures: [String] = []
     var components: [PkgDistribution.ComponentReference] = []
+    var choices: [PkgDistribution.Choice] = []
+    var minOSVersion = ""
+    var domains: PkgDistribution.Domains?
+    var customize = ""
+    var hasAuthorization = false
     var comments = ""
     var installerPages: [String: String] = [:]
     var background: PkgDistribution.BackgroundPage?
@@ -127,12 +185,20 @@ private final class DistributionParser: NSObject, XMLParserDelegate {
     private static let pageKinds: Set<String> = ["background", "welcome",
                                                  "readme", "license", "conclusion"]
 
-    private enum Mode { case none, title, comments, pkgRef, pkgRefText }
+    private enum Mode { case none, title, organization, comments, pkgRef, pkgRefText }
     private var mode: Mode = .none
     private var textBuffer = ""
     private var currentComponent: PkgDistribution.ComponentReference?
     /// Depth counter for nested `<text>` elements inside a pkg-ref.
     private var pkgRefDepth = 0
+    /// Depth counter for `<choice>` elements. Modern distributions declare
+    /// components at the top level and re-reference them inside choices;
+    /// legacy ones declare them only inside choices. Both are collected —
+    /// top-level definitions win.
+    private var choiceDepth = 0
+    /// Whether the in-flight pkg-ref was declared inside a `<choice>`.
+    private var currentComponentIsNested = false
+    private var nestedComponents: [PkgDistribution.ComponentReference] = []
 
     func parser(_ parser: XMLParser,
                 didStartElement elementName: String,
@@ -145,6 +211,8 @@ private final class DistributionParser: NSObject, XMLParserDelegate {
             minSpecVersion = attributeDict["minSpecVersion"] ?? ""
         case "title":
             mode = .title
+        case "organization":
+            mode = .organization
         case "comments":
             mode = .comments
         case "options":
@@ -153,6 +221,37 @@ private final class DistributionParser: NSObject, XMLParserDelegate {
                     .split(separator: ",")
                     .map { $0.trimmingCharacters(in: .whitespaces) }
             }
+            customize = attributeDict["customize"] ?? ""
+        case "domains":
+            var declared = PkgDistribution.Domains()
+            declared.enableLocalSystem =
+                attributeDict["enable_localSystem"] == "true"
+            declared.enableAnywhere =
+                attributeDict["enable_anywhere"] == "true"
+            declared.enableCurrentUserHome =
+                attributeDict["enable_currentUserHome"] == "true"
+            domains = declared
+        case "os-version":
+            if let min = attributeDict["min"], !min.isEmpty {
+                // Keep the highest declared minimum.
+                if minOSVersion.isEmpty
+                    || min.compare(minOSVersion, options: .numeric) == .orderedDescending {
+                    minOSVersion = min
+                }
+            }
+        case "authorization":
+            hasAuthorization = true
+        case "choice":
+            // Pkg-refs nested inside a choice re-reference an already
+            // declared component — ignore them so the component list
+            // keeps exactly one entry per pkg.
+            choiceDepth += 1
+            var choice = PkgDistribution.Choice()
+            choice.identifier = attributeDict["id"] ?? ""
+            choice.title = attributeDict["title"] ?? ""
+            choice.description = attributeDict["description"] ?? ""
+            choice.isVisible = (attributeDict["visible"] ?? "true") == "true"
+            choices.append(choice)
         case "pkg-ref":
             var component = PkgDistribution.ComponentReference()
             component.identifier = attributeDict["id"] ?? ""
@@ -160,6 +259,7 @@ private final class DistributionParser: NSObject, XMLParserDelegate {
             component.installKBytes = Int(attributeDict["installKBytes"] ?? "") ?? 0
             component.isRequired = (attributeDict["auth"] ?? "") == "Root"
             currentComponent = component
+            currentComponentIsNested = choiceDepth > 0
             pkgRefDepth = 1
             mode = .pkgRef
         case "text" where mode == .pkgRef:
@@ -204,9 +304,15 @@ private final class DistributionParser: NSObject, XMLParserDelegate {
                 namespaceURI: String?,
                 qualifiedName qName: String?) {
         switch elementName {
+        case "choice":
+            choiceDepth = max(0, choiceDepth - 1)
         case "title":
             if title.isEmpty {
                 title = textBuffer.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        case "organization":
+            if organization.isEmpty {
+                organization = textBuffer.trimmingCharacters(in: .whitespacesAndNewlines)
             }
         case "comments":
             let chunk = textBuffer.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -226,7 +332,11 @@ private final class DistributionParser: NSObject, XMLParserDelegate {
                 let body = textBuffer.trimmingCharacters(in: .whitespacesAndNewlines)
                 component.location = body
                 if component.label.isEmpty { component.label = body }
-                components.append(component)
+                if currentComponentIsNested {
+                    nestedComponents.append(component)
+                } else {
+                    components.append(component)
+                }
                 currentComponent = nil
             }
         default:

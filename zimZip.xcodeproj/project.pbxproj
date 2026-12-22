@@ -26,11 +26,13 @@
 		BB22CC33DD44EE55FF660005 /* PkgWindowManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE550005 /* PkgWindowManager.swift */; };
 		BB22CC33DD44EE55FF660006 /* PkgWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE550006 /* PkgWindowView.swift */; };
 		BB22CC33DD44EE55FF660007 /* PkgSidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE550007 /* PkgSidebar.swift */; };
+		BB22CC33DD44EE55FF6600F1 /* PkgInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE5500F1 /* PkgInspector.swift */; };
 		BB22CC33DD44EE55FF660011 /* ExploreSidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE550011 /* ExploreSidebar.swift */; };
 		BB22CC33DD44EE55FF660008 /* ZimCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE550008 /* ZimCards.swift */; };
 		BB22CC33DD44EE55FF660009 /* ZimPills.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE550009 /* ZimPills.swift */; };
 		BB22CC33DD44EE55FF66000A /* GeneralPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55000A /* GeneralPane.swift */; };
 		BB22CC33DD44EE55FF66000B /* PayloadPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55000B /* PayloadPane.swift */; };
+		BB22CC33DD44EE55FF6600F2 /* EntitlementsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE5500F2 /* EntitlementsPane.swift */; };
 		BB22CC33DD44EE55FF66000C /* ScriptsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55000C /* ScriptsPane.swift */; };
 		BB22CC33DD44EE55FF66000D /* DistributionPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55000D /* DistributionPane.swift */; };
 		BB22CC33DD44EE55FF66000E /* RequirementsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55000E /* RequirementsPane.swift */; };
@@ -168,11 +170,13 @@
 		AA11BB22CC33DD44EE550005 /* PkgWindowManager.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PkgWindowManager.swift; path = zimZipApp/PkgEditor/PkgWindowManager.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE550006 /* PkgWindowView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PkgWindowView.swift; path = zimZipApp/PkgEditor/PkgWindowView.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE550007 /* PkgSidebar.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PkgSidebar.swift; path = zimZipApp/PkgEditor/PkgSidebar.swift; sourceTree = "<group>"; };
+		AA11BB22CC33DD44EE5500F1 /* PkgInspector.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PkgInspector.swift; path = zimZipApp/PkgEditor/PkgInspector.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE550011 /* ExploreSidebar.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExploreSidebar.swift; path = zimZipApp/Explore/ExploreSidebar.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE550008 /* ZimCards.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ZimCards.swift; path = zimZipApp/PkgEditor/Components/ZimCards.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE550009 /* ZimPills.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ZimPills.swift; path = zimZipApp/PkgEditor/Components/ZimPills.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55000A /* GeneralPane.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = GeneralPane.swift; path = zimZipApp/PkgEditor/Panes/GeneralPane.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55000B /* PayloadPane.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PayloadPane.swift; path = zimZipApp/PkgEditor/Panes/PayloadPane.swift; sourceTree = "<group>"; };
+		AA11BB22CC33DD44EE5500F2 /* EntitlementsPane.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = EntitlementsPane.swift; path = zimZipApp/PkgEditor/Panes/EntitlementsPane.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55000C /* ScriptsPane.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ScriptsPane.swift; path = zimZipApp/PkgEditor/Panes/ScriptsPane.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55000D /* DistributionPane.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = DistributionPane.swift; path = zimZipApp/PkgEditor/Panes/DistributionPane.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55000E /* RequirementsPane.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = RequirementsPane.swift; path = zimZipApp/PkgEditor/Panes/RequirementsPane.swift; sourceTree = "<group>"; };
@@ -365,10 +369,12 @@
 				AA11BB22CC33DD44EE550005 /* PkgWindowManager.swift */,
 				AA11BB22CC33DD44EE550006 /* PkgWindowView.swift */,
 				AA11BB22CC33DD44EE550007 /* PkgSidebar.swift */,
+				AA11BB22CC33DD44EE5500F1 /* PkgInspector.swift */,
 				AA11BB22CC33DD44EE550008 /* ZimCards.swift */,
 				AA11BB22CC33DD44EE550009 /* ZimPills.swift */,
 				AA11BB22CC33DD44EE55000A /* GeneralPane.swift */,
 				AA11BB22CC33DD44EE55000B /* PayloadPane.swift */,
+				AA11BB22CC33DD44EE5500F2 /* EntitlementsPane.swift */,
 				AA11BB22CC33DD44EE55000C /* ScriptsPane.swift */,
 				AA11BB22CC33DD44EE55000D /* DistributionPane.swift */,
 				AA11BB22CC33DD44EE55000E /* RequirementsPane.swift */,
@@ -563,10 +569,12 @@
 				BB22CC33DD44EE55FF660005 /* PkgWindowManager.swift in Sources */,
 				BB22CC33DD44EE55FF660006 /* PkgWindowView.swift in Sources */,
 				BB22CC33DD44EE55FF660007 /* PkgSidebar.swift in Sources */,
+				BB22CC33DD44EE55FF6600F1 /* PkgInspector.swift in Sources */,
 				BB22CC33DD44EE55FF660008 /* ZimCards.swift in Sources */,
 				BB22CC33DD44EE55FF660009 /* ZimPills.swift in Sources */,
 				BB22CC33DD44EE55FF66000A /* GeneralPane.swift in Sources */,
 				BB22CC33DD44EE55FF66000B /* PayloadPane.swift in Sources */,
+				BB22CC33DD44EE55FF6600F2 /* EntitlementsPane.swift in Sources */,
 				BB22CC33DD44EE55FF66000C /* ScriptsPane.swift in Sources */,
 				BB22CC33DD44EE55FF66000D /* DistributionPane.swift in Sources */,
 				BB22CC33DD44EE55FF66000E /* RequirementsPane.swift in Sources */,

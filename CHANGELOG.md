@@ -15,6 +15,22 @@ H3 Headings in order of appearance must be:
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased]
+
+### Added
+- Distribution packages get a product-level General & Metadata pane: an identity card (title, organization, format, minimum macOS, architectures, customization, authorization), a components breakdown listing each component's identifier, version, and authorization — with an orange HIDDEN badge on components the distribution hides from the customize panel — plus product-wide totals and per-component files/install-size/scripts stats
+- Every pane in the package explorer gets a Status & Notices card: signature and notarization state (green when signed and stapled, orange when not), distribution-declared facts, hidden components, script and requirement notices — component-scoped panes show only their component's facts
+- A Provenance & History card on General & Metadata: where the file came from and how it got there (downloaded-by and quarantine date), install receipts for the package's identifiers, creation and modification dates
+- An Entitlements pane (sidebar row appears only when something in the package requests entitlements): distribution-level shows a per-component breakdown, component-level shows that component's own, and flat packages list every entitled executable with each requested entitlement key — read from each executable's code signature via codesign
+- Executables that request entitlements are flagged with an orange key glyph in the Payload & BOM tree, with a native hover tooltip
+
+### Changed
+- Opening a distribution .pkg now lands on the product-level General & Metadata pane instead of Distribution & UI (reverses the 1.1.1 default — General & Metadata is now the first pane for both flat and distribution packages)
+- Flat packages' General & Metadata gains the same Status & Notices and Provenance & History cards as distributions
+
+### Fixed
+- A component's General & Metadata pane no longer shows distribution-wide signing, notices, or receipt data — totals, notices, and receipts are scoped to the selected component
+
 ## [1.1.2] - 2026-12-22
 
 ### Added

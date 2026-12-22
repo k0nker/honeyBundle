@@ -105,6 +105,8 @@ struct PkgWindowView: View {
             GeneralPane(model: model)
         case .payload:
             PayloadPane(model: model)
+        case .entitlements:
+            EntitlementsPane(model: model)
         case .scripts:
             ScriptsPane(model: model)
         case .distribution:

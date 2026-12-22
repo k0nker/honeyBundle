@@ -97,11 +97,14 @@ private struct ZimTooltipModifier: ViewModifier {
                 if isVisible {
                     Text(text)
                         .font(.system(size: 11))
+                        .foregroundStyle(ZimPalette.textPrimary)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(
+                            // Opaque fill: a material bubble inside table
+                            // rows composites transparent and reads poorly.
                             RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                .fill(.regularMaterial)
+                                .fill(ZimPalette.tooltipFill)
                                 .overlay {
                                     RoundedRectangle(cornerRadius: 5, style: .continuous)
                                         .strokeBorder(.quaternary, lineWidth: 0.5)
@@ -163,6 +166,9 @@ enum ZimPalette {
                                   dark: Color(red: 0x3A / 255, green: 0x3A / 255, blue: 0x46 / 255))
     static let bubbleFill = Color(light: Color.black.opacity(0.06),
                                   dark: Color(red: 0x2A / 255, green: 0x2A / 255, blue: 0x34 / 255))
+    /// Opaque hover-tooltip bubble fill (adaptive light/dark pair).
+    static let tooltipFill = Color(light: Color(red: 0xF6 / 255, green: 0xF6 / 255, blue: 0xF8 / 255),
+                                   dark: Color(red: 0x33 / 255, green: 0x33 / 255, blue: 0x3D / 255))
     static let textPrimary = Color(light: Color(red: 0x26 / 255, green: 0x26 / 255, blue: 0x2E / 255),
                                    dark: Color(red: 0xE4 / 255, green: 0xE4 / 255, blue: 0xEE / 255))
     static let textSecondary = Color(light: Color(red: 0x62 / 255, green: 0x62 / 255, blue: 0x6E / 255),
@@ -203,13 +209,14 @@ enum ZimBrand {
 
 /// One hue per sidebar destination (dot + tonal active row).
 enum ZimSectionHue {
-    case general, distribution, payload, scripts, requirements, signing, build
+    case general, distribution, payload, entitlements, scripts, requirements, signing, build
 
     var color: Color {
         switch self {
         case .general: return ZimBrand.start
         case .distribution: return .blue
         case .payload: return .green
+        case .entitlements: return .purple
         case .scripts: return .orange
         case .requirements: return .pink
         case .signing: return .indigo

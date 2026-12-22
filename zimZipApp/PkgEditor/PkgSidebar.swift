@@ -122,8 +122,15 @@ struct PkgSidebar: View {
     /// collapsible header per included package; distribution,
     /// requirements, and the pipeline destinations stay product-level.
     private var productNavList: some View {
+        // General & Metadata gets a product-level row for distributions
+        // (whole-product overview) in addition to the per-component rows
+        // inside each group below.
         let productLevel = PkgDocumentModel.Destination.allCases
-            .filter { !$0.isComponentScoped && !$0.isPipelineDestination }
+            .filter { (!$0.isComponentScoped || $0 == .general || $0 == .entitlements)
+                && !$0.isPipelineDestination }
+            // Entitlements only exist as a destination once the deep
+            // scan has found executables that request them.
+            .filter { $0 != .entitlements || model.documentHasEntitlements }
             .filter(matchesSearch)
         let pipeline = PkgDocumentModel.Destination.allCases
             .filter { $0.isPipelineDestination }
@@ -228,7 +235,11 @@ struct PkgSidebar: View {
             .buttonStyle(.plain)
 
             if !isCollapsed {
-                ForEach(componentDestinations.filter(matchesSearch)) { destination in
+                ForEach(componentDestinations.filter { destination in
+                    matchesSearch(destination)
+                        && (destination != .entitlements
+                            || model.componentHasEntitlements(index))
+                }) { destination in
                     componentNavRow(destination, componentIndex: index)
                 }
             }
@@ -294,8 +305,12 @@ struct PkgSidebar: View {
     }
 
     /// Destinations matching the search text (empty search = all).
+    /// Entitlements appears only once the scan found entitled items.
     private var visibleDestinations: [PkgDocumentModel.Destination] {
-        PkgDocumentModel.Destination.allCases.filter(matchesSearch)
+        PkgDocumentModel.Destination.allCases.filter { destination in
+            matchesSearch(destination)
+                && (destination != .entitlements || model.documentHasEntitlements)
+        }
     }
 
     private var firstPipelineDestination: PkgDocumentModel.Destination {
@@ -303,10 +318,19 @@ struct PkgSidebar: View {
     }
 
     private func navRow(_ destination: PkgDocumentModel.Destination) -> some View {
+        // The product-level General and Entitlements rows are only
+        // active while the scope is product-level (nil); a component's
+        // own rows (in its group) own the non-nil scopes.
+        let isProductLevelRow = model.isProduct
+            && (destination == .general || destination == .entitlements)
         let isActive = model.destination == destination
+            && !(isProductLevelRow && model.componentScope != nil)
         let hue = destination.hue.color
         return Button {
             model.destination = destination
+            if isProductLevelRow {
+                model.componentScope = nil
+            }
             if destination.isComponentScoped {
                 model.payloadSelection = nil
                 model.scriptSelection = nil
