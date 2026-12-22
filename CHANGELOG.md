@@ -22,8 +22,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [1.1.0-beta.01] - ????-??-??
 
+### Added
+- The package window gets a full UI overhaul with sidebar navigation across panes: General, Payload, Scripts, Requirements, Distribution, Signing, and Build
+- Scripts pane: lifecycle tabs in canonical install order (preinstall before postinstall) plus an **Other Files** tab for anything else in Scripts/ — a file browser in Explore mode, and add/remove in edit mode
+- Distribution pane: component choices with required/optional styling, drag-to-reorder install order (edit mode), and a raw XML disclosure
+- **Live Installer.app simulation** now renders the package's real installer pages — background, Welcome, Read Me, License, and Acknowledgements — resolved from the product's Resources, with prev/next paging arrows and working Go Back/Continue buttons; packages without custom pages keep the built-in welcome appearance
+- Signing pane shows certificate details for signed packages: signer name, team identifier, leaf expiry, and the issuing certificate chain
+- The sidebar footer reports the compact signing type (e.g. "Developer ID") with the full pkgutil sentence available as a hover tooltip
+
 ### Changed
-- Modify In Place retains the creation date.
+- PackageKit parses the `pkgutil --check-signature` certificate chain (signer, team id, expiry, authorities) and indexes the product's Resources so distribution-referenced pages can be resolved
+- Package window colors and controls are tokenized for light and dark appearance: build banner, check/volume badges, filter pills, zebra striping, redesigned choice checkboxes, and a calmer payload stripe
+
+### Removed
+- Placeholder pane content in the package window; every destination now renders a real pane
 
 
 ## [1.0.0] - 2026-12-21
