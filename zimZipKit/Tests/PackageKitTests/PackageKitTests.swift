@@ -132,6 +132,37 @@ struct PkgSignatureTests {
             exitCode: 0)
         #expect(result.isSigned)
         #expect(result.displayText.contains("Developer ID"))
+        #expect(result.certificate == nil)
+    }
+
+    @Test func parsesCertificateChain() {
+        let result = PkgSignatureChecker.parse(
+            text: """
+            Package "/tmp/x.pkg":
+               Status: signed by a developer certificate issued by Apple for distribution
+               Certificate Chain:
+                1. Developer ID Installer: Blake  Zimmerman (TEAM1234567)
+                   Expires: 2031-08-05 14:11:28 +0000
+                   SHA256 Fingerprint:
+                       06 76 AE F9
+                   ------------------------------------------------------------------------
+                2. Developer ID Certification Authority
+                   Expires: 2031-09-17 00:00:00 +0000
+                   ------------------------------------------------------------------------
+                3. Apple Root CA
+                   Expires: 2035-02-09 21:40:36 +0000
+            """,
+            exitCode: 0)
+        guard case .signed = result.state else {
+            Issue.record("expected signed")
+            return
+        }
+        let certificate = try! #require(result.certificate)
+        #expect(certificate.signerName == "Developer ID Installer: Blake  Zimmerman (TEAM1234567)")
+        #expect(certificate.teamId == "TEAM1234567")
+        #expect(certificate.expires == "2031-08-05")
+        #expect(certificate.authorities == ["Developer ID Certification Authority",
+                                            "Apple Root CA"])
     }
 }
 

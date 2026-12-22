@@ -26,6 +26,10 @@ public struct PkgDistribution: Sendable {
     /// Installer page resource file names keyed by page kind
     /// (`background`, `welcome`, `readme`, `license`, `conclusion`).
     public var installerPages: [String: String] = [:]
+    /// Files at the product root's Resources/, keyed by base name with
+    /// the extension removed and lowercased ("welcome.rtf" → "welcome").
+    /// Empty when the resource index is unavailable.
+    public var resourceIndex: [String: URL] = [:]
     /// Locale codes declared via `<locale>` elements.
     public var locales: [String] = []
     /// True when the distribution carries an `<installation-check>` element.

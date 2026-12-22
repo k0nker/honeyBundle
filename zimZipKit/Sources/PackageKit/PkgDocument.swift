@@ -117,6 +117,7 @@ public struct PkgDocument: Sendable {
         var distribution: PkgDistribution? = nil
         if let text = try? String(contentsOf: distributionURL, encoding: .utf8) {
             distribution = PkgDistribution(text: text)
+            distribution?.resourceIndex = Self.resourceIndex(in: expansionURL)
         }
 
         return PkgDocument(packageURL: pkgURL,
@@ -150,6 +151,15 @@ public struct PkgDocument: Sendable {
                             packageInfo: packageInfo,
                             bomEntries: bomEntries,
                             scriptNames: scriptNames)
+    }
+
+    private static func resourceIndex(in directory: URL) -> [String: URL] {
+        var index: [String: URL] = [:]
+        for url in resourceFiles(in: directory) {
+            let key = url.deletingPathExtension().lastPathComponent.lowercased()
+            if index[key] == nil { index[key] = url }
+        }
+        return index
     }
 
     private static func resourceFiles(in directory: URL) -> [URL] {
