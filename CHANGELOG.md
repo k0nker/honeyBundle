@@ -17,8 +17,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- The archive explore window gets a full UI overhaul matching the package window design: a sidebar with a search pill, an archive identity card, and archive options embedded inline — no floating shelf, no pane switching
+- Breadcrumb path bar under the action bar for drill-down navigation: archive name › folder › folder, with a live match count while searching
+- Double-clicking a folder now navigates into it; the disclosure chevron still expands inline as before
+
 ### Changed
-- Modify In Place retains the creation date.
+- Explore actions (Extract, New Folder, Add, Export, Save, Reload) move from the titlebar toolbar to an action bar above the file list, styled as bubble button groups
+- Sidebar search narrows the file pane to flat matches across the whole archive, replacing the folder listing
+- Inline archive-option controls are right-aligned: labels flush-left, dropdowns, steppers, toggles, and text fields flush-right
+
+### Removed
+- The floating Archive Options shelf, the options-shelf toolbar button, the toggle-sidebar toolbar button, and the folder-tree sidebar in the explore window
 
 ## [1.1.0-beta.01] - ????-??-??
 

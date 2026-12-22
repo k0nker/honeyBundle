@@ -1,21 +1,19 @@
 import SwiftUI
 import AppKit
 import ArchiveKit
-import SharedSettings
 import ToolRegistry
 
-/// The archive explore window (§1.2). Finder-like browser: folder outline
-/// in the sidebar, entries in a detail table, status bar at the bottom.
+/// The archive explore window (§1.2). Finder-like browser laid out like
+/// the package window: sidebar (search pill, archive identity card,
+/// inline archive options) beside a file pane with an action bar,
+/// breadcrumb drill-down navigation, the entries table, and a status bar.
 /// Supports editing: drag to reorganize, drop from Finder to add, export
 /// entries via the context menu, plus staged saves (Replace / Save As).
 struct ExploreView: View {
     @State private var model: ExploreModel
-    @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
-    @State private var showOptionsPane = false
 
     init(url: URL) {
         _model = State(initialValue: ExploreModel(url: url))
-        _showOptionsPane = State(initialValue: ZimZipSettings().showArchiveOptions)
     }
 
     /// Builder mode for the New Archive flow: no file on disk yet.
@@ -24,150 +22,25 @@ struct ExploreView: View {
         _model = State(initialValue:
             ExploreModel(newArchiveAt: url, format: format, toolID: toolID,
                          initialFiles: initialFiles))
-        _showOptionsPane = State(initialValue: ZimZipSettings().showArchiveOptions)
     }
 
     var body: some View {
         HStack(spacing: 0) {
-            if columnVisibility != .detailOnly {
-                sidebar
-                    .frame(minWidth: 200, idealWidth: 240, maxWidth: 300)
-                    .frame(maxHeight: .infinity)
+            ExploreSidebar(model: model)
 
-                Rectangle()
-                    .fill(Color.primary.opacity(0.22))
-                    .frame(width: 1)
-                    .allowsHitTesting(false)
-            }
+            Rectangle()
+                .fill(Color.primary.opacity(0.22))
+                .frame(width: 1)
+                .allowsHitTesting(false)
 
-            // Reserve status-bar height inside the detail pane so the final
+            // Reserve status-bar height inside the file pane so the final
             // table row can scroll above it.
-            detail
+            filePane
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .safeAreaInset(edge: .bottom) {
                     statusBar
                 }
         }
-        .background(
-            ExploreOptionsShelf(model: model, isPresented: $showOptionsPane)
-                .frame(width: 0, height: 0)
-        )
-        // The title stays the same length whether or not there are pending
-        // changes: appending "— Edited" here widened the title and made the
-        // trailing toolbar buttons visibly jump during re-layout. The Save
-        // button's enabled state already signals dirty-ness.
-        .navigationTitle(model.url.lastPathComponent)
-.toolbar {
-    // Pushes everything that follows to the trailing edge (keep title on the left)
-    ToolbarSpacer(.flexible)
-
-    // Bubble 1: Toggle Sidebar
-    ToolbarItem {
-        Button {
-            withAnimation(.snappy) {
-                columnVisibility = columnVisibility == .detailOnly ? .all : .detailOnly
-            }
-        } label: {
-            Label("Toggle Sidebar", systemImage: "sidebar.left")
-        }
-        .help(columnVisibility == .detailOnly
-              ? "Show the folder sidebar"
-              : "Hide the folder sidebar")
-    }
-
-    ToolbarSpacer(.fixed)
-
-    // Bubble 2: Archive options
-    ToolbarItem {
-        Button {
-            withAnimation(.easeInOut(duration: 0.25)) {
-                showOptionsPane.toggle()
-            }
-        } label: {
-            Label("Archive Options", systemImage: "slider.horizontal.3")
-        }
-        .help(showOptionsPane
-              ? "Hide archive options"
-              : "Show archive options")
-    }
-
-    ToolbarSpacer(.fixed)
-
-    // Bubble 3: Extract
-    ToolbarItem {
-        Button {
-            ExtractWindowManager.shared.open(
-                session: ExtractSession(archives: [model.url]),
-                title: "Extract — \(model.url.lastPathComponent)")
-        } label: {
-            Label("Extract", systemImage: "arrow.down.to.line.compact")
-        }
-        .disabled(model.isNewArchive)
-        .help(model.isNewArchive
-              ? "Save the new archive first — there is nothing on disk to extract"
-              : "Extract files from this archive to a folder")
-    }
-
-    ToolbarSpacer(.fixed)
-
-    // Bubble 3: New Folder, Add, Export
-    ToolbarItemGroup {
-        Button(action: presentNewFolder) {
-            Label("New Folder", systemImage: "folder.badge.plus")
-        }
-        .disabled(model.state != .loaded || model.isReadOnly)
-        .help(model.isReadOnly
-              ? "RAR archives are read-only"
-              : "Create a new folder in the current folder")
-
-        Button(action: addFilesFromPanel) {
-            Label("Add", systemImage: "plus")
-        }
-        .disabled(model.state != .loaded || model.isReadOnly)
-        .help(model.isReadOnly
-              ? "RAR archives are read-only"
-              : "Add existing files or folders to the archive")
-
-        Button {
-            presentExport(paths: model.selectedEntryIDs.sorted())
-        } label: {
-            Label("Export", systemImage: "square.and.arrow.up")
-        }
-        .disabled(model.state != .loaded || model.selectedEntryIDs.isEmpty)
-        .help(model.selectedEntryIDs.isEmpty
-              ? "Select a file or folder in the explorer to export it"
-              : "Export the selected file or folder to a folder on disk")
-    }
-
-    ToolbarSpacer(.fixed)
-
-    // Bubble 4: Save & Reload
-    ToolbarItemGroup {
-        Button {
-            Task { await presentSave() }
-        } label: {
-            Label("Save", systemImage: "square.and.arrow.down")
-        }
-        .disabled(!model.hasChanges || model.savePhase == .saving || model.isReadOnly)
-        .help(!model.hasChanges
-              ? (model.isNewArchive
-                 ? "Add a file or folder to create the archive"
-                 : "No changes to save")
-              : (model.isNewArchive
-                 ? "Create the archive at the chosen location"
-                 : "Save your changes to this archive"))
-
-        Button {
-            Task { await reload() }
-        } label: {
-            Label("Reload", systemImage: "arrow.clockwise")
-        }
-        .disabled(model.state == .loading)
-        .help(model.hasChanges
-              ? "Discard changes and reload the archive"
-              : "Reload the archive listing")
-    }
-}
         .task { await model.load() }
     }
 
@@ -364,55 +237,22 @@ struct ExploreView: View {
         await model.discardChanges()
     }
 
-    // MARK: - Sidebar
+    // MARK: - File pane
 
     @ViewBuilder
-    private var sidebar: some View {
+    private var filePane: some View {
         switch model.state {
         case .idle, .loading:
             ProgressView("Reading archive…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .failed(let message, _):
-            errorBody(message)
-        case .needsPassword(let message):
-            passwordBody(message)
-        case .loaded:
-            if let root = model.rootNode {
-                List(selection: $model.selectedFolderPath) {
-                    OutlineGroup([root], children: \.childFoldersOptional) { node in
-                        // A bare Label baseline-aligns the title against the
-                        // icon in sidebar rows, making the text sit high; an
-                        // explicitly centered HStack keeps icon and name on
-                        // the same vertical midline.
-                        HStack(spacing: 6) {
-                            Image(systemName: node.path.isEmpty ? "archivebox" : "folder")
-                                .foregroundStyle(.secondary)
-                            Text(node.name)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .tag(node.path)
-                    }
-                }
-                .listStyle(.sidebar)
-            }
-        }
-    }
-
-    // MARK: - Detail
-
-    @ViewBuilder
-    private var detail: some View {
-        switch model.state {
-        case .idle, .loading:
-            Text(" ")
         case .failed(let message, let missingTool):
             errorBody(message, missingTool: missingTool)
         case .needsPassword(let message):
             passwordBody(message)
         case .loaded:
             VStack(spacing: 0) {
+                actionBar
+                breadcrumbBar
                 if model.isReadOnly {
                     HStack(spacing: 6) {
                         Image(systemName: "lock.fill")
@@ -430,28 +270,177 @@ struct ExploreView: View {
                 .onChange(of: model.selectedFolderPath) {
                     model.selectedEntryIDs = []
                     model.expandedFolderPaths = []
+                    model.searchText = ""
                 }
         }
     }
+
+    // MARK: Action bar
+
+    /// Floating bubble groups above the file list replace the old
+    /// titlebar toolbar; the enabled states carry the same signals.
+    private var actionBar: some View {
+        HStack(spacing: 8) {
+            ZimBubbleGroup {
+                ZimBubbleButton(title: "Extract",
+                                systemImage: "arrow.down.to.line.compact",
+                                enabled: !model.isNewArchive) {
+                    ExtractWindowManager.shared.open(
+                        session: ExtractSession(archives: [model.url]),
+                        title: "Extract — \(model.url.lastPathComponent)")
+                }
+                .help(model.isNewArchive
+                      ? "Save the new archive first — there is nothing on disk to extract"
+                      : "Extract files from this archive to a folder")
+
+                ZimBubbleButton(title: "New Folder",
+                                systemImage: "folder.badge.plus",
+                                enabled: !model.isReadOnly) {
+                    presentNewFolder()
+                }
+                .help(model.isReadOnly
+                      ? "RAR archives are read-only"
+                      : "Create a new folder in the current folder")
+
+                ZimBubbleButton(title: "Add",
+                                systemImage: "plus",
+                                enabled: !model.isReadOnly) {
+                    addFilesFromPanel()
+                }
+                .help(model.isReadOnly
+                      ? "RAR archives are read-only"
+                      : "Add existing files or folders to the archive")
+
+                ZimBubbleButton(title: "Export",
+                                systemImage: "square.and.arrow.up",
+                                enabled: !model.selectedEntryIDs.isEmpty) {
+                    presentExport(paths: model.selectedEntryIDs.sorted())
+                }
+                .help(model.selectedEntryIDs.isEmpty
+                      ? "Select a file or folder in the explorer to export it"
+                      : "Export the selected file or folder to a folder on disk")
+            }
+
+            Spacer()
+
+            ZimBubbleGroup {
+                ZimBubbleButton(title: "Save",
+                                systemImage: "square.and.arrow.down",
+                                enabled: model.hasChanges
+                                    && model.savePhase != .saving
+                                    && !model.isReadOnly) {
+                    Task { await presentSave() }
+                }
+                .help(!model.hasChanges
+                      ? (model.isNewArchive
+                         ? "Add a file or folder to create the archive"
+                         : "No changes to save")
+                      : (model.isNewArchive
+                         ? "Create the archive at the chosen location"
+                         : "Save your changes to this archive"))
+
+                ZimBubbleButton(title: "Reload",
+                                systemImage: "arrow.clockwise",
+                                enabled: true) {
+                    Task { await reload() }
+                }
+                .help(model.hasChanges
+                      ? "Discard changes and reload the archive"
+                      : "Reload the archive listing")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    // MARK: Breadcrumbs
+
+    /// Drill-down path bar: the archive name plus one crumb per folder in
+    /// `selectedFolderPath`; the trailing crumb is the current folder.
+    private var breadcrumbBar: some View {
+        HStack(spacing: 2) {
+            crumbButton(title: model.url.lastPathComponent, path: "",
+                        isLast: model.selectedFolderPath.isEmpty,
+                        icon: "archivebox")
+            ForEach(Array(model.breadcrumbComponents.enumerated()),
+                    id: \.offset) { index, component in
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(ZimPalette.textSecondary)
+                crumbButton(title: component.name, path: component.path,
+                            isLast: index == model.breadcrumbComponents.count - 1,
+                            icon: nil)
+            }
+            Spacer()
+            if !model.searchText.isEmpty {
+                Text("\(model.searchRows.count) match\(model.searchRows.count == 1 ? "" : "es")")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(ZimPalette.textSecondary)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.primary.opacity(0.03))
+    }
+
+    private func crumbButton(title: String, path: String, isLast: Bool,
+                             icon: String?) -> some View {
+        Button {
+            model.searchText = ""
+            model.selectedFolderPath = path
+        } label: {
+            HStack(spacing: 4) {
+                if let icon {
+                    Image(systemName: icon)
+                        .font(.system(size: 10))
+                }
+                Text(title)
+                    .font(.callout.weight(isLast ? .semibold : .regular))
+                    .foregroundStyle(isLast ? Color.primary : ZimPalette.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isLast)
+    }
+
+    // MARK: - Detail
 
     private var detailList: some View {
         // The list is a native AppKit NSTableView (see `ExploreTableView`):
         // drag initiation, drop handling, and the insertion-line drop
         // indicator all live in AppKit, so drags never race SwiftUI's
-        // selection or gesture machinery.
-        let rows = model.visibleRows
+        // selection or gesture machinery. Search swaps in the flat match
+        // list; otherwise the current folder's rows are shown.
+        let rows = model.searchText.isEmpty
+            ? model.visibleRows
+            : model.searchRows
         return ZStack {
             ExploreTableView(model: model,
                              rows: rows,
                              currentFolder: model.selectedFolderPath,
+                             onNavigate: { node in
+                                 model.selectedFolderPath = node.path
+                             },
                              onRename: { presentRename(for: $0) },
                              onDelete: { presentDelete(for: $0) },
                              onExport: { presentExport(paths: [$0.path]) },
                              onOpenFile: { openFile($0) })
             if rows.isEmpty {
-                Text("This folder is empty.")
-                    .foregroundStyle(.secondary)
-                    .allowsHitTesting(false)
+                if model.searchText.isEmpty {
+                    Text("This folder is empty.")
+                        .foregroundStyle(.secondary)
+                        .allowsHitTesting(false)
+                } else {
+                    Text("No matches for “\(model.searchText)”.")
+                        .foregroundStyle(.secondary)
+                        .allowsHitTesting(false)
+                }
             }
         }
     }
@@ -732,114 +721,3 @@ struct ExploreView: View {
         return ByteCountFormatter.string(fromByteCount: value, countStyle: .file)
     }
 }
-
-/// A floating utility panel attached to the right edge of an Explore window.
-/// It is intentionally external to the SwiftUI sidebar/detail HStack, so it
-/// behaves like an inspector shelf rather than covering the file list.
-private struct ExploreOptionsShelf: NSViewRepresentable {
-    let model: ExploreModel
-    @Binding var isPresented: Bool
-
-    final class ShelfView: NSView {
-        var panel: NSPanel?
-        var observations: [NSObjectProtocol] = []
-        var parentWindow: NSWindow?
-
-        deinit {
-        }
-
-        func update(model: ExploreModel, isPresented: Bool) {
-            guard let parentWindow = window ?? parentWindow else { return }
-            self.parentWindow = parentWindow
-
-            if isPresented {
-                if let existing = self.panel {
-                    _ = existing
-                } else {
-                    let rect = NSRect(x: parentWindow.frame.maxX,
-                                      y: parentWindow.frame.minY,
-                                      width: 310,
-                                      height: parentWindow.frame.height)
-                    let created = NSPanel(
-                        contentRect: rect,
-                        styleMask: [.titled, .closable, .utilityWindow,
-                                    .resizable, .nonactivatingPanel],
-                        backing: .buffered,
-                        defer: false)
-                    created.title = "Archive Options"
-                    created.titleVisibility = .hidden
-                    created.titlebarAppearsTransparent = true
-                    created.isFloatingPanel = true
-                    created.hidesOnDeactivate = false
-                    created.becomesKeyOnlyIfNeeded = true
-                    created.level = .floating
-                    created.collectionBehavior = [.moveToActiveSpace,
-                                                  .fullScreenAuxiliary]
-                    created.isReleasedWhenClosed = false
-                    created.contentViewController = NSHostingController(
-                        rootView: ArchiveOptionsPane(model: model))
-                    created.minSize = NSSize(width: 310, height: 300)
-                    created.contentMinSize = NSSize(width: 310, height: 300)
-
-                    let panel = created
-                    self.panel = panel
-                    observations.forEach(NotificationCenter.default.removeObserver)
-                    observations.removeAll()
-                    // Notifications are delivered on .main, so MainActor
-                    // isolation is guaranteed here.
-                    observations.append(NotificationCenter.default.addObserver(
-                        forName: NSWindow.didMoveNotification,
-                        object: parentWindow,
-                        queue: .main) { [weak self] _ in
-                            MainActor.assumeIsolated {
-                                self?.positionPanel()
-                            }
-                        })
-                    observations.append(NotificationCenter.default.addObserver(
-                        forName: NSWindow.didResizeNotification,
-                        object: parentWindow,
-                        queue: .main) { [weak self] _ in
-                            MainActor.assumeIsolated {
-                                self?.positionPanel()
-                            }
-                        })
-                    observations.append(NotificationCenter.default.addObserver(
-                        forName: NSWindow.willCloseNotification,
-                        object: parentWindow,
-                        queue: .main) { [weak self] _ in
-                            MainActor.assumeIsolated {
-                                self?.panel?.close()
-                            }
-                        })
-                }
-                positionPanel()
-                if let panel = self.panel, !panel.isVisible {
-                    panel.orderFrontRegardless()
-                }
-            } else {
-                panel?.orderOut(nil)
-            }
-        }
-
-        func positionPanel() {
-            guard let parentWindow, let panel else { return }
-            let width = max(310, panel.frame.width)
-            let frame = NSRect(
-                x: parentWindow.frame.maxX + 8,
-                y: parentWindow.frame.minY,
-                width: width,
-                height: parentWindow.frame.height)
-            panel.setFrame(frame, display: true)
-        }
-    }
-
-    func makeNSView(context: Context) -> ShelfView {
-        ShelfView(frame: .zero)
-    }
-
-    func updateNSView(_ view: ShelfView, context: Context) {
-        view.update(model: model, isPresented: isPresented)
-    }
-}
-
-

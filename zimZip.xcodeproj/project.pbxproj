@@ -26,6 +26,7 @@
 		BB22CC33DD44EE55FF660005 /* PkgWindowManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE550005 /* PkgWindowManager.swift */; };
 		BB22CC33DD44EE55FF660006 /* PkgWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE550006 /* PkgWindowView.swift */; };
 		BB22CC33DD44EE55FF660007 /* PkgSidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE550007 /* PkgSidebar.swift */; };
+		BB22CC33DD44EE55FF660011 /* ExploreSidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE550011 /* ExploreSidebar.swift */; };
 		BB22CC33DD44EE55FF660008 /* ZimCards.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE550008 /* ZimCards.swift */; };
 		BB22CC33DD44EE55FF660009 /* ZimPills.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE550009 /* ZimPills.swift */; };
 		BB22CC33DD44EE55FF66000A /* GeneralPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11BB22CC33DD44EE55000A /* GeneralPane.swift */; };
@@ -165,6 +166,7 @@
 		AA11BB22CC33DD44EE550005 /* PkgWindowManager.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PkgWindowManager.swift; path = zimZipApp/PkgEditor/PkgWindowManager.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE550006 /* PkgWindowView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PkgWindowView.swift; path = zimZipApp/PkgEditor/PkgWindowView.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE550007 /* PkgSidebar.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PkgSidebar.swift; path = zimZipApp/PkgEditor/PkgSidebar.swift; sourceTree = "<group>"; };
+		AA11BB22CC33DD44EE550011 /* ExploreSidebar.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExploreSidebar.swift; path = zimZipApp/Explore/ExploreSidebar.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE550008 /* ZimCards.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ZimCards.swift; path = zimZipApp/PkgEditor/Components/ZimCards.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE550009 /* ZimPills.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ZimPills.swift; path = zimZipApp/PkgEditor/Components/ZimPills.swift; sourceTree = "<group>"; };
 		AA11BB22CC33DD44EE55000A /* GeneralPane.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = GeneralPane.swift; path = zimZipApp/PkgEditor/Panes/GeneralPane.swift; sourceTree = "<group>"; };
@@ -350,6 +352,7 @@
 				3598F0D168BFC67637407D0D /* ExploreTableView.swift */,
 				DB178862D53E55BD5E9331CA /* ExploreView.swift */,
 				18BA77EBBB557CE8E882C16A /* ExploreWindowManager.swift */,
+				AA11BB22CC33DD44EE550011 /* ExploreSidebar.swift */,
 				1B870C93CB69CD4439D2DC0A /* ExtractDialogView.swift */,
 				DE4924E3E52E390E05F13F87 /* ExtractSession.swift */,
 				8C41F84C99BF6D6377171E23 /* PackageProjectFlow.swift */,
@@ -545,6 +548,7 @@
 				33CDD54D01D47D004F509B94 /* ExploreTableView.swift in Sources */,
 				1AAB66D2236E3F90A6490962 /* ExploreView.swift in Sources */,
 				27B9988D8C1971978E3A0FCE /* ExploreWindowManager.swift in Sources */,
+				BB22CC33DD44EE55FF660011 /* ExploreSidebar.swift in Sources */,
 				4783236461E295894A35290C /* ExtractDialogView.swift in Sources */,
 				4BF5A93F54B1B6778B3629BA /* ExtractSession.swift in Sources */,
 				3461A6672872AE8034FC3E6E /* PackageProjectFlow.swift in Sources */,

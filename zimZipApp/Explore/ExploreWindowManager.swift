@@ -96,10 +96,6 @@ final class ExploreWindowManager {
         }
         window.delegate = delegate
 
-        // NSHostingController (not a bare NSHostingView) is required for the
-        // SwiftUI `.toolbar` content to bridge into the window's NSToolbar —
-        // a plain hosting view silently drops toolbar items and leaves only
-        // the system sidebar toggle.
         let hosting = NSHostingController(rootView: view)
         hosting.sizingOptions = []
         window.contentViewController = hosting

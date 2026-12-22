@@ -21,6 +21,8 @@ struct ExploreTableView: NSViewRepresentable {
     let model: ExploreModel
     let rows: [ExploreModel.DetailRow]
     let currentFolder: String
+    /// Double-click on a folder: drill into it (breadcrumb navigation).
+    let onNavigate: (ArchiveTreeNode) -> Void
     let onRename: (ArchiveTreeNode) -> Void
     let onDelete: ([ArchiveTreeNode]) -> Void
     let onExport: (ArchiveTreeNode) -> Void
@@ -40,6 +42,7 @@ struct ExploreTableView: NSViewRepresentable {
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         guard let table = scrollView.documentView as? ExploreTableNSView else { return }
+        table.onNavigate = onNavigate
         table.onRename = onRename
         table.onDelete = onDelete
         table.onExport = onExport
@@ -72,6 +75,7 @@ final class ExploreTableNSView: NSTableView,
     /// Ids of the rows behind the current data, for cheap reload detection.
     var rowsSignature: [String] = []
     var currentFolder: String = ""
+    var onNavigate: ((ArchiveTreeNode) -> Void)?
     var onRename: ((ArchiveTreeNode) -> Void)?
     var onDelete: (([ArchiveTreeNode]) -> Void)?
     var onExport: ((ArchiveTreeNode) -> Void)?
@@ -176,7 +180,9 @@ final class ExploreTableNSView: NSTableView,
         guard let row = rowAt(row(at: point)) else { return }
         MainActor.assumeIsolated {
             if row.node.isDirectory {
-                model.expand(row.node)
+                // Drill-down: folders navigate (breadcrumb bar updates);
+                // the disclosure chevron still expands inline.
+                onNavigate?(row.node)
             } else {
                 onOpenFile?(row.node)
             }

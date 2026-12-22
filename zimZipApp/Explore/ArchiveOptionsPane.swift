@@ -2,19 +2,16 @@ import SwiftUI
 import ArchiveKit
 import ToolRegistry
 
-/// The explore window's Options pane. Fully dynamic (D5/D6): renders only
-/// what the resolved format×tool pair actually offers, from the shared
-/// `OptionSchema` table in ToolRegistry. Read-only pairs reflect whatever
-/// zimZip could read back about the archive (D13) with explanatory text.
+/// The explore window's archive options, embedded inline in the sidebar.
+/// Fully dynamic (D5/D6): renders only what the resolved format×tool pair
+/// actually offers, from the shared `OptionSchema` table in ToolRegistry.
+/// Read-only pairs reflect whatever zimZip could read back about the
+/// archive (D13) with explanatory text.
 struct ArchiveOptionsPane: View {
     let model: ExploreModel
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Archive Options")
-                    .font(.headline)
-
+        VStack(alignment: .leading, spacing: 14) {
                 optionPicker(label: "Format",
                              selection: formatSelection,
                              options: formatOptions)
@@ -54,10 +51,7 @@ struct ArchiveOptionsPane: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-            }
-            .padding(14)
         }
-        .frame(width: 310)
     }
 
     // MARK: - Format / tool pickers
@@ -118,6 +112,9 @@ struct ArchiveOptionsPane: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        // Fill the sidebar's width so the control Spacers push each
+        // control to the trailing (right) edge.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .disabled(optionDisabled(option))
     }
 
@@ -136,20 +133,36 @@ struct ArchiveOptionsPane: View {
     private func controlView(_ option: ToolOption) -> some View {
         switch option.control {
         case .level(let lo, let hi):
-            Stepper(value: intBinding(option.key, fallback: lo), in: lo...hi) {
-                Text("\(option.label): \(intValue(option.key, fallback: lo))")
+            HStack(spacing: 6) {
+                Text(option.label)
+                Spacer()
+                Text("\(intValue(option.key, fallback: lo))")
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                Stepper("", value: intBinding(option.key, fallback: lo),
+                        in: lo...hi)
+                    .labelsHidden()
             }
+            .frame(maxWidth: .infinity)
         case .toggle:
-            Toggle(option.label, isOn: boolBinding(option.key))
-                .toggleStyle(.switch)
+            HStack {
+                Text(option.label)
+                Spacer()
+                Toggle("", isOn: boolBinding(option.key))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .fixedSize()
+            }
+            .frame(maxWidth: .infinity)
         case .secureText:
             HStack {
                 Text(option.label)
                 Spacer()
                 SecureField("", text: passwordBinding)
                     .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 140)
+                    .frame(width: 110)
             }
+            .frame(maxWidth: .infinity)
         case .menu(let items):
             HStack {
                 Text(option.label)
@@ -162,8 +175,9 @@ struct ArchiveOptionsPane: View {
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
-                .frame(maxWidth: 140)
+                .fixedSize()
             }
+            .frame(maxWidth: .infinity)
         case .byteSizes(let sizes):
             HStack {
                 Text(option.label)
@@ -178,16 +192,18 @@ struct ArchiveOptionsPane: View {
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
-                .frame(maxWidth: 140)
+                .fixedSize()
             }
+            .frame(maxWidth: .infinity)
         case .text:
             HStack {
                 Text(option.label)
                 Spacer()
                 TextField("", text: stringBinding(option.key, fallback: ""))
                     .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 140)
+                    .frame(width: 110)
             }
+            .frame(maxWidth: .infinity)
         case .pathList:
             pathListRow(option)
         }

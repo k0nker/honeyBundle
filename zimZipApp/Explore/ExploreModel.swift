@@ -287,7 +287,10 @@ final class ExploreModel {
                              modified: modified)]
     }
 
-    /// Currently selected folder in the sidebar (path; `""` = root).
+    /// Sidebar search text; when non-empty the file pane shows flat
+    /// matches instead of the current folder's rows.
+    var searchText: String = ""
+    /// Currently selected folder in the breadcrumb path (path; `""` = root).
     var selectedFolderPath: String = ""
     /// Selection inside the detail list (node paths).
     var selectedEntryIDs: Set<String> = []
@@ -308,6 +311,44 @@ final class ExploreModel {
         var rows: [DetailRow] = []
         appendRows(for: selectedNodes, depth: 0, into: &rows)
         return rows
+    }
+
+    /// Flat search results: every node (folder or file) whose name contains
+    /// the search text, anywhere in the tree. Empty when `searchText` is
+    /// empty; the file pane falls back to `visibleRows` in that case.
+    var searchRows: [DetailRow] {
+        guard !searchText.isEmpty, let root = rootNode else { return [] }
+        let query = searchText.lowercased()
+        var rows: [DetailRow] = []
+        appendSearchMatches(for: root, query: query, into: &rows)
+        return rows
+    }
+
+    private func appendSearchMatches(for node: ArchiveTreeNode,
+                                     query: String,
+                                     into rows: inout [DetailRow]) {
+        for child in node.contents {
+            if child.name.lowercased().contains(query) {
+                rows.append(DetailRow(node: child, depth: 0))
+            }
+            if child.isDirectory {
+                appendSearchMatches(for: child, query: query, into: &rows)
+            }
+        }
+    }
+
+    /// Breadcrumb components for the selected folder path:
+    /// (name, cumulative path) pairs from the root down.
+    var breadcrumbComponents: [(name: String, path: String)] {
+        guard !selectedFolderPath.isEmpty else { return [] }
+        var components: [(name: String, path: String)] = []
+        var path = ""
+        for part in selectedFolderPath.split(separator: "/",
+                                             omittingEmptySubsequences: true) {
+            path = path.isEmpty ? String(part) : path + "/" + part
+            components.append((name: String(part), path: path))
+        }
+        return components
     }
 
     private func appendRows(for nodes: [ArchiveTreeNode], depth: Int,
