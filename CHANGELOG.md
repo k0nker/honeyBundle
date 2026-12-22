@@ -15,7 +15,7 @@ H3 Headings in order of appearance must be:
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased]
+## [1.1.2] - 2026-12-22
 
 ### Added
 - The package explorer's pane header now shows an eyebrow line with the package's file name above the pane title, styled to match the subtitle text
