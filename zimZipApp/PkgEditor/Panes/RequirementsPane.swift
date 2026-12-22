@@ -96,12 +96,12 @@ struct RequirementsPane: View {
                 VStack(spacing: 8) {
                     if distribution.hasInstallationCheck {
                         predicateRow(badge: "INSTALLATION-CHECK",
-                                     badgeColor: Color(red: 0.957, green: 0.443, blue: 0.651),
+                                     badgeColor: ZimPalette.alert,
                                      description: "Runs a script on the target volume before installation proceeds.")
                     }
                     if distribution.hasVolumeCheck {
                         predicateRow(badge: "VOLUME-CHECK",
-                                     badgeColor: Color(red: 0.204, green: 0.827, blue: 0.600),
+                                     badgeColor: ZimPalette.success,
                                      description: "Validates the selected destination volume before installation.")
                     }
                 }

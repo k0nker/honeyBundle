@@ -82,6 +82,14 @@ final class PkgDocumentModel {
             self == .signing || self == .build
         }
 
+        /// Destinations scoped to a single component: product packages
+        /// show these under each component's collapsible sidebar group,
+        /// while product-level destinations (distribution, requirements,
+        /// signing, build) stay outside the groups.
+        var isComponentScoped: Bool {
+            self == .general || self == .payload || self == .scripts
+        }
+
         /// Words the sidebar search matches against.
         var searchTerms: [String] {
             switch self {
@@ -145,7 +153,11 @@ final class PkgDocumentModel {
             expansionPath = loaded.expansionURL?.path
             componentScope = 0
             payloadSelection = nil
-            scriptSelection = loaded.components.first?.scriptNames.first
+            // Canonical install order: preinstall before postinstall,
+            // not the directory's alphabetical order.
+            let names = loaded.components.first?.scriptNames ?? []
+            scriptSelection = ["preinstall", "postinstall"].first(where: names.contains)
+                ?? names.first
             state = .loaded
         } catch {
             state = .failed(error.localizedDescription)
@@ -171,6 +183,19 @@ final class PkgDocumentModel {
         document?.components.reduce(0) { count, component in
             count + component.bomEntries.filter(\.isRegularFile).count
         } ?? 0
+    }
+
+    /// Regular-file payload count for one component (sidebar group badges).
+    func payloadFileCount(componentIndex: Int) -> Int {
+        document?.components[safe: componentIndex]?
+            .bomEntries.filter(\.isRegularFile).count ?? 0
+    }
+
+    /// Display names of the product's components, in order.
+    var componentNames: [String] {
+        document?.components.map { component in
+            component.name.isEmpty ? "Component" : component.name
+        } ?? []
     }
 
     var totalInstallKBytes: Int {
@@ -273,6 +298,22 @@ final class PkgDocumentModel {
     func scriptText(_ name: String) -> String? {
         guard let component = scopedComponent else { return nil }
         return try? String(contentsOf: component.scriptURL(name), encoding: .utf8)
+    }
+
+    /// On-disk URL of a Scripts-directory file (install scripts and any
+    /// helper files/packages some products ship alongside them).
+    func scriptFileURL(_ name: String) -> URL? {
+        guard let component = scopedComponent else { return nil }
+        let url = component.scriptURL(name)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// Size of a Scripts-directory file in bytes, or nil if missing.
+    func scriptFileSize(_ name: String) -> Int64? {
+        guard let url = scriptFileURL(name),
+              let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
+              let size = values.fileSize else { return nil }
+        return Int64(size)
     }
 
     // MARK: - Actions

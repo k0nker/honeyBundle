@@ -111,31 +111,7 @@ struct PkgWindowView: View {
             SigningPane(model: model)
         case .build:
             BuildPane(model: model)
-        default:
-            // Panes for the remaining destinations land in overhaul
-            // phases B–E (plan §9).
-            placeholderPane
         }
-    }
-
-    private var placeholderPane: some View {
-        let destination = model.destination
-        return VStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(destination.hue.color.opacity(0.16))
-                Image(systemName: destination.systemImage)
-                    .font(.system(size: 22))
-                    .foregroundStyle(destination.hue.color)
-            }
-            .frame(width: 52, height: 52)
-            Text(destination.title)
-                .font(.headline)
-            Text("This pane is being rebuilt as part of the window overhaul.")
-                .font(.callout)
-                .foregroundStyle(ZimPalette.textSecondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: Status bar
@@ -152,7 +128,19 @@ struct PkgWindowView: View {
                 Text(GeneralPane.formatBytes(Int64(model.totalInstallKBytes) * 1024))
             }
             Spacer()
-            Text("Read Only")
+            // Explore footer (plan §7): signature state at a glance.
+            if let signature = model.signature {
+                HStack(spacing: 5) {
+                    Image(systemName: signature.isSigned
+                          ? "checkmark.seal" : "exclamationmark.shield")
+                        .font(.system(size: 11))
+                    Text(signature.isSigned ? "Signed" : "Unsigned")
+                }
+                .foregroundStyle(signature.isSigned ? ZimPalette.textSecondary : .orange)
+                .zimTooltip(signature.displayText)
+                Divider().frame(height: 12)
+            }
+            Text(model.isEditable ? "Editing" : "Read Only")
         }
         .font(.callout)
         .foregroundStyle(ZimPalette.textSecondary)

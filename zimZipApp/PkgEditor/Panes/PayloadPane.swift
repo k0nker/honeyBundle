@@ -44,7 +44,6 @@ struct PayloadPane: View {
 
     private var filterRow: some View {
         HStack(spacing: 10) {
-            componentChips
             Spacer()
             ZimBubbleGroup {
                 ForEach(FileFilter.allCases) { option in
@@ -54,43 +53,10 @@ struct PayloadPane: View {
         }
     }
 
-    /// Component scope chips (plan §6): shown when the product has more
-    /// than one sub-package, mirroring the General pane's picker.
-    @ViewBuilder
-    private var componentChips: some View {
-        let components = model.document?.components ?? []
-        if components.count > 1 {
-            HStack(spacing: 6) {
-                ForEach(components.indices, id: \.self) { index in
-                    ZimChip(title: components[index].name,
-                            selected: model.componentScope == index,
-                            systemImage: "shippingbox") {
-                        model.componentScope = index
-                        model.payloadSelection = nil
-                        collapsedFolders = []
-                    }
-                }
-            }
-        }
-    }
-
     private func filterPill(_ option: FileFilter) -> some View {
-        let isSelected = filter == option
-        return Button {
+        ZimChip(title: option.rawValue, selected: filter == option) {
             filter = option
-        } label: {
-            Text(option.rawValue)
-                .font(.callout.weight(isSelected ? .semibold : .regular))
-                .foregroundStyle(isSelected ? Color.primary : ZimPalette.textSecondary)
-                .padding(.horizontal, 11)
-                .padding(.vertical, 5)
         }
-        .buttonStyle(.plain)
-        .background(
-            isSelected ? ZimBrand.start.opacity(0.30) : Color.clear,
-            in: Capsule()
-        )
-        .zimAnimated(.snappy, value: isSelected)
     }
 
     // MARK: Tree card
@@ -247,7 +213,7 @@ struct PayloadPane: View {
                 ? AnyShapeStyle(hue.opacity(0.18))
                 : AnyShapeStyle(rowIndex.isMultiple(of: 2)
                     ? Color.clear
-                    : ZimBrand.start.opacity(0.10)),
+                    : ZimBrand.start.opacity(0.045)),
             in: RoundedRectangle(cornerRadius: 8, style: .continuous)
         )
         .overlay {

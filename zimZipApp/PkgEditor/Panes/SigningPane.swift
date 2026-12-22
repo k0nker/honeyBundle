@@ -43,6 +43,63 @@ struct SigningPane: View {
                 Spacer(minLength: 0)
             }
             .padding(.vertical, 9)
+
+            if let certificate = signature?.certificate,
+               !certificate.signerName.isEmpty {
+                Divider().opacity(0.5)
+                certificateDetails(certificate)
+            }
+        }
+    }
+
+    /// Leaf signer, team id, expiry, and the issuing chain reported by
+    /// pkgutil for a signed package.
+    private func certificateDetails(_ certificate: PkgSignature.CertificateInfo) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Label("Signed By", systemImage: "person.badge.shield.checkmark")
+                    .foregroundStyle(ZimPalette.textSecondary)
+                Spacer(minLength: 12)
+                Text(certificate.signerName)
+                    .font(.callout)
+                    .textSelection(.enabled)
+                    .multilineTextAlignment(.trailing)
+            }
+            .padding(.vertical, 9)
+            .overlay(alignment: .bottom) { Divider().opacity(0.5) }
+
+            ZimFieldRow("Team Identifier",
+                        value: certificate.teamId.isEmpty ? "—" : certificate.teamId,
+                        showsDivider: !certificate.expires.isEmpty)
+            {
+                if !certificate.teamId.isEmpty {
+                    Image(systemName: "building.2")
+                        .font(.system(size: 10))
+                        .foregroundStyle(ZimPalette.textSecondary)
+                }
+            }
+
+            if !certificate.expires.isEmpty {
+                ZimFieldRow("Leaf Expires", value: certificate.expires)
+            }
+
+            if !certificate.authorities.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("CERTIFICATE CHAIN")
+                        .zimMicroLabelStyle()
+                    ForEach(Array(certificate.authorities.enumerated()), id: \.offset) { _, authority in
+                        HStack(spacing: 6) {
+                            Image(systemName: "arrow.up.right")
+                                .font(.system(size: 8))
+                                .foregroundStyle(ZimPalette.textSecondary)
+                            Text(authority)
+                                .font(.callout)
+                                .foregroundStyle(ZimPalette.textSecondary)
+                        }
+                    }
+                }
+                .padding(.top, 9)
+            }
         }
     }
 
@@ -52,11 +109,11 @@ struct SigningPane: View {
         case .signed:
             ZimStatusPill(text: "Signed",
                           systemImage: "checkmark.seal.fill",
-                          color: Color(red: 0.063, green: 0.725, blue: 0.506))
+                          color: ZimPalette.success)
         case .unsigned:
             ZimStatusPill(text: "Unsigned",
                           systemImage: "exclamationmark.seal",
-                          color: Color(red: 0.961, green: 0.620, blue: 0.043))
+                          color: ZimPalette.warning)
         default:
             ZimStatusPill(text: "Unknown",
                           systemImage: "questionmark.seal",
@@ -74,7 +131,7 @@ struct SigningPane: View {
                                  placeholder: !model.isEditable)
                 Divider().opacity(0.5)
                 disabledFieldRow("Team Identifier",
-                                 value: "Not selected",
+                                 value: identityTeamValue,
                                  placeholder: !model.isEditable)
                 Divider().opacity(0.5)
                 VStack(alignment: .leading, spacing: 6) {
@@ -95,10 +152,25 @@ struct SigningPane: View {
         if !model.isEditable {
             // Explore surfaces what the package itself says; identity
             // pickers are editor-only.
+            if let name = signature?.certificate?.signerName, !name.isEmpty {
+                return name
+            }
             if signature?.isSigned == true { return "Present in package" }
             return "None embedded"
         }
         return "Developer ID Installer"
+    }
+
+    /// Explore reports the team id parsed from the leaf certificate; the
+    /// editor picker arrives with the signing work package.
+    private var identityTeamValue: String {
+        if !model.isEditable {
+            if let team = signature?.certificate?.teamId, !team.isEmpty {
+                return team
+            }
+            return signature?.isSigned == true ? "Present in package" : "None embedded"
+        }
+        return "Not selected"
     }
 
     /// A read-only field row (well-styled value) used while the editor's

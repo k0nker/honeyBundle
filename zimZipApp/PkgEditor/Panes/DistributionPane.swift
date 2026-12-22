@@ -14,8 +14,16 @@ struct DistributionPane: View {
     }
     @State private var previewMode: PreviewMode = .dark
     @State private var showsRawXML = false
+    /// User-reordered view of the pkg-refs. Empty until the user drags;
+    /// reordering is display-only until the build pipeline persists the
+    /// order back into the distribution XML.
+    @State private var choiceOrder: [PkgDistribution.ComponentReference] = []
 
     private var distribution: PkgDistribution? { model.document?.distribution }
+
+    private var orderedChoices: [PkgDistribution.ComponentReference] {
+        choiceOrder.isEmpty ? distribution?.components ?? [] : choiceOrder
+    }
 
     var body: some View {
         ScrollView {
@@ -32,6 +40,14 @@ struct DistributionPane: View {
             .padding(24)
             .frame(maxWidth: 1040, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .task(id: distribution?.components.count) {
+            // Reconcile a stale drag order when a different document
+            // (or a reloaded one) lands in the window.
+            if let comps = distribution?.components,
+               choiceOrder.count != comps.count {
+                choiceOrder = comps
+            }
         }
     }
 
@@ -126,8 +142,8 @@ struct DistributionPane: View {
                 emptyLine("No pkg-ref choices declared.")
             } else {
                 VStack(spacing: 8) {
-                    ForEach(Array(distribution.components.enumerated()), id: \.offset) { _, choice in
-                        choiceRow(choice)
+                    ForEach(Array(orderedChoices.enumerated()), id: \.offset) { index, choice in
+                        choiceRow(choice, index: index)
                     }
                 }
                 .padding(.vertical, 8)
@@ -135,8 +151,35 @@ struct DistributionPane: View {
         }
     }
 
-    private func choiceRow(_ choice: PkgDistribution.ComponentReference) -> some View {
+    @ViewBuilder
+    private func choiceRow(_ choice: PkgDistribution.ComponentReference,
+                           index: Int) -> some View {
+        let row = choiceRowBody(choice)
+        if model.isEditable {
+            // Drag source + drop target for install-order reordering.
+            // Active only in editor mode; explore stays read-only.
+            row
+                .draggable(String(index))
+                .dropDestination(for: String.self) { items, _ in
+                    guard let raw = items.first,
+                          let source = Int(raw),
+                          source != index else { return false }
+                    moveChoice(from: source, to: index)
+                    return true
+                }
+        } else {
+            row
+        }
+    }
+
+    private func choiceRowBody(_ choice: PkgDistribution.ComponentReference) -> some View {
         HStack(spacing: 10) {
+            if model.isEditable {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 11))
+                    .foregroundStyle(ZimPalette.textSecondary)
+                    .help("Drag to reorder install order")
+            }
             choiceCheckbox(required: choice.isRequired)
 
             VStack(alignment: .leading, spacing: 2) {
@@ -154,21 +197,42 @@ struct DistributionPane: View {
         .padding(.vertical, 8)
         .background(ZimPalette.wellFill,
                     in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 
-    /// Checkbox square: muted checked for required installs, brand-filled
-    /// checked for enabled optional installs (read-only in explore).
+    /// Reorder the local display order after a drag lands on a row.
+    private func moveChoice(from source: Int, to target: Int) {
+        var order = orderedChoices
+        guard order.indices.contains(source) else { return }
+        let moved = order.remove(at: source)
+        order.insert(moved, at: min(target, order.count))
+        choiceOrder = order
+    }
+
+    /// Checkbox square, visually distinct per state:
+    /// - required: solid brand fill — the choice is locked in,
+    /// - optional (enabled): outlined well with a quiet check — the user
+    ///   can toggle it in the editor,
+    /// - optional (disabled): empty outlined well.
     @ViewBuilder
-    private func choiceCheckbox(required: Bool) -> some View {
+    private func choiceCheckbox(required: Bool, enabled: Bool = true) -> some View {
         ZStack {
             RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(required ? ZimPalette.textSecondary.opacity(0.35)
-                               : ZimBrand.start)
-            Image(systemName: "checkmark")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(.white)
+                .fill(required ? AnyShapeStyle(ZimBrand.gradient)
+                      : AnyShapeStyle(ZimPalette.wellFill))
+            if enabled {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(required ? Color.white : ZimPalette.success)
+            }
         }
         .frame(width: 16, height: 16)
+        .overlay {
+            if !required {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .strokeBorder(ZimPalette.wellStroke, lineWidth: 1)
+            }
+        }
     }
 
     private func choiceTitle(_ choice: PkgDistribution.ComponentReference) -> String {
@@ -195,10 +259,50 @@ struct DistributionPane: View {
         ZimSection("Live Installer.app Simulation") {
             InstallerSimulation(distribution: distribution,
                                 title: model.displayName,
+                                pages: Self.simulationPages(distribution),
+                                backgroundImage: Self.simulationBackground(distribution),
                                 dark: previewMode == .dark)
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity)
         }
+    }
+
+    // MARK: Simulation resources
+
+    /// Maps the Distribution's `<installer-pages>` references onto the
+    /// files actually present at the product root's Resources/.
+    private static func simulationPages(_ distribution: PkgDistribution)
+        -> [SimPage] {
+        let order: [(role: String, title: String)] = [
+            ("welcome", "Welcome"),
+            ("readme", "Read Me"),
+            ("license", "License"),
+            ("conclusion", "Acknowledgements"),
+        ]
+        let resources = distribution.resourceIndex
+        return order.compactMap { item in
+            guard let referenced = distribution.installerPages[item.role] else {
+                return nil
+            }
+            return SimPage(role: item.role,
+                           title: item.title,
+                           url: resources[Self.resourceKey(referenced)],
+                           referencedName: referenced)
+        }
+    }
+
+    private static func simulationBackground(_ distribution: PkgDistribution)
+        -> NSImage? {
+        guard let referenced = distribution.installerPages["background"],
+              let url = distribution.resourceIndex[Self.resourceKey(referenced)]
+        else { return nil }
+        return NSImage(contentsOf: url)
+    }
+
+    /// Resource references match loosely: "welcome.rtf", "welcome", and
+    /// "welcome.tif" all denote the same base name.
+    private static func resourceKey(_ name: String) -> String {
+        (name as NSString).deletingPathExtension.lowercased()
     }
 
     // MARK: Comments
@@ -277,16 +381,40 @@ struct DistributionPane: View {
 
 // MARK: - Installer simulation
 
+/// One `<installer-pages>` entry resolved against the product's Resources/.
+/// `url` is nil when the Distribution references a file that is missing.
+private struct SimPage {
+    let role: String
+    let title: String
+    let url: URL?
+    let referencedName: String
+}
+
 /// A read-only SwiftUI mock of the macOS Installer window (plan §5.2 —
 /// no WKWebView for v1). `dark` selects the simulated appearance; it does
-/// not affect zimZip's own chrome.
+/// not affect zimZip's own chrome. When the Distribution defines
+/// installer pages, they render for real (images scaled to the content
+/// area, text shown inline); paging arrows step through them.
 private struct InstallerSimulation: View {
     let distribution: PkgDistribution
     let title: String
+    let pages: [SimPage]
+    let backgroundImage: NSImage?
     let dark: Bool
 
-    private static let steps = ["Introduction", "Read Me", "Destination",
-                                "Installation Type", "Installation", "Summary"]
+    @State private var page = 0
+
+    private static let fallbackSteps = ["Introduction", "Read Me", "Destination",
+                                        "Installation Type", "Installation", "Summary"]
+
+    private var steps: [String] {
+        pages.isEmpty ? Self.fallbackSteps : pages.map(\.title)
+    }
+
+    private var currentPage: SimPage? {
+        guard !pages.isEmpty, page < pages.count else { return nil }
+        return pages[page]
+    }
 
     private struct Palette {
         var windowFill: Color
@@ -328,6 +456,16 @@ private struct InstallerSimulation: View {
     }
 
     var body: some View {
+        VStack(spacing: 10) {
+            window
+            if !pages.isEmpty {
+                pagingControls
+            }
+        }
+        .onChange(of: pages.count) { _, _ in page = 0 }
+    }
+
+    private var window: some View {
         VStack(spacing: 0) {
             titlebar
             HStack(spacing: 0) {
@@ -350,6 +488,34 @@ private struct InstallerSimulation: View {
         .frame(height: 380)
     }
 
+    private var pagingControls: some View {
+        HStack(spacing: 10) {
+            Button {
+                page = max(0, page - 1)
+            } label: {
+                Image(systemName: "chevron.left")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(page == 0)
+
+            Text("Page \(page + 1) of \(pages.count) · \(steps[page])")
+                .font(.caption)
+                .foregroundStyle(ZimPalette.textSecondary)
+                .frame(minWidth: 150)
+
+            Button {
+                page = min(pages.count - 1, page + 1)
+            } label: {
+                Image(systemName: "chevron.right")
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(page >= pages.count - 1)
+        }
+        .controlSize(.small)
+    }
+
     private var titlebar: some View {
         ZStack {
             HStack(spacing: 6) {
@@ -370,30 +536,102 @@ private struct InstallerSimulation: View {
     }
 
     private var banner: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(Self.steps.enumerated()), id: \.offset) { index, step in
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(index == 0 ? ZimBrand.start : palette.stepInactive.opacity(0.55))
-                        .frame(width: 7, height: 7)
-                    Text(step)
-                        .font(.system(size: 9.5, weight: index == 0 ? .semibold : .regular))
-                        .foregroundStyle(index == 0 ? palette.stepActive : palette.stepInactive)
-                        .lineLimit(1)
-                }
+        ZStack(alignment: .topLeading) {
+            if let backgroundImage {
+                Image(nsImage: backgroundImage)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+                    .overlay(Color.black.opacity(0.28))
+            } else {
+                LinearGradient(colors: [palette.bannerTop, palette.bannerBottom],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
             }
-            Spacer()
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(index == page ? ZimBrand.start : palette.stepInactive.opacity(0.55))
+                            .frame(width: 7, height: 7)
+                        Text(step)
+                            .font(.system(size: 9.5, weight: index == page ? .semibold : .regular))
+                            .foregroundStyle(index == page ? palette.stepActive : palette.stepInactive)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 14)
         }
-        .padding(.horizontal, 10)
-        .padding(.top, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(
-            LinearGradient(colors: [palette.bannerTop, palette.bannerBottom],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-        )
     }
 
+    @ViewBuilder
     private var content: some View {
+        if let currentPage {
+            pageContent(currentPage)
+        } else {
+            syntheticWelcome
+        }
+    }
+
+    @ViewBuilder
+    private func pageContent(_ page: SimPage) -> some View {
+        if let url = page.url {
+            let ext = url.pathExtension.lowercased()
+            if ext == "txt" || ext == "rtf" {
+                ScrollView {
+                    pageTextView(url)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(palette.bodyText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                }
+            } else if let image = NSImage(contentsOf: url) {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(10)
+            } else {
+                missingPage(page)
+            }
+        } else {
+            missingPage(page)
+        }
+    }
+
+    /// RTF is decoded through NSAttributedString so the simulation shows
+    /// the document's text, never its markup.
+    private func pageTextView(_ url: URL) -> Text {
+        let ext = url.pathExtension.lowercased()
+        if ext == "rtf",
+           let attr = try? NSAttributedString(url: url, options: [:], documentAttributes: nil) {
+            return Text(AttributedString(attr))
+        }
+        let raw = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        let plain = raw.replacingOccurrences(of: "\r\n", with: "\n")
+        return Text(plain.isEmpty ? "(empty file)" : plain)
+    }
+
+    private func missingPage(_ page: SimPage) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 18))
+                .foregroundStyle(ZimPalette.warning)
+            Text("\(page.referencedName) is referenced but missing from Resources/")
+                .font(.system(size: 10))
+                .foregroundStyle(palette.bodyText)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(20)
+    }
+
+    private var syntheticWelcome: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Welcome to the \(title) Installer")
                 .font(.system(size: 13, weight: .bold))
@@ -453,18 +691,30 @@ private struct InstallerSimulation: View {
     private var buttonBar: some View {
         HStack {
             Spacer()
-            Text("Go Back")
-                .font(.system(size: 10.5))
-                .foregroundStyle(palette.bodyText)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5)
-                .background(palette.stroke.opacity(0.6), in: Capsule())
-            Text("Continue")
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5)
-                .background(Color(red: 0.227, green: 0.510, blue: 0.965), in: Capsule())
+            Button {
+                page = max(0, page - 1)
+            } label: {
+                Text("Go Back")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(palette.bodyText)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background(palette.stroke.opacity(0.6), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(page == 0)
+            Button {
+                page = min(max(0, pages.count - 1), page + 1)
+            } label: {
+                Text("Continue")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background(Color(red: 0.227, green: 0.510, blue: 0.965), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(pages.isEmpty || page >= pages.count - 1)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

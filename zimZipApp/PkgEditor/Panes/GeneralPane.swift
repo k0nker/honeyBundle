@@ -10,10 +10,6 @@ struct GeneralPane: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if model.packageCount > 1 {
-                    componentChips
-                }
-
                 identityCard
 
                 assetStorageCard
@@ -23,23 +19,6 @@ struct GeneralPane: View {
             .padding(24)
             .frame(maxWidth: 780, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    // MARK: Component scope
-
-    /// Chip row selecting which component the pane shows (plan §6).
-    private var componentChips: some View {
-        HStack(spacing: 6) {
-            let components = model.document?.components ?? []
-            ForEach(components.indices, id: \.self) { index in
-                ZimChip(title: components[index].name,
-                        selected: model.componentScope == index) {
-                    model.componentScope = index
-                    model.payloadSelection = nil
-                    model.scriptSelection = nil
-                }
-            }
         }
     }
 

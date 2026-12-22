@@ -170,6 +170,18 @@ enum ZimPalette {
     static let microLabel = Color(light: Color(red: 0x7A / 255, green: 0x7A / 255, blue: 0x86 / 255),
                                   dark: Color(red: 0xA0 / 255, green: 0xA0 / 255, blue: 0xB0 / 255))
 
+    // MARK: Status tints
+
+    /// Success/valid green (signature state, passing checks).
+    static let success = Color(light: Color(red: 0.035, green: 0.545, blue: 0.353),
+                               dark: Color(red: 0.063, green: 0.725, blue: 0.506))
+    /// Warning amber (unsigned, attention-needed states).
+    static let warning = Color(light: Color(red: 0.686, green: 0.443, blue: 0.0),
+                               dark: Color(red: 0.961, green: 0.620, blue: 0.043))
+    /// Alert pink (pre-flight check badges, destructive hints).
+    static let alert = Color(light: Color(red: 0.780, green: 0.243, blue: 0.463),
+                             dark: Color(red: 0.957, green: 0.443, blue: 0.651))
+
     /// Canvas gradient behind the whole window.
     static var canvas: LinearGradient {
         LinearGradient(colors: [canvasTop, canvasBottom],

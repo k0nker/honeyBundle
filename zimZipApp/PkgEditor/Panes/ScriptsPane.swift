@@ -8,19 +8,52 @@ import AppKit
 struct ScriptsPane: View {
     @Bindable var model: PkgDocumentModel
 
+    /// Well-known component-level installer scripts. Anything else in
+    /// Scripts/ (helper tools, bundled binaries, …) collects under the
+    /// "Other Files" tab.
+    private static let lifecycleScripts: [String] = ["preinstall", "postinstall"]
+    private static let otherTabID = "__other__"
+
+    @State private var helperSelection: String?
+
     private var scripts: [String] { model.scriptNames }
 
-    private var selectedScript: String? {
-        if let selection = model.scriptSelection, scripts.contains(selection) {
-            return selection
+    /// Lifecycle tabs in canonical install order (preinstall runs before
+    /// postinstall), not the directory's alphabetical order.
+    private var lifecycleNames: [String] {
+        Self.lifecycleScripts.filter { scripts.contains($0) }
+    }
+
+    private var otherScripts: [String] {
+        scripts.filter { !Self.lifecycleScripts.contains($0) }
+    }
+
+    private var showsOtherTab: Bool {
+        !otherScripts.isEmpty || model.isEditable
+    }
+
+    /// Resolved tab: a script name, the other-files sentinel, or "" when
+    /// the component has nothing scriptable.
+    private var selectedTabID: String {
+        if let selection = model.scriptSelection {
+            if selection == Self.otherTabID, showsOtherTab { return selection }
+            if scripts.contains(selection) { return selection }
         }
-        return scripts.first
+        return lifecycleNames.first ?? (showsOtherTab ? Self.otherTabID : "")
+    }
+
+    private var selectedScript: String? {
+        scripts.contains(selectedTabID) ? selectedTabID : nil
     }
 
     var body: some View {
         VStack(spacing: 14) {
             tabRow
-            codeCard
+            if selectedTabID == Self.otherTabID {
+                otherFilesView
+            } else {
+                codeCard
+            }
         }
         .padding(.horizontal, 24)
         .padding(.top, 8)
@@ -32,47 +65,70 @@ struct ScriptsPane: View {
 
     private var tabRow: some View {
         HStack(spacing: 10) {
-            if scripts.isEmpty {
+            if scripts.isEmpty && !model.isEditable {
                 Text("No installation scripts in this component.")
                     .font(.callout)
                     .foregroundStyle(ZimPalette.textSecondary)
             } else {
                 ZimBubbleGroup {
-                    ForEach(scripts, id: \.self) { name in
+                    ForEach(lifecycleNames, id: \.self) { name in
                         scriptTab(name)
+                    }
+                    if showsOtherTab {
+                        scriptTab(Self.otherTabID,
+                                  title: otherScripts.isEmpty ? "Other Files" : "Other Files (\(otherScripts.count))",
+                                  systemImage: "folder")
                     }
                 }
                 Spacer()
-                if let selectedScript,
-                   let text = model.scriptText(selectedScript) {
-                    ZimStatusPill(text: scriptSummary(text),
-                                  systemImage: "text.alignleft",
-                                  color: ZimPalette.textSecondary)
-                }
+                statusPill
             }
         }
     }
 
-    private func scriptTab(_ name: String) -> some View {
-        let isSelected = name == selectedScript
+    private func scriptTab(_ id: String, title: String? = nil, systemImage: String? = nil) -> some View {
+        let isSelected = id == selectedTabID
         return Button {
-            model.scriptSelection = name
+            model.scriptSelection = id
+            helperSelection = nil
         } label: {
-            Text(name)
-                .font(.system(size: 12, design: .monospaced)
-                    .weight(isSelected ? .semibold : .regular))
-                .foregroundStyle(isSelected ? .white : ZimPalette.textSecondary)
-                .padding(.horizontal, 13)
-                .padding(.vertical, 5)
-                .background {
-                    if isSelected {
-                        Capsule().fill(ZimBrand.start.opacity(0.85))
-                    }
+            HStack(spacing: 5) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 11))
                 }
-                .contentShape(Capsule())
+                Text(title ?? id)
+                    .font(.system(size: 12, design: .monospaced)
+                        .weight(isSelected ? .semibold : .regular))
+            }
+            .foregroundStyle(isSelected ? .white : ZimPalette.textSecondary)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 5)
+            .background {
+                if isSelected {
+                    Capsule().fill(ZimBrand.start.opacity(0.85))
+                }
+            }
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .zimAnimated(.snappy, value: isSelected)
+    }
+
+    @ViewBuilder
+    private var statusPill: some View {
+        if let text = selectedScript.flatMap({ model.scriptText($0) }) {
+            ZimStatusPill(text: scriptSummary(text),
+                          systemImage: "text.alignleft",
+                          color: ZimPalette.textSecondary)
+        } else if !otherScripts.isEmpty {
+            let missing = otherScripts.filter { !isExecutable($0) }.count
+            ZimStatusPill(text: missing == 0
+                          ? "\(otherScripts.count) helper files • all executable"
+                          : "\(missing) helper file\(missing == 1 ? "" : "s") not executable",
+                          systemImage: missing == 0 ? "checkmark.seal" : "exclamationmark.triangle",
+                          color: missing == 0 ? ZimPalette.textSecondary : .orange)
+        }
     }
 
     private func scriptSummary(_ text: String) -> String {
@@ -152,6 +208,261 @@ struct ScriptsPane: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    // MARK: Other files (Scripts/ helpers)
+
+    private static let helperListWidth: CGFloat = 300
+
+    /// Payload-style layout: file list on the left, content preview (or a
+    /// graceful binary state) on the right. Edit mode adds file mutation.
+    private var otherFilesView: some View {
+        HStack(spacing: 14) {
+            helperListCard
+            helperPreviewCard
+                .frame(maxWidth: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var helperListCard: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Scripts Directory")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Text("\(otherScripts.count)")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(ZimPalette.microLabel)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+
+            Divider()
+
+            if otherScripts.isEmpty {
+                VStack(spacing: 8) {
+                    Spacer()
+                    Image(systemName: "folder")
+                        .font(.system(size: 20))
+                        .foregroundStyle(ZimPalette.textSecondary)
+                    Text(model.isEditable
+                         ? "No helper files yet."
+                         : "Only standard installer scripts present.")
+                        .font(.callout)
+                        .foregroundStyle(ZimPalette.textSecondary)
+                        .multilineTextAlignment(.center)
+                    Spacer()
+                }
+                .padding(.horizontal, 18)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(otherScripts, id: \.self) { name in
+                            helperRow(name)
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                }
+            }
+
+            if model.isEditable {
+                Divider()
+                HStack(spacing: 14) {
+                    editButton("Add", systemImage: "plus", enabled: true) {
+                        addHelperFile()
+                    }
+                    editButton("Remove", systemImage: "trash",
+                               enabled: helperSelection.map(otherScripts.contains) ?? false) {
+                        removeHelperFile()
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+            }
+        }
+        .frame(width: Self.helperListWidth)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .zimCard(cornerRadius: 14)
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(ZimPalette.cardStroke, lineWidth: 1)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func helperRow(_ name: String) -> some View {
+        let isSelected = name == helperSelection
+        let executable = isExecutable(name)
+        return Button {
+            helperSelection = name
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: isTextFile(name) ? "doc.plaintext" : "terminal")
+                    .font(.system(size: 12))
+                    .foregroundStyle(executable || !isTextFile(name)
+                                     ? ZimPalette.textSecondary
+                                     : .orange)
+                Text(name)
+                    .font(.system(size: 11.5, design: .monospaced))
+                    .foregroundStyle(ZimPalette.textPrimary)
+                    .lineLimit(1)
+                Spacer()
+                if !executable && isTextFile(name) {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.orange)
+                }
+                if let size = model.scriptFileSize(name) {
+                    Text(GeneralPane.formatBytes(size))
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(ZimPalette.microLabel)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(ZimBrand.start.opacity(0.22))
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .zimAnimated(.snappy, value: isSelected)
+    }
+
+    @ViewBuilder
+    private var helperPreviewCard: some View {
+        VStack(spacing: 0) {
+            if let name = helperSelection ?? otherScripts.first,
+               otherScripts.contains(name) {
+                if let text = model.scriptText(name) {
+                    scriptView(text)
+                } else {
+                    binaryState(name)
+                }
+            } else {
+                VStack(spacing: 10) {
+                    Image(systemName: "doc.text.magnifyingglass")
+                        .font(.system(size: 22))
+                        .foregroundStyle(ZimPalette.textSecondary)
+                    Text("Select a file to preview")
+                        .font(.callout)
+                        .foregroundStyle(ZimPalette.textSecondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .zimCard(cornerRadius: 14)
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(ZimPalette.cardStroke, lineWidth: 1)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func binaryState(_ name: String) -> some View {
+        VStack(spacing: 10) {
+            Image(systemName: "terminal")
+                .font(.system(size: 22))
+                .foregroundStyle(ZimPalette.textSecondary)
+            Text(name)
+                .font(.system(.headline, design: .monospaced))
+            if let size = model.scriptFileSize(name) {
+                Text(GeneralPane.formatBytes(size))
+                    .font(.callout)
+                    .foregroundStyle(ZimPalette.textSecondary)
+            }
+            Text("Binary or non-text file.")
+                .font(.callout)
+                .foregroundStyle(ZimPalette.textSecondary)
+            if let url = model.scriptFileURL(name) {
+                Button {
+                    model.revealInFinder(fileURL: url)
+                } label: {
+                    Label("Reveal in Finder", systemImage: "folder")
+                        .font(.callout)
+                        .foregroundStyle(ZimPalette.textPrimary)
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(ZimPalette.bubbleFill))
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func editButton(_ title: String, systemImage: String,
+                            enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 11))
+                Text(title)
+                    .font(.callout)
+            }
+            .foregroundStyle(enabled ? ZimPalette.textPrimary : ZimPalette.microLabel)
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .zimAnimated(.snappy, value: enabled)
+    }
+
+    // MARK: Helper file mutations (edit mode only)
+
+    private func addHelperFile() {
+        guard let scriptsDir = model.scopedComponent?.rootURL.appending(path: "Scripts") else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Add"
+        panel.message = "Choose files to add to the Scripts directory"
+        panel.begin { response in
+            guard response == .OK else { return }
+            try? FileManager.default.createDirectory(at: scriptsDir,
+                                                     withIntermediateDirectories: true)
+            for source in panel.urls {
+                let destination = scriptsDir.appendingPathComponent(source.lastPathComponent)
+                try? FileManager.default.removeItem(at: destination)
+                try? FileManager.default.copyItem(at: source, to: destination)
+                // Preserve the source's executable bit — helper tools need
+                // it at build time (see _NonRepoFiles/_Issues.md).
+                let values = try? source.resourceValues(forKeys: [.isExecutableKey])
+                if values?.isExecutable == true {
+                    try? FileManager.default.setAttributes([.posixPermissions: 0o755],
+                                                           ofItemAtPath: destination.path)
+                }
+            }
+            Task { @MainActor in await model.reload() }
+        }
+    }
+
+    private func removeHelperFile() {
+        guard let name = helperSelection,
+              let url = model.scriptFileURL(name) else { return }
+        try? FileManager.default.removeItem(at: url)
+        helperSelection = nil
+        Task { @MainActor in await model.reload() }
+    }
+
+    // MARK: File inspection
+
+    private func isExecutable(_ name: String) -> Bool {
+        guard let url = model.scriptFileURL(name),
+              let values = try? url.resourceValues(forKeys: [.isExecutableKey]) else { return false }
+        return values.isExecutable == true
+    }
+
+    private func isTextFile(_ name: String) -> Bool {
+        model.scriptText(name) != nil
     }
 
     private var emptyState: some View {
