@@ -41,6 +41,9 @@ struct ExploreView: View {
                     statusBar
                 }
         }
+        // Titlebar-less window: content runs to the true top edge so the
+        // sidebar and its divider reach the top (ZimChrome.makeTitlebarLess).
+        .ignoresSafeArea(.container, edges: .top)
         .task { await model.load() }
     }
 

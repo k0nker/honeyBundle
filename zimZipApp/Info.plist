@@ -992,10 +992,7 @@
 				<string>com.k0nker.zimzip.vmdk-image</string>
 				<string>com.k0nker.zimzip.vdi-image</string>
 				<string>com.microsoft.msi-package</string>
-				<string>com.apple.installer-package-archive</string>
-				<string>com.apple.installer-package</string>
 				<string>com.apple.archive</string>
-				<string>com.k0nker.zimzip.package-project</string>
 				<string>com.k0nker.zimzip.wim-image</string>
 				<string>com.k0nker.zimzip.squashfs-image</string>
 				<string>com.k0nker.zimzip.deb-package</string>
@@ -1051,10 +1048,7 @@
 				<string>com.k0nker.zimzip.vmdk-image</string>
 				<string>com.k0nker.zimzip.vdi-image</string>
 				<string>com.microsoft.msi-package</string>
-				<string>com.apple.installer-package-archive</string>
-				<string>com.apple.installer-package</string>
 				<string>com.apple.archive</string>
-				<string>com.k0nker.zimzip.package-project</string>
 				<string>com.k0nker.zimzip.wim-image</string>
 				<string>com.k0nker.zimzip.squashfs-image</string>
 				<string>com.k0nker.zimzip.deb-package</string>
@@ -1110,10 +1104,7 @@
 				<string>com.k0nker.zimzip.vmdk-image</string>
 				<string>com.k0nker.zimzip.vdi-image</string>
 				<string>com.microsoft.msi-package</string>
-				<string>com.apple.installer-package-archive</string>
-				<string>com.apple.installer-package</string>
 				<string>com.apple.archive</string>
-				<string>com.k0nker.zimzip.package-project</string>
 				<string>com.k0nker.zimzip.wim-image</string>
 				<string>com.k0nker.zimzip.squashfs-image</string>
 				<string>com.k0nker.zimzip.deb-package</string>
@@ -1186,10 +1177,7 @@
 				<string>com.k0nker.zimzip.vmdk-image</string>
 				<string>com.k0nker.zimzip.vdi-image</string>
 				<string>com.microsoft.msi-package</string>
-				<string>com.apple.installer-package-archive</string>
-				<string>com.apple.installer-package</string>
 				<string>com.apple.archive</string>
-				<string>com.k0nker.zimzip.package-project</string>
 				<string>com.k0nker.zimzip.wim-image</string>
 				<string>com.k0nker.zimzip.squashfs-image</string>
 				<string>com.k0nker.zimzip.deb-package</string>

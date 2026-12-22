@@ -823,7 +823,10 @@ final class WelcomeModel: ObservableObject {
     func exploreDroppedFiles(_ urls: [URL]) {
         let existing = urls.filter { FileManager.default.fileExists(atPath: $0.path) }
         let archives = existing.filter {
-            ArchiveFormat.format(forFileName: $0.lastPathComponent) != nil
+            // ArchiveFormat knows "pkg", but .pkg files must only open in
+            // the package inspector — never the archive explorer.
+            $0.pathExtension.lowercased() != "pkg"
+                && ArchiveFormat.format(forFileName: $0.lastPathComponent) != nil
         }
         let packages = existing.filter {
             $0.pathExtension.lowercased() == "pkg"
