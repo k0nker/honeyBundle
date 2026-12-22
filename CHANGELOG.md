@@ -43,7 +43,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Settings → General "Show Archive Options" — archive options now always live in the explore sidebar
 - Archive quick actions (Extract Here, Extract per Settings, Extract To, Explore Archive) no longer apply to .pkg, .zimpkg, and package-project files — Inspect Package and Clone Package remain for packages
 
-## [1.1.0-beta.01] - ????-??-??
+## [1.1.0-beta.01] - 2026-12-22
 
 ### Added
 - The package window gets a full UI overhaul with sidebar navigation across panes: General, Payload, Scripts, Requirements, Distribution, Signing, and Build
