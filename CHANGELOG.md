@@ -25,6 +25,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Recent Items column on the Welcome window: filter chips (All / zimPkg / Archives), persisted open history that reopens items in their kind's window, and a drop target for archives, .pkg files, and folders
 - Dropping an archive or .pkg file onto the Welcome window now opens it directly
 - Keyboard shortcuts for the main actions: ⌘1 Open Archive, ⌘2 New Archive, ⌘3 Open Package Project, ⌘4 New Package Project, ⌘5 Explore Package, ⌘6 Clone Package
+- The Live Installer simulation now draws the Distribution's background image across the whole installer window — the way Installer.app does — honoring its `scaling` (`tofit`, `proportional`, or `none`) and `alignment` attributes, and using the `<background-darkAqua>` image in the dark preview
+
+### Fixed
+- Dropping a .pkg on the Welcome window now opens it in the package explorer only — it no longer also tries to open in the archive explorer
 
 ### Changed
 - Explore actions (Extract, New Folder, Add, Export, Save, Reload) move from the titlebar toolbar to an action bar above the file list, styled as bubble button groups
@@ -32,10 +36,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Inline archive-option controls are right-aligned: labels flush-left, dropdowns, steppers, toggles, and text fields flush-right
 - App Icons updated
 - Welcome, explore, and package windows all float their traffic lights over a hidden titlebar; sidebars gained top clearance for the lights
+- Explore and package window content runs to the true top edge: the sidebar and its divider reach the top of the window, and pane content shifts up into the taller drag region
 
 ### Removed
 - The floating Archive Options shelf, the options-shelf toolbar button, the toggle-sidebar toolbar button, and the folder-tree sidebar in the explore window
 - Settings → General "Show Archive Options" — archive options now always live in the explore sidebar
+- Archive quick actions (Extract Here, Extract per Settings, Extract To, Explore Archive) no longer apply to .pkg, .zimpkg, and package-project files — Inspect Package and Clone Package remain for packages
 
 ## [1.1.0-beta.01] - ????-??-??
 
