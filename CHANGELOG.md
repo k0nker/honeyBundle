@@ -2,12 +2,29 @@
 
 All notable changes to this project will be documented in this file.
 
+H3 Headings in order of appearance must be:
+- Added
+- Changed
+- Deprecated
+- Removed
+- Fixed
+- Security
+- Notes
+
+***-beta*** tagged entries get rolled into the next non-beta tagged changed. `[Unreleased]` is kept at the top as the placeholder for the next ***non-beta*** release, capturing the release notes.
+
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-### Changes
+### Changed
 - Modify In Place retains the creation date.
+
+## [1.1.0-beta.01] - ????-??-??
+
+### Changed
+- Modify In Place retains the creation date.
+
 
 ## [1.0.0] - 2026-12-21
 
