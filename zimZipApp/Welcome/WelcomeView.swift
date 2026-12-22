@@ -460,7 +460,7 @@ final class WelcomeModel: ObservableObject {
     func explorePackage() {
         guard let url = PackageProjectFlow.pickPackage(
                 prompt: "Choose a package to inspect.") else { return }
-        reportStatus("Inspecting \(url.lastPathComponent) — the package browser arrives in Milestone 5.")
+        PkgWindowManager.shared.open(url: url)
     }
 
     func clonePackage() {

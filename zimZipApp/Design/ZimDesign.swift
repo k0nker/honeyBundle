@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 // Design language: architecture.md §1.8.
 //
@@ -123,6 +124,131 @@ extension View {
     /// Show `text` in a tooltip-style bubble after hovering for `delay` seconds.
     func zimTooltip(_ text: String, delay: TimeInterval = 1.5) -> some View {
         modifier(ZimTooltipModifier(text: text, delay: delay))
+    }
+}
+
+// MARK: - Package window tokens
+//
+// Design vocabulary for the package window (zimpkg-window-plan.md §2):
+// adaptive canvas/surface palette, the violet brand accent reserved for
+// brand moments, a per-destination hue identity, and the card / well /
+// pill surface modifiers. Hybrid rule (locked): the base surfaces adapt
+// to the appearance; the brand hues stay fixed.
+
+extension Color {
+    /// Adaptive color built from light/dark pairs.
+    init(light: Color, dark: Color) {
+        self = Color(nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            return NSColor(isDark ? dark : light)
+        })
+    }
+}
+
+/// Window canvas, card, and text colors for the package window.
+enum ZimPalette {
+    static let canvasTop = Color(light: Color(nsColor: .windowBackgroundColor),
+                                 dark: Color(red: 0x1E / 255, green: 0x1E / 255, blue: 0x24 / 255))
+    static let canvasBottom = Color(light: Color(nsColor: .underPageBackgroundColor),
+                                    dark: Color(red: 0x18 / 255, green: 0x18 / 255, blue: 0x1D / 255))
+    static let sidebar = Color(light: Color.white.opacity(0.72),
+                               dark: Color(red: 0x25 / 255, green: 0x25 / 255, blue: 0x2D / 255).opacity(0.92))
+    static let cardFill = Color(light: Color.white,
+                                dark: Color(red: 0x24 / 255, green: 0x24 / 255, blue: 0x2C / 255))
+    static let cardStroke = Color(light: Color.black.opacity(0.10),
+                                  dark: Color(red: 0x34 / 255, green: 0x34 / 255, blue: 0x3E / 255))
+    static let wellFill = Color(light: Color.black.opacity(0.045),
+                                dark: Color(red: 0x19 / 255, green: 0x19 / 255, blue: 0x1F / 255))
+    static let wellStroke = Color(light: Color.black.opacity(0.10),
+                                  dark: Color(red: 0x3A / 255, green: 0x3A / 255, blue: 0x46 / 255))
+    static let bubbleFill = Color(light: Color.black.opacity(0.06),
+                                  dark: Color(red: 0x2A / 255, green: 0x2A / 255, blue: 0x34 / 255))
+    static let textPrimary = Color(light: Color(red: 0x26 / 255, green: 0x26 / 255, blue: 0x2E / 255),
+                                   dark: Color(red: 0xE4 / 255, green: 0xE4 / 255, blue: 0xEE / 255))
+    static let textSecondary = Color(light: Color(red: 0x62 / 255, green: 0x62 / 255, blue: 0x6E / 255),
+                                     dark: Color(red: 0x8E / 255, green: 0x8E / 255, blue: 0x9A / 255))
+    static let microLabel = Color(light: Color(red: 0x7A / 255, green: 0x7A / 255, blue: 0x86 / 255),
+                                  dark: Color(red: 0xA0 / 255, green: 0xA0 / 255, blue: 0xB0 / 255))
+
+    /// Canvas gradient behind the whole window.
+    static var canvas: LinearGradient {
+        LinearGradient(colors: [canvasTop, canvasBottom],
+                       startPoint: .top, endPoint: .bottom)
+    }
+}
+
+/// The brand accent (violet). Reserved for primary actions, the identity
+/// tile, the active pipeline node, and other brand moments — never for
+/// general-purpose tinting.
+enum ZimBrand {
+    static let start = Color(red: 0x7C / 255, green: 0x5C / 255, blue: 1.0)
+    static let end = Color(red: 0x5E / 255, green: 0x3B / 255, blue: 0xEE / 255)
+
+    static var gradient: LinearGradient {
+        LinearGradient(colors: [start, end], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+}
+
+/// One hue per sidebar destination (dot + tonal active row).
+enum ZimSectionHue {
+    case general, distribution, payload, scripts, requirements, signing, build
+
+    var color: Color {
+        switch self {
+        case .general: return ZimBrand.start
+        case .distribution: return .blue
+        case .payload: return .green
+        case .scripts: return .orange
+        case .requirements: return .pink
+        case .signing: return .indigo
+        case .build: return .teal
+        }
+    }
+}
+
+extension View {
+    /// Elevated card surface: fill + hairline stroke, continuous rounding.
+    func zimCard(cornerRadius: CGFloat = 14) -> some View {
+        self.background(ZimPalette.cardFill,
+                        in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(ZimPalette.cardStroke, lineWidth: 1)
+            }
+    }
+
+    /// Inset field well: read-only values and text inputs sit in these.
+    func zimWell(cornerRadius: CGFloat = 8) -> some View {
+        self.background(ZimPalette.wellFill,
+                        in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(ZimPalette.wellStroke, lineWidth: 1)
+            }
+    }
+}
+
+extension View {
+    /// ALL-CAPS letterspaced micro-label above a card group.
+    func zimMicroLabelStyle() -> some View {
+        self.font(.system(size: 11, weight: .semibold))
+            .textCase(.uppercase)
+            .tracking(0.5)
+            .foregroundStyle(ZimPalette.microLabel)
+    }
+}
+
+/// Filled brand-gradient capsule button style (primary actions).
+struct ZimPrimaryPillStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .background(ZimBrand.gradient, in: Capsule())
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .zimAnimated(.snappy, value: configuration.isPressed)
     }
 }
 

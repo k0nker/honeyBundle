@@ -1,0 +1,169 @@
+import Foundation
+import ArchiveKit
+
+/// One installable component inside a package: either the whole flat
+/// package, or a single `<name>.pkg/` component of a product package.
+public struct PkgComponent: Sendable {
+    /// Component directory name ("" for a flat package).
+    public let name: String
+    /// Root of the expanded component (contains Payload/, Scripts/, …).
+    public let rootURL: URL
+    public let packageInfo: PkgPackageInfo?
+    public let bomEntries: [BomEntry]
+    /// Names of scripts (preinstall, postinstall, …), sorted.
+    public let scriptNames: [String]
+
+    public func scriptURL(_ name: String) -> URL {
+        rootURL.appending(path: "Scripts").appending(path: name)
+    }
+
+    public func payloadURL(for entry: BomEntry) -> URL {
+        payloadURL(atPath: entry.path)
+    }
+
+    /// On-disk URL of the payload entry at a normalized BOM path.
+    public func payloadURL(atPath path: String) -> URL {
+        rootURL.appending(path: "Payload").appending(path: path)
+    }
+}
+
+/// The full read-only view of a .pkg: signature state, distribution,
+/// components, and their expanded contents.
+///
+/// Loading expands the package with `pkgutil --expand-full` into a
+/// temporary directory owned by the document; call `cleanup()` (or drop
+/// the last reference through `removeExpansion()`) when the browser
+/// closes or reloads.
+public struct PkgDocument: Sendable {
+    public let packageURL: URL
+    public let signature: PkgSignature
+    /// True when the package is a product (Distribution + component pkgs).
+    public let isProduct: Bool
+    public let distribution: PkgDistribution?
+    public let components: [PkgComponent]
+    /// Files at the product root's Resources/ (backgrounds, welcome, …).
+    public let resourceURLs: [URL]
+    /// The expansion directory; nil after `cleanup()`.
+    public private(set) var expansionURL: URL?
+
+    /// Expands and reads the package at `pkgURL`.
+    public static func load(pkgURL: URL,
+                            runner: any ProcessRunning = ProcessRunner()) throws -> PkgDocument {
+        guard pkgURL.pathExtension.lowercased() == "pkg" else {
+            throw PkgError.invalidLayout("not a .pkg file: \(pkgURL.lastPathComponent)")
+        }
+
+        let signature = PkgSignatureChecker.check(pkgURL: pkgURL, runner: runner)
+
+        // pkgutil --expand-full creates the destination directory itself,
+        // so it must not exist beforehand.
+        let tempRoot = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appending(path: "zimzip-expand-\(UUID().uuidString)", directoryHint: .isDirectory)
+        do {
+            try PkgExpander(runner: runner).expand(pkgURL: pkgURL, into: tempRoot)
+            let document = try build(pkgURL: pkgURL, signature: signature, expansionURL: tempRoot)
+            return document
+        } catch {
+            try? FileManager.default.removeItem(at: tempRoot)
+            throw error
+        }
+    }
+
+    private static func build(pkgURL: URL,
+                              signature: PkgSignature,
+                              expansionURL: URL) throws -> PkgDocument {
+        let fileManager = FileManager.default
+        let contents = try fileManager.contentsOfDirectory(at: expansionURL,
+                                                           includingPropertiesForKeys: [.isDirectoryKey])
+
+        // Flat package: Bom or Payload sits at the expansion root.
+        let rootBom = expansionURL.appending(path: "Bom")
+        let rootPayload = expansionURL.appending(path: "Payload")
+        if fileManager.fileExists(atPath: rootPayload.path) || fileManager.fileExists(atPath: rootBom.path) {
+            let component = try loadComponent(name: "", root: expansionURL)
+            return PkgDocument(packageURL: pkgURL,
+                               signature: signature,
+                               isProduct: false,
+                               distribution: nil,
+                               components: [component],
+                               resourceURLs: resourceFiles(in: expansionURL),
+                               expansionURL: expansionURL)
+        }
+
+        // Product package: component subdirectories (plus a Distribution).
+        var componentDirs = contents
+            .filter { url in
+                url.pathExtension.lowercased() == "pkg"
+                    && (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+            }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+
+        // Tolerate product layouts without the .pkg suffix on directories.
+        if componentDirs.isEmpty {
+            componentDirs = contents.filter { url in
+                (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+                    && fileManager.fileExists(atPath: url.appending(path: "Payload").path)
+            }
+        }
+        guard !componentDirs.isEmpty else {
+            throw PkgError.invalidLayout("no package components found under \(expansionURL.path)")
+        }
+
+        let components = try componentDirs.map { dir in
+            try loadComponent(name: dir.deletingPathExtension().lastPathComponent, root: dir)
+        }
+
+        let distributionURL = expansionURL.appending(path: "Distribution")
+        var distribution: PkgDistribution? = nil
+        if let text = try? String(contentsOf: distributionURL, encoding: .utf8) {
+            distribution = PkgDistribution(text: text)
+        }
+
+        return PkgDocument(packageURL: pkgURL,
+                           signature: signature,
+                           isProduct: true,
+                           distribution: distribution,
+                           components: components,
+                           resourceURLs: resourceFiles(in: expansionURL),
+                           expansionURL: expansionURL)
+    }
+
+    private static func loadComponent(name: String, root: URL) throws -> PkgComponent {
+        let packageInfo: PkgPackageInfo? = {
+            let url = root.appending(path: "PackageInfo")
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+            return PkgPackageInfo(text: text)
+        }()
+
+        let bomEntries: [BomEntry] = {
+            let url = root.appending(path: "Bom")
+            guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+            return (try? BomReader.read(bomURL: url)) ?? []
+        }()
+
+        let scriptsURL = root.appending(path: "Scripts")
+        let scriptNames = ((try? FileManager.default.contentsOfDirectory(atPath: scriptsURL.path)) ?? [])
+            .sorted()
+
+        return PkgComponent(name: name,
+                            rootURL: root,
+                            packageInfo: packageInfo,
+                            bomEntries: bomEntries,
+                            scriptNames: scriptNames)
+    }
+
+    private static func resourceFiles(in directory: URL) -> [URL] {
+        let resourcesURL = directory.appending(path: "Resources")
+        guard let urls = try? FileManager.default.contentsOfDirectory(
+                at: resourcesURL,
+                includingPropertiesForKeys: [.isDirectoryKey]) else { return [] }
+        return urls.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    /// Removes the expansion directory. Safe to call more than once.
+    public mutating func cleanup() {
+        guard let expansionURL else { return }
+        try? FileManager.default.removeItem(at: expansionURL)
+        self.expansionURL = nil
+    }
+}

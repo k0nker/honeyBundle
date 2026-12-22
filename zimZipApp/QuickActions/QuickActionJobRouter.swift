@@ -104,7 +104,11 @@ final class QuickActionJobRouter {
             // Plain file URLs (Finder double-click, "Open With…") follow the
             // §1.5 double-click behavior; everything else is unrecognized.
             if url.isFileURL {
-                if ZimZipSettings().doubleClickBehavior == .extract,
+                if url.pathExtension.lowercased() == "pkg" {
+                    // §1.9: .pkg files are not archives; they open in the
+                    // read-only package browser.
+                    PkgWindowManager.shared.open(url: url)
+                } else if ZimZipSettings().doubleClickBehavior == .extract,
                    ArchiveFormat.format(forFileName: url.lastPathComponent) != nil {
                     extractOnDoubleClick(files: [url])
                 } else {
@@ -117,7 +121,6 @@ final class QuickActionJobRouter {
             return
         }
 
-        let names = job.files.map(\.lastPathComponent).joined(separator: ", ")
         switch job.kind {
         case .extractHere:
             extractHere(files: job.files, transient: job.transient)
@@ -135,8 +138,8 @@ final class QuickActionJobRouter {
             openExplore(files: job.files)
             return
         case .inspectPackage:
-            present(title: "Inspect Package",
-                    message: "Inspect \(names). The package browser arrives in Milestone 5.")
+            openPackageBrowser(files: job.files)
+            return
         case .clonePackage:
             clonePackage(files: job.files)
             return
@@ -316,6 +319,20 @@ final class QuickActionJobRouter {
             return
         }
         ExploreWindowManager.shared.open(url: url)
+    }
+
+    // §1.9: the read-only .pkg browser keeps one window per package path.
+    private func openPackageBrowser(files: [URL]) {
+        guard let url = files.first else {
+            present(title: "Inspect Package", message: "No package was selected to inspect.")
+            return
+        }
+        guard url.pathExtension.lowercased() == "pkg" else {
+            present(title: "Inspect Package",
+                    message: "\(url.lastPathComponent) is not a .pkg package.")
+            return
+        }
+        PkgWindowManager.shared.open(url: url)
     }
 
     // "zimZip: Create Archive": stage the selected items and present the
