@@ -1,48 +1,83 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- Transparent foreground icon for macOS Icon Composer (Light & Dark mode ready) -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="1024" height="1024">
+  <!-- Neon cube + Z app icon artwork (from _NonRepoFiles/icon_new.svg mockup).
+       Rendered by icon_render.sh into the AppIcon.icon bundle foreground. -->
+  <defs>
+    <!-- Clip Path Strictly Bound to the Cube's Outer Vertices -->
+    <clipPath id="cubeVertexClip">
+      <polygon points="256,48 438,148 438,364 256,464 74,364 74,148"/>
+    </clipPath>
 
-  <!-- 1. Open Back Interior Cavity (Visible in the 20° crack beneath the lifted back flap) -->
-  <polygon points="512,218 818,344 664,407 358,281" fill="#3B0764" />
+    <!-- Deep Obsidian-Purple Base Fill (Previously on the Squircle) -->
+    <linearGradient id="cubeDarkBase" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#24173D"/>
+      <stop offset="55%" stop-color="#130C24"/>
+      <stop offset="100%" stop-color="#090612"/>
+    </linearGradient>
 
-  <!-- 2. Back-Right Flap Lifted 20° Up From Closed (Hinged along back-right edge 512,212 -> 824,340) -->
-  <polygon points="512,212 824,340 683,342 371,214" fill="#C084FC" />
+    <!-- Ambient Radial Glow Inside the Cube -->
+    <radialGradient id="cubeCoreAura" cx="50%" cy="48%" r="55%">
+      <stop offset="0%" stop-color="#A855F7" stop-opacity="0.52"/>
+      <stop offset="65%" stop-color="#6D28D9" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#090612" stop-opacity="0"/>
+    </radialGradient>
 
-  <!-- 3. Front-Left Lid Flap (Remains flat/closed, separated by a crisp 14px gap) -->
-  <polygon points="348,280 652,405 512,462 208,337" fill="#D8B4FE" />
+    <!-- Translucent Glass Face Shading -->
+    <linearGradient id="topFaceTint" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#D8B4FE" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#9333EA" stop-opacity="0.12"/>
+    </linearGradient>
 
-  <!-- 4. Front-Left Cube Wall (16px horizontal lid gap below the closed front flap) -->
-  <path d="M 204 355 L 503 478 L 503 884 L 228 771 C 213 765 204 750 204 734 Z" fill="#8B5CF6" />
+    <linearGradient id="leftFaceTint" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A855F7" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#4C1D95" stop-opacity="0.45"/>
+    </linearGradient>
 
-  <!-- 5. Front-Right Cube Wall (Darker purple plane + 18px vertical corner gap) -->
-  <path d="M 521 478 L 820 355 L 820 734 C 820 750 811 765 796 771 L 521 884 Z" fill="#6D28D9" />
+    <linearGradient id="rightFaceTint" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#7E22CE" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#2E1065" stop-opacity="0.55"/>
+    </linearGradient>
 
-  <!-- 6. Bold White "Z" Zipper on the Front-Left Face (Skewed to match the isometric wall) -->
-  <!-- Solid White Z Track -->
-  <path d="M 268 464 L 438 534 L 268 682 L 438 752"
-        fill="none"
-        stroke="#FFFFFF"
-        stroke-width="36"
-        stroke-linecap="round"
-        stroke-linejoin="round" />
+    <!-- Neon Tube Glow Filter -->
+    <filter id="neonCubeGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="10" result="outerBlur"/>
+      <feGaussianBlur stdDeviation="3.5" result="innerBlur"/>
+      <feMerge>
+        <feMergeNode in="outerBlur"/>
+        <feMergeNode in="innerBlur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
 
-  <!-- Subtle Purple Zipper Teeth Stitches Inside the White Z -->
-  <path d="M 268 464 L 438 534 L 268 682 L 438 752"
-        fill="none"
-        stroke="#6D28D9"
-        stroke-width="14"
-        stroke-linecap="butt"
-        stroke-linejoin="round"
-        stroke-dasharray="9 11" />
+  <!-- 1. Clipped Dark Purple Backing & Faceted Glass Shading -->
+  <g clip-path="url(#cubeVertexClip)">
+    <!-- Solid Dark Obsidian-Purple Base -->
+    <polygon points="256,48 438,148 438,364 256,464 74,364 74,148" fill="url(#cubeDarkBase)"/>
+    <!-- Center Violet Radial Aura -->
+    <rect x="48" y="48" width="416" height="416" fill="url(#cubeCoreAura)"/>
 
-  <!-- 7. Flat-Vector Zipper Slider & Pull Tab at the bottom of the Z -->
-  <g transform="translate(432, 750)">
-    <!-- Slider Body -->
-    <rect x="-18" y="-22" width="36" height="44" rx="10" fill="#FFFFFF" stroke="#4C1D95" stroke-width="3" />
-    <!-- Slider Inner Bridge -->
-    <rect x="-7" y="-9" width="14" height="18" rx="4" fill="#6D28D9" />
-    <!-- Pull Tab -->
-    <path d="M -13 16 L 13 16 L 17 62 C 18 70 11 76 0 76 C -11 76 -18 70 -17 62 Z" fill="#F8FAFC" stroke="#4C1D95" stroke-width="3" />
-    <!-- Pull Tab Hole -->
-    <rect x="-5" y="46" width="10" height="16" rx="5" fill="#6D28D9" />
+    <!-- Three Isometric Face Tints for 3D Depth -->
+    <polygon points="256,48 438,148 256,248 74,148" fill="url(#topFaceTint)"/>
+    <polygon points="74,148 256,248 256,464 74,364" fill="url(#leftFaceTint)"/>
+    <polygon points="256,248 438,148 438,364 256,464" fill="url(#rightFaceTint)"/>
+  </g>
+
+  <!-- 2. Glowing Neon Outlines & "Z" Emblem -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" filter="url(#neonCubeGlow)">
+    <!-- Outer Cube Perimeter -->
+    <polygon points="256,48 438,148 438,364 256,464 74,364 74,148" stroke="#D946EF" stroke-width="8.5"/>
+
+    <!-- Inner Y Edges -->
+    <polyline points="74,148 256,248 438,148" stroke="#E879F9" stroke-width="7.5"/>
+    <line x1="256" y1="248" x2="256" y2="464" stroke="#A855F7" stroke-width="7.5"/>
+
+    <!-- Glowing "Z" Ribbon on Left Face -->
+    <polyline points="124,226 206,271 124,324 206,369" stroke="#F5D0FE" stroke-width="8.5"/>
+  </g>
+
+  <!-- 3. Crisp White-Hot Neon Core Filaments -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="124,226 206,271 124,324 206,369" stroke="#FFFFFF" stroke-width="3"/>
+    <polyline points="78,148 256,246 434,148" stroke="#FAE8FF" stroke-width="2.5" opacity="0.9"/>
   </g>
 </svg>
