@@ -154,8 +154,10 @@ enum ZimPalette {
                                  dark: Color(red: 0x1E / 255, green: 0x1E / 255, blue: 0x24 / 255))
     static let canvasBottom = Color(light: Color(nsColor: .underPageBackgroundColor),
                                     dark: Color(red: 0x18 / 255, green: 0x18 / 255, blue: 0x1D / 255))
-    static let sidebar = Color(light: Color.white.opacity(0.72),
-                               dark: Color(red: 0x25 / 255, green: 0x25 / 255, blue: 0x2D / 255).opacity(0.92))
+    // Tint laid over a frosted-glass material (zimSidebarBackground); the
+    // opacities are low enough that the blurred backdrop reads through.
+    static let sidebar = Color(light: Color.white.opacity(0.55),
+                               dark: Color(red: 0x25 / 255, green: 0x25 / 255, blue: 0x2D / 255).opacity(0.60))
     static let cardFill = Color(light: Color.white,
                                 dark: Color(red: 0x24 / 255, green: 0x24 / 255, blue: 0x2C / 255))
     static let cardStroke = Color(light: Color.black.opacity(0.10),
@@ -192,6 +194,45 @@ enum ZimPalette {
     static var canvas: LinearGradient {
         LinearGradient(colors: [canvasTop, canvasBottom],
                        startPoint: .top, endPoint: .bottom)
+    }
+
+    /// Faint purple wash over the canvas; light mode only (the dark canvas
+    /// is already tinted, so the dark pair is clear).
+    static var canvasWash: LinearGradient {
+        LinearGradient(
+            colors: [Color(light: ZimBrand.start.opacity(0.10), dark: .clear),
+                     Color(light: ZimBrand.end.opacity(0.05), dark: .clear)],
+            startPoint: .top, endPoint: .bottom)
+    }
+
+    /// Purple radial glow anchored to the window's top-left corner.
+    static var canvasGlow: RadialGradient {
+        RadialGradient(colors: [Color(light: ZimBrand.start.opacity(0.10),
+                                      dark: ZimBrand.start.opacity(0.20)),
+                                .clear],
+                       center: .topLeading, startRadius: 0, endRadius: 460)
+    }
+}
+
+extension View {
+    /// The shared window backdrop: canvas gradient + faint purple wash
+    /// (light mode) + top-left brand glow. Used by the welcome window and
+    /// both explore windows so they read as one family.
+    func zimWindowBackground() -> some View {
+        background {
+            ZimPalette.canvas
+                .overlay(ZimPalette.canvasWash)
+                .overlay(ZimPalette.canvasGlow)
+        }
+    }
+
+    /// Sidebar surface: the palette tint over a frosted-glass material, so
+    /// the window backdrop blurs through instead of reading flat.
+    func zimSidebarBackground() -> some View {
+        background {
+            ZimPalette.sidebar
+                .background(.ultraThinMaterial)
+        }
     }
 }
 

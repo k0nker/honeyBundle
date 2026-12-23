@@ -63,7 +63,7 @@ struct WelcomeView: View {
             recentColumn
                 .frame(width: 292)
         }
-        .background(ZimPalette.canvas)
+        .zimWindowBackground()
         // The traffic lights float over the hero panel; content starts below
         // them (SwiftUI-AppKit-UI-Architecture-Guide.md).
         .ignoresSafeArea(.container, edges: .top)
@@ -128,12 +128,9 @@ struct WelcomeView: View {
 
     private var mainPanel: some View {
         ZStack(alignment: .topLeading) {
-            // Purple radial glow behind the hero (mockup: heroGlow gradient).
-            RadialGradient(colors: [WelcomeTint.glow, .clear],
-                           center: .topLeading,
-                           startRadius: 0, endRadius: 460)
-                .allowsHitTesting(false)
-
+            // The purple hero glow now comes from the shared
+            // zimWindowBackground() backdrop, so the window's corner glow
+            // sits behind the hero without doubling up here.
             VStack(alignment: .leading, spacing: 0) {
                 // Clearance for the floating traffic lights.
                 Color.clear.frame(height: ZimChrome.trafficLightHeight + 10)
@@ -386,7 +383,7 @@ struct WelcomeView: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 14)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(ZimPalette.sidebar)
+        .zimSidebarBackground()
     }
 
     private var dropTargetCard: some View {
@@ -450,9 +447,6 @@ struct WelcomeView: View {
 // stay recognizably theirs in both.
 
 enum WelcomeTint {
-    static let glow = Color(light: ZimBrand.start.opacity(0.10),
-                            dark: ZimBrand.start.opacity(0.20))
-
     static let versionFill = Color(light: ZimBrand.start.opacity(0.12),
                                    dark: Color(red: 0x2D / 255, green: 0x2A / 255, blue: 0x42 / 255))
     static let versionStroke = Color(light: ZimBrand.start.opacity(0.35),

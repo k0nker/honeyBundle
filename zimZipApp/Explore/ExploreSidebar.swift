@@ -29,7 +29,7 @@ struct ExploreSidebar: View {
             Spacer(minLength: 0)
         }
         .frame(width: Self.sidebarWidth)
-        .background(ZimPalette.sidebar)
+        .zimSidebarBackground()
     }
 
     // MARK: Search
