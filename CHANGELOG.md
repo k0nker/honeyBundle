@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [1.1.4-beta.01] - 2026-12-23
+
 ### Added
 - `zimZip: Quick Create Archive` Finder quick action: compresses the selected items straight away using the defaults from a new Settings → Quick Archive pane (format, tool, destination folder, every option for the chosen format×tool pair, and an automatic symlink-policy choice that defaults to retain-as-standard-file)
 - Symlink handling for archive creates: zimZip scans the staged sources before compressing and, for every live symlink found, presents a decision sheet — Remove, Retain as standard file (an empty `<name>_symlink` placeholder), or Pull in as real file or folder contents. Broken links are always skipped since their targets no longer exist

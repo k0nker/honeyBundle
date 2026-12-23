@@ -2,6 +2,36 @@
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
     <channel>
         <item>
+            <title>Version 1.1.4-beta.01</title>
+            <link>https://github.com/k0nker/zimzip/releases/tag/v1.1.4-beta.01</link>
+            <sparkle:version>25</sparkle:version>
+            <sparkle:shortVersionString>1.1.4-beta.01</sparkle:shortVersionString>
+            <sparkle:channel>beta</sparkle:channel>
+            <description><![CDATA[
+        <h2>What's New in v1.1.4-beta.01</h2>
+        <h3>Added</h3>
+        <ul>
+            <li>`zimZip: Quick Create Archive` Finder quick action: compresses the selected items straight away using the defaults from a new Settings → Quick Archive pane (format, tool, destination folder, every option for the chosen format×tool pair, and an automatic symlink-policy choice that defaults to retain-as-standard-file)</li>
+            <li>Symlink handling for archive creates: zimZip scans the staged sources before compressing and, for every live symlink found, presents a decision sheet — Remove, Retain as standard file (an empty `<name>_symlink` placeholder), or Pull in as real file or folder contents. Broken links are always skipped since their targets no longer exist</li>
+            <li>An orange SYMLINKS DETECTED badge in the archive explore window's action bar whenever staged local items contain symlinks: clicking it lists every link (name, target, broken state) in a scrollable popover, and a Show All button jumps the file viewer to the archive root with each link's ancestor folders expanded; symlink rows read SYMLINK in orange in the Kind column</li>
+            <li>A shared progress sheet for archive creates and explore saves: a progress bar with the current file name, done/total counter, elapsed time, and Cancel — with a centered spinner fallback for tools that report no per-file output. Explore's Save now reports progress instead of running silently, and a create or save that finishes with tool warnings says so afterwards</li>
+        </ul>
+        <h3>Changed</h3>
+        <ul>
+            <li>`zimZip: Create Archive`'s Explore route no longer copies anything up front: the chosen files are staged as pending additions inside the explore window (nothing touches disk until Save), and the file list is served from a cached scan so expanding large folders stays instant</li>
+            <li>7-Zip exit status 1 is now treated as a non-fatal warning instead of a failure — the archive is kept when it verifies, and the warning (e.g. `errno=2` on a symlink) is surfaced after the fact</li>
+            <li>7z creates pass `-xr!` exclusion patterns so macOS metadata (`.DS_Store`, `._*` AppleDouble sidecars, `__MACOSX`, `.Spotlight-V100`, `.Trashes`) never lands in the archive</li>
+        </ul>
+        <h3>Fixed</h3>
+        <ul>
+            <li>Windows no longer ambush the user with keyboard focus: AppKit auto-promoted the first focusable control the moment any window (or sheet or popover) became key, drawing the accent-colored focus ring with no user action. Every window now clears the first responder when it comes to the foreground — Tab still re-enables focus — while live text editing is whitelisted so the caret survives app switches. The `.focusable(false)` workarounds sprinkled across the welcome, settings, and symlink-popover UI are removed as a result</li>
+            <li>Quick actions missing or stale in Finder after updates: the build script now always runs an unregister pass (`_Scripts/unregister_zimzip_services.sh`) that clears Launch Services registrations for zimZip before the new build registers, so newly added or renamed services appear right away</li>
+        </ul>
+    ]]></description>
+            <pubDate>Wed, 23 Dec 2026 23:00:38 +0000</pubDate>
+            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v1.1.4-beta.01/zimZip-1.1.4-beta.01.dmg" sparkle:version="25" sparkle:shortVersionString="1.1.4-beta.01" sparkle:edSignature="PoRIEUj18DT4cV/wypZ+Drjp/TC5plPbCtQ2LSgoRT1qBp0xkYm9Z/1tA9pcxCg08LSLB+OBzQ5bkP4rz/gBCQ==" length="4460544" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 1.1.3</title>
             <link>https://github.com/k0nker/zimzip/releases/tag/v1.1.3</link>
             <sparkle:version>24</sparkle:version>
