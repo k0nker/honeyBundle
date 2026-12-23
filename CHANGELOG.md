@@ -31,6 +31,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Builds now strip the x86_64 slices from Sparkle.framework's binaries (the app is Apple silicon-only), which silences macOS 28's "includes a component that will not open" notice about ending Rosetta support
 - The Behavior settings tab is now Archives, and the archive window size setting moved from General into it
 - Package windows open larger by default (1320×860, adjustable in Settings → Packages)
+- Light mode gets a faint purple gradient on the welcome window background, matching dark mode's tinted look
+- Welcome, archive explore, and package explore windows now share one window backdrop — canvas gradient, light-mode purple wash, and the purple corner glow — so they read as one family
+- Sidebars (welcome, archive explore, package explore) are frosted glass: the palette tint now sits over a translucent material, letting the window backdrop blur through
 
 ### Fixed
 - A component's General & Metadata pane no longer shows distribution-wide signing, notices, or receipt data — totals, notices, and receipts are scoped to the selected component

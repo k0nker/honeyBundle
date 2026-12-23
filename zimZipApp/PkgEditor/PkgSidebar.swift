@@ -33,7 +33,7 @@ struct PkgSidebar: View {
             }
         }
         .frame(width: Self.sidebarWidth)
-        .background(ZimPalette.sidebar)
+        .zimSidebarBackground()
     }
 
     // MARK: Search
