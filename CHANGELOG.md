@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - 7z creates pass `-xr!` exclusion patterns so macOS metadata (`.DS_Store`, `._*` AppleDouble sidecars, `__MACOSX`, `.Spotlight-V100`, `.Trashes`) never lands in the archive
 
 ### Fixed
+- Windows no longer ambush the user with keyboard focus: AppKit auto-promoted the first focusable control the moment any window (or sheet or popover) became key, drawing the accent-colored focus ring with no user action. Every window now clears the first responder when it comes to the foreground — Tab still re-enables focus — while live text editing is whitelisted so the caret survives app switches. The `.focusable(false)` workarounds sprinkled across the welcome, settings, and symlink-popover UI are removed as a result
 - Quick actions missing or stale in Finder after updates: the build script now always runs an unregister pass (`_Scripts/unregister_zimzip_services.sh`) that clears Launch Services registrations for zimZip before the new build registers, so newly added or renamed services appear right away
 
 ## [1.1.3] - 2026-12-22

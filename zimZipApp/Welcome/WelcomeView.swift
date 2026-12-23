@@ -315,7 +315,6 @@ struct WelcomeView: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .focusable(false)
             .accessibilityValue(showOnLaunch ? "On" : "Off")
 
             Spacer()
@@ -339,7 +338,6 @@ struct WelcomeView: View {
                     showClearRecentsPrompt = true
                 }
                 .buttonStyle(.plain)
-                .focusable(false)
                 .font(.system(size: 11))
                 .foregroundStyle(ZimPalette.textSecondary)
                 .disabled(recents.items.isEmpty)
@@ -556,7 +554,6 @@ struct WelcomeActionButton: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .focusable(false)
         .background {
             if isPrimary {
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
@@ -636,7 +633,6 @@ struct RecentFilterChip: View {
                 }
         }
         .buttonStyle(.plain)
-        .focusable(false)
         .zimAnimated(.snappy, value: isHovered)
         .onHover { isHovered = $0 }
     }
@@ -680,7 +676,6 @@ struct RecentItemRow: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .focusable(false)
         .zimTooltip(item.url.path)
         .zimAnimated(.snappy, value: isHovered)
         .onHover { isHovered = $0 }

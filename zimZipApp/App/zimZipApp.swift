@@ -268,6 +268,9 @@ struct ZimMainMenuCommands: Commands {
 // mechanism that reaches the Finder context menu on macOS 26+).
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Retained so the focus policy observer lives as long as the delegate.
+    private var focusPolicyObserver: NSObjectProtocol?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Declaring NSServices in Info.plist only makes the menu item appear;
         // the app must also register itself as the services provider so AppKit
@@ -277,7 +280,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.servicesProvider = self
         AppThemeManager.applyStored()
         ToolPathManager.configureAtLaunch()
+        installNoAutoFocusPolicy()
         scheduleWelcomeWindowIfLaunchedAlone()
+    }
+
+    // No window should ambush the user with keyboard focus: AppKit promotes
+    // the first focusable control (or a default button) the moment a window
+    // becomes key — sheets, popovers, and app reactivation included — and
+    // draws the accent-colored focus ring with no user action. Clearing the
+    // first responder every time a window takes key status means focus only
+    // exists where the user deliberately put it with Tab; the system keeps
+    // maintaining focus mechanics, it just never lands anywhere on its own.
+    private func installNoAutoFocusPolicy() {
+        focusPolicyObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didBecomeKeyNotification,
+            object: nil,
+            queue: .main
+        ) { notification in
+            guard let window = notification.object as? NSWindow else { return }
+            // Whitelist live text editing: if the user was typing in a field
+            // when the window lost key status (app switch, sheet, popover),
+            // re-keying must not yank the caret out from under them. Any
+            // other first responder is cleared so focus never lands anywhere
+            // on its own.
+            if window.firstResponder is NSText { return }
+            window.makeFirstResponder(nil)
+        }
     }
 
     // §1.1: the welcome window belongs to launches *alone*. Quick-action and

@@ -216,7 +216,6 @@ struct SymlinkDetectedList: View {
                     .buttonStyle(.plain)
                     .font(.callout.weight(.medium))
                     .foregroundStyle(Color.accentColor)
-                    .focusable(false)
                     .help("Expand the file viewer to show every symlink")
             }
             Text("You will choose how each of these is handled when you "
