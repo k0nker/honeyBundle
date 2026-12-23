@@ -24,18 +24,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - An Entitlements pane (sidebar row appears only when something in the package requests entitlements): distribution-level shows a per-component breakdown, component-level shows that component's own, and flat packages list every entitled executable with each requested entitlement key — read from each executable's code signature via codesign
 - Executables that request entitlements are flagged with an orange key glyph in the Payload & BOM tree, with a native hover tooltip
 - A Packages settings tab (after Archives) with the default package window size, a default signing certificate picker populated from the keychain, and a default identifier domain — build-time preferences for future package work
+- Every settings pane gets a "Reset to Defaults" button pinned to the bottom-right corner that resets the options surfaced in that pane
+- The Tools pane gains a Version column showing each chosen tool's version (the tool's full version line rides along in a hover tooltip), gathered fresh on every re-scan
+- Version probes for The Unarchiver, CABextract, and Brotli, and the probe now scans probe output for the line that actually carries a version number — tools that print a copyright line before the version (Info-ZIP zip) resolve correctly, and usage text from tools without a version flag is never mistaken for one
+- Hover tooltips carry the full text when the package explorer's identity-card name or a Tools-pane binary path is truncated
 
 ### Changed
 - Opening a distribution .pkg now lands on the product-level General & Metadata pane instead of Distribution & UI (reverses the 1.1.1 default — General & Metadata is now the first pane for both flat and distribution packages)
 - Flat packages' General & Metadata gains the same Status & Notices and Provenance & History cards as distributions
 - Builds now strip the x86_64 slices from Sparkle.framework's binaries (the app is Apple silicon-only), which silences macOS 28's "includes a component that will not open" notice about ending Rosetta support
 - The Behavior settings tab is now Archives, and the archive window size setting moved from General into it
-- Package windows open larger by default (1320×860, adjustable in Settings → Packages)
+- The settings window is redone to match the app's unified design: titlebar-less left sidebar navigation with a brand card, frosted sidebar, and a per-pane header with a faint accent rule; ⌘, still opens it
+- Explore and package windows both open at 1200×800 by default (adjustable in Settings); already-remembered window sizes still win until you reset them
+- The package explorer's sidebar search field placeholder is a plain "Search…" — it used to name the pane you were on, which read as a restriction rather than a hint
 - Light mode gets a faint purple gradient on the welcome window background, matching dark mode's tinted look
 - Welcome, archive explore, and package explore windows now share one window backdrop — canvas gradient, light-mode purple wash, and the purple corner glow — so they read as one family
 - Sidebars (welcome, archive explore, package explore) are frosted glass: the palette tint now sits over a translucent material, letting the window backdrop blur through
 
 ### Fixed
+- The settings window no longer pops back up on relaunch when it was open at quit
+- The Packages pane's signing-certificate picker no longer stretches past the settings window when a long certificate name is selected; the open menu still shows full names
 - A component's General & Metadata pane no longer shows distribution-wide signing, notices, or receipt data — totals, notices, and receipts are scoped to the selected component
 
 ## [1.1.2] - 2026-12-22
