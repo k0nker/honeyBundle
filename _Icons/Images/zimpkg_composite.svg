@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="184 96 628 832" width="1024" height="1024">
+  <defs>
+    <!-- Xcode-Style Blue Page Gradient -->
+    <linearGradient id="zpkg-xcodeBluePage" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4FA8FF" />
+      <stop offset="50%" stop-color="#1E73E8" />
+      <stop offset="100%" stop-color="#0D47A1" />
+    </linearGradient>
+
+    <!-- Folded Underside Flap Gradient -->
+    <linearGradient id="zpkg-blueFoldFlap" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#93C5FD" />
+      <stop offset="60%" stop-color="#DBEAFE" />
+      <stop offset="100%" stop-color="#EFF6FF" />
+    </linearGradient>
+
+    <!-- Crisp Rim Highlight -->
+    <linearGradient id="zpkg-bluePageRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#1D4ED8" stop-opacity="0.3" />
+    </linearGradient>
+
+    <!-- Cast Shadow Under the Folded Dog-Ear onto the Page -->
+    <filter id="zpkg-foldDropShadow" x="-30%" y="-20%" width="160%" height="160%">
+      <feDropShadow dx="-8" dy="12" stdDeviation="10" flood-color="#071936" flood-opacity="0.45" />
+    </filter>
+
+  </defs>
+
+  <!-- 1. Blue Xcode-Style Document Sheet with True 45° Folded Corner -->
+  <g>
+    <path d="M 244 96 
+             L 612 96 
+             L 812 296 
+             L 812 868 
+             C 812 901 785 928 752 928 
+             L 244 928 
+             C 211 928 184 901 184 868 
+             L 184 156 
+             C 184 123 211 96 244 96 Z"
+          fill="url(#zpkg-xcodeBluePage)" />
+
+    <path d="M 244 99 
+             L 610 99 
+             L 809 298 
+             L 809 868 
+             C 809 899 783 925 752 925 
+             L 244 925 
+             C 213 925 187 899 187 868 
+             L 187 156 
+             C 187 125 213 99 244 99 Z"
+          fill="none"
+          stroke="url(#zpkg-bluePageRim)"
+          stroke-width="4" />
+  </g>
+
+  <!-- 2. Folded-In Top-Right Dog-Ear Flap -->
+  <g filter="url(#zpkg-foldDropShadow)">
+    <path d="M 612 96 
+             L 612 248 
+             C 612 275 633 296 660 296 
+             L 812 296 Z"
+          fill="url(#zpkg-blueFoldFlap)" />
+    <line x1="612" y1="96" x2="812" y2="296" stroke="#EFF6FF" stroke-width="2.5" stroke-opacity="0.8" />
+  </g>
+
+
+  <!-- App icon nested from icon_app.svg (generated; do not edit) -->
+  <svg x="160.08" y="202.08" width="675.84" height="675.84" viewBox="0 0 512 512">
+  <!-- Neon cube + Z app icon artwork (from _NonRepoFiles/icon_new.svg mockup).
+       Rendered by icon_render.sh into the AppIcon.icon bundle foreground. -->
+  <defs>
+    <!-- Clip Path Strictly Bound to the Cube's Outer Vertices -->
+    <clipPath id="app-cubeVertexClip">
+      <polygon points="256,48 438,148 438,364 256,464 74,364 74,148"/>
+    </clipPath>
+
+    <!-- Deep Obsidian-Purple Base Fill (Previously on the Squircle) -->
+    <linearGradient id="app-cubeDarkBase" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#24173D"/>
+      <stop offset="55%" stop-color="#130C24"/>
+      <stop offset="100%" stop-color="#090612"/>
+    </linearGradient>
+
+    <!-- Ambient Radial Glow Inside the Cube -->
+    <radialGradient id="app-cubeCoreAura" cx="50%" cy="48%" r="55%">
+      <stop offset="0%" stop-color="#A855F7" stop-opacity="0.52"/>
+      <stop offset="65%" stop-color="#6D28D9" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#090612" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Translucent Glass Face Shading -->
+    <linearGradient id="app-topFaceTint" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#D8B4FE" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#9333EA" stop-opacity="0.12"/>
+    </linearGradient>
+
+    <linearGradient id="app-leftFaceTint" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A855F7" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#4C1D95" stop-opacity="0.45"/>
+    </linearGradient>
+
+    <linearGradient id="app-rightFaceTint" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#7E22CE" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#2E1065" stop-opacity="0.55"/>
+    </linearGradient>
+
+    <!-- Neon Tube Glow Filter -->
+    <filter id="app-neonCubeGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="10" result="outerBlur"/>
+      <feGaussianBlur stdDeviation="3.5" result="innerBlur"/>
+      <feMerge>
+        <feMergeNode in="outerBlur"/>
+        <feMergeNode in="innerBlur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- 1. Clipped Dark Purple Backing & Faceted Glass Shading -->
+  <g clip-path="url(#app-cubeVertexClip)">
+    <!-- Solid Dark Obsidian-Purple Base -->
+    <polygon points="256,48 438,148 438,364 256,464 74,364 74,148" fill="url(#app-cubeDarkBase)"/>
+    <!-- Center Violet Radial Aura -->
+    <rect x="48" y="48" width="416" height="416" fill="url(#app-cubeCoreAura)"/>
+
+    <!-- Three Isometric Face Tints for 3D Depth -->
+    <polygon points="256,48 438,148 256,248 74,148" fill="url(#app-topFaceTint)"/>
+    <polygon points="74,148 256,248 256,464 74,364" fill="url(#app-leftFaceTint)"/>
+    <polygon points="256,248 438,148 438,364 256,464" fill="url(#app-rightFaceTint)"/>
+  </g>
+
+  <!-- 2. Glowing Neon Outlines & "Z" Emblem -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" filter="url(#app-neonCubeGlow)">
+    <!-- Outer Cube Perimeter -->
+    <polygon points="256,48 438,148 438,364 256,464 74,364 74,148" stroke="#D946EF" stroke-width="8.5"/>
+
+    <!-- Inner Y Edges -->
+    <polyline points="74,148 256,248 438,148" stroke="#E879F9" stroke-width="7.5"/>
+    <line x1="256" y1="248" x2="256" y2="464" stroke="#A855F7" stroke-width="7.5"/>
+
+    <!-- Glowing "Z" Ribbon on Left Face -->
+    <polyline points="124,226 206,271 124,324 206,369" stroke="#F5D0FE" stroke-width="8.5"/>
+  </g>
+
+  <!-- 3. Crisp White-Hot Neon Core Filaments -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <polyline points="124,226 206,271 124,324 206,369" stroke="#FFFFFF" stroke-width="3"/>
+    <polyline points="78,148 256,246 434,148" stroke="#FAE8FF" stroke-width="2.5" opacity="0.9"/>
+  </g>
+
+  </svg>
+</svg>
