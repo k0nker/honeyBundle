@@ -7,6 +7,7 @@ import ToolRegistry
 /// create: the scan result plus the user's per-link policy choices.
 /// `useSameForAll` collapses every choice into a single picker.
 @Observable
+@MainActor
 final class SymlinkReviewModel: Identifiable {
     let id = UUID()
     let scan: SymlinkScanResult
@@ -29,14 +30,21 @@ final class SymlinkReviewModel: Identifiable {
     /// Binding for one row: follows `samePolicy` while the
     /// "same choice for all" toggle is on, otherwise the per-link value.
     func policyBinding(for link: DiscoveredSymlink) -> Binding<SymlinkPolicy> {
+        // SwiftUI evaluates Binding accessors on the main thread; the
+        // @Sendable closures only need to promise they *could* run
+        // elsewhere, so assumeIsolated bridges the two guarantees.
         Binding(
-            get: { self.useSameForAll ? self.samePolicy
-                                 : (self.policies[link.path] ?? .retainAsFile) },
+            get: { MainActor.assumeIsolated {
+                self.useSameForAll ? self.samePolicy
+                                 : (self.policies[link.path] ?? .retainAsFile)
+            } },
             set: { newValue in
-                if self.useSameForAll {
-                    self.samePolicy = newValue
-                } else {
-                    self.policies[link.path] = newValue
+                MainActor.assumeIsolated {
+                    if self.useSameForAll {
+                        self.samePolicy = newValue
+                    } else {
+                        self.policies[link.path] = newValue
+                    }
                 }
             })
     }
