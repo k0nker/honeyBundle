@@ -225,9 +225,6 @@ final class SettingsModel: ObservableObject {
     @Published var packageIdentifierDomain: String {
         didSet { settings.packageIdentifierDomain = packageIdentifierDomain }
     }
-    @Published var packageInstallDestination: PackageInstallDestination {
-        didSet { settings.packageInstallDestination = packageInstallDestination }
-    }
     /// The unified tool search path (Tools pane → Search paths…). Every
     /// mutation persists, applies to the process environment, and updates
     /// `ToolSearchPath` so discovery and spawned-tool PATH stay in sync.
@@ -264,7 +261,6 @@ final class SettingsModel: ObservableObject {
         packageWindowHeight = Double(settings.packageWindowHeight)
         packageSigningIdentityHash = settings.packageSigningIdentity ?? ""
         packageIdentifierDomain = settings.packageIdentifierDomain
-        packageInstallDestination = settings.packageInstallDestination
         toolSearchPath = ToolPathManager.currentDirectories
         hideWelcomeOnArchiveOpen = settings.hideWelcomeOnArchiveOpen
         showExtractionDetails = settings.showExtractionDetails
@@ -367,10 +363,6 @@ private enum SettingsHelp {
 
     static let signingCertificate = """
     The code-signing certificate zimZip offers by default when building and signing packages. Choose None to sign ad-hoc or pick a certificate at build time.
-    """
-
-    static let installLocation = """
-    Install location prefetched for package builds: let the installer decide per volume, install into the user's home directory, or install system-wide.
     """
 
     static let defaultHandler = """
@@ -706,22 +698,6 @@ struct PackagesSettingsPane: View {
                 SettingsNote(text: """
                 Reverse-DNS prefix suggested for new package identifiers, e.g. “com.example” yields identifiers like com.example.mypackage.
                 """)
-
-                SettingsDivider()
-
-                SettingsRow(label: "Install location") {
-                    Picker("", selection: $model.packageInstallDestination) {
-                        Text("Let the installer decide")
-                            .tag(PackageInstallDestination.automatic)
-                        Text("User's home directory")
-                            .tag(PackageInstallDestination.userHome)
-                        Text("System-wide")
-                            .tag(PackageInstallDestination.root)
-                    }
-                    .pickerStyle(.radioGroup)
-                    .labelsHidden()
-                    .help(SettingsHelp.installLocation)
-                }
             }
         }
         .padding(20)

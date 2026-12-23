@@ -33,16 +33,6 @@ public enum AppTheme: String, Sendable, CaseIterable, Codable {
     case dark
 }
 
-/// Default install location prefetched for package builds.
-public enum PackageInstallDestination: String, Sendable, CaseIterable, Codable {
-    /// Let the installer decide per volume (default).
-    case automatic
-    /// Install into the user's home directory.
-    case userHome
-    /// Install system-wide.
-    case root
-}
-
 /// UserDefaults-backed settings shared between the app and the Quick Action
 /// extension via an App Group.
 ///
@@ -65,7 +55,6 @@ public struct ZimZipSettings: @unchecked Sendable {
         static let packageWindowHeight = "settings.packageWindowHeight"
         static let packageSigningIdentity = "settings.packageSigningIdentity"
         static let packageIdentifierDomain = "settings.packageIdentifierDomain"
-        static let packageInstallDestination = "settings.packageInstallDestination"
         static let theme = "settings.theme"
         static let showWelcomeOnLaunch = "settings.showWelcomeOnLaunch"
         static let hideWelcomeOnArchiveOpen = "settings.hideWelcomeOnArchiveOpen"
@@ -208,18 +197,6 @@ public struct ZimZipSettings: @unchecked Sendable {
     public var packageIdentifierDomain: String {
         get { defaults.string(forKey: Keys.packageIdentifierDomain) ?? "" }
         set { defaults.set(newValue, forKey: Keys.packageIdentifierDomain) }
-    }
-
-    /// Default install location prefetched for package builds.
-    public var packageInstallDestination: PackageInstallDestination {
-        get {
-            guard let raw = defaults.string(forKey: Keys.packageInstallDestination),
-                  let value = PackageInstallDestination(rawValue: raw) else {
-                return .automatic
-            }
-            return value
-        }
-        set { defaults.set(newValue.rawValue, forKey: Keys.packageInstallDestination) }
     }
 
     private let defaults: UserDefaults
@@ -407,7 +384,6 @@ public struct ZimZipSettings: @unchecked Sendable {
         defaults.removeObject(forKey: Keys.packageWindowHeight)
         defaults.removeObject(forKey: Keys.packageSigningIdentity)
         defaults.removeObject(forKey: Keys.packageIdentifierDomain)
-        defaults.removeObject(forKey: Keys.packageInstallDestination)
         defaults.removeObject(forKey: Keys.theme)
         defaults.removeObject(forKey: Keys.showWelcomeOnLaunch)
         defaults.removeObject(forKey: Keys.hideWelcomeOnArchiveOpen)
