@@ -32,11 +32,26 @@ public struct ArchiveRebuildPlan: Sendable {
     }
 }
 
+/// Progress of one archive-create run, parsed from the tool's output while
+/// files are being added. Tools that report nothing simply never call the
+/// progress handler, leaving the UI in its indeterminate style.
+public struct ArchiveWriteProgress: Sendable, Equatable {
+    public let filesDone: Int
+    public let currentFile: String?
+
+    public init(filesDone: Int, currentFile: String? = nil) {
+        self.filesDone = filesDone
+        self.currentFile = currentFile
+    }
+}
+
 /// Errors from applying mutations to an archive.
 public enum ArchiveWriteError: Error, LocalizedError, Equatable {
     case missingSevenZip
     case emptyMutations
     case failed(String)
+    /// The caller's cancellation flag tripped mid-operation.
+    case cancelled
 
     public var errorDescription: String? {
         switch self {
@@ -46,6 +61,8 @@ public enum ArchiveWriteError: Error, LocalizedError, Equatable {
             return "There are no changes to save."
         case .failed(let message):
             return "Could not save the archive: \(message)"
+        case .cancelled:
+            return "The operation was cancelled."
         }
     }
 }
@@ -112,6 +129,13 @@ public struct ArchiveWriter: Sendable {
         }
     }
 
+    /// 7-Zip wildcard patterns matching everything `isMacOSMetadata(name:)`
+    /// matches, for `-xr!` exclusion on the create command.
+    static let macOSMetadataExclusionPatterns: [String] = [
+        ".DS_Store", "._*", "__MACOSX", ".Spotlight-V100", ".Trashes",
+        ".fseventsd", ".TemporaryItems", ".apdisk"
+    ]
+
     /// Recursively removes macOS metadata from a staging directory.
     ///
     /// Uses POSIX `opendir`/`readdir` rather than `FileManager`: Foundation
@@ -166,6 +190,15 @@ public struct ArchiveWriter: Sendable {
     ///     honored for formats 7z can edit in place (see
     ///     `canModifyInPlace`); a "Save As" destination or a rebuild plan
     ///     takes precedence, and tar variants throw.
+    ///   - symlinkPolicies: per-symlink decisions keyed by absolute source
+    ///     path (from `SymlinkScanner.scan`). When non-nil, the caller has
+    ///     scanned the sources: the no-staging fast path is disabled and
+    ///     staged copies honor the policies (broken links are skipped).
+    ///     Links missing from the dictionary default to `.retainAsFile`.
+    ///   - onProgress: called from the tool's output-reading thread as
+    ///     files are added (7-Zip and Info-ZIP report per-file lines).
+    ///   - onWarning: called when a tool finished with a non-fatal warning
+    ///     exit (7-Zip exit 1) but the result still verified.
     /// - Returns: the URL of the saved archive.
     @discardableResult
     public func apply(mutations: [ArchiveMutation],
@@ -173,7 +206,11 @@ public struct ArchiveWriter: Sendable {
                       destinationURL: URL? = nil,
                       rebuildPlan: ArchiveRebuildPlan? = nil,
                       sourcePassword: String? = nil,
-                      inPlace: Bool = false) throws -> URL {
+                      inPlace: Bool = false,
+                      symlinkPolicies: [String: SymlinkPolicy]? = nil,
+                      onProgress: (@Sendable (ArchiveWriteProgress) -> Void)? = nil,
+                      onWarning: (@Sendable (String) -> Void)? = nil,
+                      shouldCancel: @escaping @Sendable () -> Bool = { false }) throws -> URL {
         guard !mutations.isEmpty || rebuildPlan != nil else {
             throw ArchiveWriteError.emptyMutations
         }
@@ -207,7 +244,11 @@ public struct ArchiveWriter: Sendable {
                                            destinationURL: destinationURL,
                                            plan: rebuildPlan,
                                            workDir: workDir,
-                                           sourcePassword: sourcePassword)
+                                           sourcePassword: sourcePassword,
+                                           symlinkPolicies: symlinkPolicies,
+                                           onProgress: onProgress,
+                                           onWarning: onWarning,
+                                           shouldCancel: shouldCancel)
             return try placeResult(workingCopy: rebuilt,
                                    originalURL: archiveURL,
                                    destinationURL: destinationURL)
@@ -364,7 +405,11 @@ public struct ArchiveWriter: Sendable {
                               destinationURL: URL?,
                               plan: ArchiveRebuildPlan,
                               workDir: URL,
-                              sourcePassword: String?) throws -> URL {
+                              sourcePassword: String?,
+                              symlinkPolicies: [String: SymlinkPolicy]? = nil,
+                              onProgress: (@Sendable (ArchiveWriteProgress) -> Void)? = nil,
+                              onWarning: (@Sendable (String) -> Void)? = nil,
+                              shouldCancel: @escaping @Sendable () -> Bool = { false }) throws -> URL {
         let fileManager = FileManager.default
 
         // D3: a format change can never replace the original file — its
@@ -417,7 +462,8 @@ public struct ArchiveWriter: Sendable {
             do {
                 let extract = try runner.run(executable: extractArguments.executable,
                                              arguments: extractArguments.args,
-                                             timeout: .seconds(600))
+                                             timeout: .seconds(600),
+                                             shouldCancel: shouldCancel)
                 guard extract.succeeded else {
                     throw ArchiveWriteError.failed(
                         "could not unpack '\(archiveURL.lastPathComponent)': "
@@ -432,19 +478,43 @@ public struct ArchiveWriter: Sendable {
             }
         }
 
-        for mutation in mutations {
-            try applyMutationToStaging(mutation, stagingDir: stagingDir)
-        }
+        // Fast path: hand the original sources straight to 7-Zip instead
+        // of copying them into staging first — for large selections the
+        // copy doubles the disk writes for nothing. Only when every
+        // condition holds; anything else falls back to staging. A scanned
+        // source tree (symlinkPolicies != nil) always takes the staging
+        // path: the policies may transform links, and 7-Zip would trip
+        // over broken ones on its own.
+        let directInputs = symlinkPolicies == nil
+            ? Self.directAddInputs(
+                mutations,
+                isNewArchive: !fileManager.fileExists(atPath: archiveURL.path),
+                toolID: plan.tool.id)
+            : nil
 
-        // Strip macOS metadata (Settings → Archives) — from whatever the
-        // original archive carried in and whatever was just added.
-        try pruneMacOSMetadata(in: stagingDir)
+        if directInputs == nil {
+            for mutation in mutations {
+                try applyMutationToStaging(mutation,
+                                           stagingDir: stagingDir,
+                                           symlinkPolicies: symlinkPolicies)
+            }
+
+            // Strip macOS metadata (Settings → Archives) — from whatever
+            // the original archive carried in and whatever was just added.
+            // On the fast path the same strip happens as 7-Zip exclusion
+            // patterns instead (the sources are never copied).
+            try pruneMacOSMetadata(in: stagingDir)
+        }
 
         let rebuilt = try recreateArchive(plan: plan,
                                           stagingDir: stagingDir,
                                           workDir: workDir,
                                           outputName: destinationURL?.lastPathComponent
-                                              ?? archiveURL.lastPathComponent)
+                                              ?? archiveURL.lastPathComponent,
+                                          directInputs: directInputs,
+                                          onProgress: onProgress,
+                                          onWarning: onWarning,
+                                          shouldCancel: shouldCancel)
         do {
             _ = try ArchiveLister().list(rebuilt,
                                          password: plan.options.password)
@@ -466,6 +536,31 @@ public struct ArchiveWriter: Sendable {
         return rebuilt
     }
 
+    /// Source paths for the no-staging fast path, or nil when any fast-path
+    /// condition fails. Eligible: a brand-new archive (nothing to extract),
+    /// built only by adds that place each source at the archive's top level
+    /// under its own name (7z stores absolute inputs by their base name),
+    /// and with 7-Zip — the other tools' path handling of absolute inputs
+    /// is not uniform enough to trust. A requested macOS-metadata strip is
+    /// compatible: the strip becomes 7-Zip `-xr!` exclusion patterns on the
+    /// create command instead of a staged pruning pass.
+    private static func directAddInputs(_ mutations: [ArchiveMutation],
+                                        isNewArchive: Bool,
+                                        toolID: String) -> [String]? {
+        guard isNewArchive,
+              toolID == ToolCatalog.sevenZip.id else { return nil }
+        guard !mutations.isEmpty else { return nil }
+        var seen = Set<String>()
+        var paths: [String] = []
+        for mutation in mutations {
+            guard case .add(let source, let target) = mutation,
+                  target == (source.path as NSString).lastPathComponent,
+                  seen.insert(target).inserted else { return nil }
+            paths.append(source.path)
+        }
+        return paths
+    }
+
     /// Creates the new archive from the staging directory using the plan's
     /// tool and options. Dedicated stream compressors (gzip, bzip2, …)
     /// only compress a single file, so they require a single-entry
@@ -473,10 +568,21 @@ public struct ArchiveWriter: Sendable {
     private func recreateArchive(plan: ArchiveRebuildPlan,
                                  stagingDir: URL,
                                  workDir: URL,
-                                 outputName: String) throws -> URL {
+                                 outputName: String,
+                                 directInputs: [String]? = nil,
+                                 onProgress: (@Sendable (ArchiveWriteProgress) -> Void)? = nil,
+                                 onWarning: (@Sendable (String) -> Void)? = nil,
+                                 shouldCancel: @escaping @Sendable () -> Bool = { false }) throws -> URL {
         let fileManager = FileManager.default
-        let topLevelNames = try fileManager
-            .contentsOfDirectory(atPath: stagingDir.path).sorted()
+        // directInputs carries absolute source paths (the no-staging fast
+        // path); otherwise the staged tree's top level is the input list.
+        let topLevelNames: [String]
+        if let directInputs {
+            topLevelNames = directInputs
+        } else {
+            topLevelNames = try fileManager
+                .contentsOfDirectory(atPath: stagingDir.path).sorted()
+        }
         guard !topLevelNames.isEmpty else {
             throw ArchiveWriteError.failed(
                 "The archive is empty — there is nothing to rebuild.")
@@ -489,18 +595,52 @@ public struct ArchiveWriter: Sendable {
         }
         switch plan.tool.id {
         case ToolCatalog.sevenZip.id:
+            var extraSwitches: [String] = []
+            // The macOS-metadata strip rides along as 7-Zip exclusion
+            // patterns — required on the no-staging fast path (the sources
+            // are never copied, so there is nothing to prune) and equally
+            // valid on the staged path.
+            if stripMacOSFiles {
+                extraSwitches.append(contentsOf:
+                    Self.macOSMetadataExclusionPatterns.map { "-xr!" + $0 })
+            }
+            for pattern in plan.options.excludedPaths where !pattern.isEmpty {
+                extraSwitches.append("-xr!" + pattern)
+            }
+            if onProgress != nil {
+                // -bb3 makes 7-Zip print one "+ <path>" line per stored
+                // file — the feed for create progress.
+                extraSwitches.append("-bb3")
+            }
             guard let arguments = ArchiveOptionCommand.sevenZipArguments(
                     format: plan.targetFormat,
                     output: output.path,
                     inputs: topLevelNames,
-                    options: plan.options) else {
+                    options: plan.options,
+                    extraSwitches: extraSwitches) else {
                 throw ArchiveWriteError.failed(
                     "\(plan.tool.displayName) cannot create "
                     + plan.targetFormat.displayName + " archives.")
             }
-            try runTool(path: installed.path, arguments: arguments,
-                        currentDirectory: stagingDir,
-                        action: "re-create '\(outputName)'")
+            let parser = onProgress.map { CreateOutputParser(report: $0) }
+            let result = try runTool(
+                path: installed.path, arguments: arguments,
+                currentDirectory: stagingDir,
+                action: "re-create '\(outputName)'",
+                toleratedExitCodes: [1],
+                onTextLine: parser == nil
+                    ? nil
+                    : { line in parser?.consume(line) },
+                shouldCancel: shouldCancel)
+            if result.exitCode != 0 {
+                // 7-Zip exited with a non-fatal warning (exit 1), e.g. an
+                // entry it could not read. The read-back verification in
+                // applyRebuild is the real gate; surface the text instead.
+                let detail = result.errorText.trimmedTail
+                onWarning?("7-Zip reported warnings while re-creating "
+                    + "'\(outputName)'"
+                    + (detail.isEmpty ? "." : ": " + detail))
+            }
         case ToolCatalog.zip.id:
             guard let arguments = ArchiveOptionCommand.infoZipArguments(
                     output: output.path,
@@ -510,9 +650,14 @@ public struct ArchiveWriter: Sendable {
                     "\(plan.tool.displayName) cannot create "
                     + plan.targetFormat.displayName + " archives.")
             }
+            let parser = onProgress.map { CreateOutputParser(report: $0) }
             try runTool(path: installed.path, arguments: arguments,
                         currentDirectory: stagingDir,
-                        action: "re-create '\(outputName)'")
+                        action: "re-create '\(outputName)'",
+                        onTextLine: parser == nil
+                            ? nil
+                            : { line in parser?.consume(line) },
+                        shouldCancel: shouldCancel)
         case ToolCatalog.ditto.id:
             guard let arguments = ArchiveOptionCommand.dittoZipArguments(
                     output: output.path,
@@ -524,7 +669,8 @@ public struct ArchiveWriter: Sendable {
             }
             try runTool(path: installed.path, arguments: arguments,
                         currentDirectory: stagingDir,
-                        action: "re-create '\(outputName)'")
+                        action: "re-create '\(outputName)'",
+                        shouldCancel: shouldCancel)
         case ToolCatalog.libarchive.id:
             let arguments: [String]? = {
                 switch plan.targetFormat {
@@ -566,7 +712,8 @@ public struct ArchiveWriter: Sendable {
             }
             try runTool(path: installed.path, arguments: arguments,
                         currentDirectory: stagingDir,
-                        action: "re-create '\(outputName)'")
+                        action: "re-create '\(outputName)'",
+                        shouldCancel: shouldCancel)
         case ToolCatalog.xorriso.id:
             guard let arguments = ArchiveOptionCommand.xorrisoArguments(
                     format: plan.targetFormat,
@@ -579,7 +726,8 @@ public struct ArchiveWriter: Sendable {
             }
             try runTool(path: installed.path, arguments: arguments,
                         currentDirectory: stagingDir,
-                        action: "re-create '\(outputName)'")
+                        action: "re-create '\(outputName)'",
+                        shouldCancel: shouldCancel)
         case ToolCatalog.cpio.id:
             // bsdcpio does not recurse into directory arguments; bsdtar
             // writes cpio dialects recursively (see cpioArguments).
@@ -595,7 +743,8 @@ public struct ArchiveWriter: Sendable {
             }
             try runTool(path: tar.path, arguments: arguments,
                         currentDirectory: stagingDir,
-                        action: "re-create '\(outputName)'")
+                        action: "re-create '\(outputName)'",
+                        shouldCancel: shouldCancel)
         case ToolCatalog.ar.id:
             guard let arguments = ArchiveOptionCommand.arArguments(
                     output: output.path,
@@ -607,7 +756,8 @@ public struct ArchiveWriter: Sendable {
             }
             try runTool(path: installed.path, arguments: arguments,
                         currentDirectory: stagingDir,
-                        action: "re-create '\(outputName)'")
+                        action: "re-create '\(outputName)'",
+                        shouldCancel: shouldCancel)
         case ToolCatalog.aa.id:
             guard let arguments = ArchiveOptionCommand.aaArguments(
                     format: plan.targetFormat,
@@ -620,7 +770,8 @@ public struct ArchiveWriter: Sendable {
             }
             try runTool(path: installed.path, arguments: arguments,
                         currentDirectory: stagingDir,
-                        action: "re-create '\(outputName)'")
+                        action: "re-create '\(outputName)'",
+                        shouldCancel: shouldCancel)
         case ToolCatalog.mksquashfs.id:
             guard let arguments = ArchiveOptionCommand.squashfsArguments(
                     format: plan.targetFormat,
@@ -633,7 +784,8 @@ public struct ArchiveWriter: Sendable {
             }
             try runTool(path: installed.path, arguments: arguments,
                         currentDirectory: workDir,
-                        action: "re-create '\(outputName)'")
+                        action: "re-create '\(outputName)'",
+                        shouldCancel: shouldCancel)
         case ToolCatalog.wimlib.id:
             guard let arguments = ArchiveOptionCommand.wimArguments(
                     format: plan.targetFormat,
@@ -646,7 +798,8 @@ public struct ArchiveWriter: Sendable {
             }
             try runTool(path: installed.path, arguments: arguments,
                         currentDirectory: workDir,
-                        action: "re-create '\(outputName)'")
+                        action: "re-create '\(outputName)'",
+                        shouldCancel: shouldCancel)
         default:
             // Dedicated stream compressor: compress the single entry.
             guard topLevelNames.count == 1 else {
@@ -655,7 +808,8 @@ public struct ArchiveWriter: Sendable {
                     + "multi-entry archive needs a tar.* or container "
                     + "format. Pick one of those instead.")
             }
-            let input = stagingDir.appendingPathComponent(topLevelNames[0]).path
+            let input = directInputs?.first
+                ?? stagingDir.appendingPathComponent(topLevelNames[0]).path
             guard let arguments = ArchiveOptionCommand.streamArguments(
                     format: plan.targetFormat,
                     toolID: plan.tool.id,
@@ -669,7 +823,8 @@ public struct ArchiveWriter: Sendable {
                 let result = try runner.run(executable: installed.path,
                                             arguments: arguments,
                                             currentDirectory: stagingDir.path,
-                                            timeout: .seconds(600))
+                                            timeout: nil,
+                                            shouldCancel: shouldCancel)
                 guard result.succeeded else {
                     throw ArchiveWriteError.failed(
                         "re-create '\(outputName)': "
@@ -678,6 +833,10 @@ public struct ArchiveWriter: Sendable {
                 try result.standardOutput.write(to: output)
             } catch let error as ArchiveWriteError {
                 throw error
+            } catch let error as ProcessRunnerError {
+                if case .cancelled = error { throw ArchiveWriteError.cancelled }
+                throw ArchiveWriteError.failed(
+                    "re-create '\(outputName)': \(error.localizedDescription)")
             } catch {
                 throw ArchiveWriteError.failed(
                     "re-create '\(outputName)': \(error.localizedDescription)")
@@ -686,23 +845,99 @@ public struct ArchiveWriter: Sendable {
         return output
     }
 
+    @discardableResult
     private func runTool(path: String,
                          arguments: [String],
                          currentDirectory: URL,
-                         action: String) throws {
+                         action: String,
+                         toleratedExitCodes: Set<Int> = [],
+                         onTextLine: ((String) -> Void)? = nil,
+                         shouldCancel: @escaping @Sendable () -> Bool = { false }) throws -> ProcessResult {
         let result: ProcessResult
         do {
-            result = try runner.run(executable: path,
-                                    arguments: arguments,
-                                    currentDirectory: currentDirectory.path,
-                                    timeout: .seconds(600))
+            // Archive creation has no sensible time ceiling — a large tree
+            // can legitimately run for many minutes. Cancellation is the
+            // user's job (the progress UI's Cancel button).
+            if let onTextLine {
+                // Streaming feed (create progress parsing). A non-zero
+                // exit is not an error here either — inspect the result.
+                let streaming = try runner.runStreaming(
+                    executable: path,
+                    arguments: arguments,
+                    currentDirectory: currentDirectory.path,
+                    timeout: nil,
+                    streamStderr: true,
+                    onText: onTextLine,
+                    shouldCancel: shouldCancel)
+                if streaming.cancelledByCaller {
+                    throw ArchiveWriteError.cancelled
+                }
+                result = streaming.result
+            } else {
+                result = try runner.run(executable: path,
+                                        arguments: arguments,
+                                        currentDirectory: currentDirectory.path,
+                                        timeout: nil,
+                                        shouldCancel: shouldCancel)
+            }
+        } catch let error as ProcessRunnerError {
+            if case .cancelled = error { throw ArchiveWriteError.cancelled }
+            throw ArchiveWriteError.failed("\(action): \(error.localizedDescription)")
+        } catch let error as ArchiveWriteError {
+            throw error
         } catch {
             throw ArchiveWriteError.failed("\(action): \(error.localizedDescription)")
+        }
+        if result.exitCode != 0,
+           toleratedExitCodes.contains(Int(result.exitCode)) {
+            return result
         }
         guard result.succeeded else {
             throw ArchiveWriteError.failed(
                 "\(action): the tool failed (exit \(result.exitCode)) "
                 + result.errorText.trimmedTail)
+        }
+        return result
+    }
+
+    // MARK: - Create output parsing
+
+    /// Parses create-command output lines, feeding per-file progress to
+    /// `report`. 7-Zip (with `-bb3`) prints one `+ <path>` line per stored
+    /// file; Info-ZIP's zip prints `  adding: <path> (deflated N%)`.
+    /// Instances are only touched from the process runner's single
+    /// output-reading thread, hence the unchecked Sendable conformance.
+    fileprivate final class CreateOutputParser: @unchecked Sendable {
+        private let report: @Sendable (ArchiveWriteProgress) -> Void
+        private var filesDone = 0
+
+        init(report: @escaping @Sendable (ArchiveWriteProgress) -> Void) {
+            self.report = report
+        }
+
+        func consume(_ rawLine: String) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("+ ") {
+                reportFile(String(line.dropFirst(2)))
+                return
+            }
+            if line.hasPrefix("adding: ") {
+                var name = String(line.dropFirst("adding: ".count))
+                // Strip the trailing " (deflated 62%)"-style status.
+                for status in [" (deflated", " (stored", " (unchanged"] {
+                    if let range = name.range(of: status) {
+                        name = String(name[..<range.lowerBound])
+                    }
+                }
+                if !name.isEmpty, !name.hasSuffix("/") {
+                    reportFile(name)
+                }
+            }
+        }
+
+        private func reportFile(_ name: String) {
+            filesDone += 1
+            report(ArchiveWriteProgress(filesDone: filesDone, currentFile: name))
         }
     }
 
@@ -783,7 +1018,8 @@ public struct ArchiveWriter: Sendable {
 
     /// Applies one mutation directly against the unpacked staging directory.
     private func applyMutationToStaging(_ mutation: ArchiveMutation,
-                                        stagingDir: URL) throws {
+                                        stagingDir: URL,
+                                        symlinkPolicies: [String: SymlinkPolicy]? = nil) throws {
         let fileManager = FileManager.default
         switch mutation {
         case .remove(let targetPath):
@@ -812,7 +1048,17 @@ public struct ArchiveWriter: Sendable {
             try fileManager.createDirectory(
                 at: destination.deletingLastPathComponent(),
                 withIntermediateDirectories: true)
-            try fileManager.copyItem(at: sourceURL, to: destination)
+            if let symlinkPolicies {
+                // Scanned sources: honor the per-link decisions while
+                // copying (broken links are skipped by the copy itself).
+                var cycleGuard = Set<String>()
+                try StagingCopy.copy(source: sourceURL,
+                                     destination: destination,
+                                     policies: symlinkPolicies,
+                                     cycleGuard: &cycleGuard)
+            } else {
+                try fileManager.copyItem(at: sourceURL, to: destination)
+            }
         case .createFolder(let targetPath):
             try fileManager.createDirectory(
                 at: stagingDir.appendingPathComponent(targetPath),

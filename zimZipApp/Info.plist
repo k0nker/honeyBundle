@@ -1130,6 +1130,23 @@
 			<key>NSMenuItem</key>
 			<dict>
 				<key>default</key>
+				<string>zimZip: Quick Create Archive</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>zimZipQuickCreateArchive</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendFileTypes</key>
+			<array>
+				<string>public.item</string>
+			</array>
+			<key>NSServiceDescription</key>
+			<string>Compress the selected items using your Quick Archive defaults.</string>
+		</dict>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
 				<string>zimZip: Explore Archive</string>
 			</dict>
 			<key>NSMessage</key>

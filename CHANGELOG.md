@@ -15,6 +15,22 @@ H3 Headings in order of appearance must be:
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased]
+
+### Added
+- `zimZip: Quick Create Archive` Finder quick action: compresses the selected items straight away using the defaults from a new Settings → Quick Archive pane (format, tool, destination folder, every option for the chosen format×tool pair, and an automatic symlink-policy choice that defaults to retain-as-standard-file)
+- Symlink handling for archive creates: zimZip scans the staged sources before compressing and, for every live symlink found, presents a decision sheet — Remove, Retain as standard file (an empty `<name>_symlink` placeholder), or Pull in as real file or folder contents. Broken links are always skipped since their targets no longer exist
+- An orange SYMLINKS DETECTED badge in the archive explore window's action bar whenever staged local items contain symlinks: clicking it lists every link (name, target, broken state) in a scrollable popover, and a Show All button jumps the file viewer to the archive root with each link's ancestor folders expanded; symlink rows read SYMLINK in orange in the Kind column
+- A shared progress sheet for archive creates and explore saves: a progress bar with the current file name, done/total counter, elapsed time, and Cancel — with a centered spinner fallback for tools that report no per-file output. Explore's Save now reports progress instead of running silently, and a create or save that finishes with tool warnings says so afterwards
+
+### Changed
+- `zimZip: Create Archive`'s Explore route no longer copies anything up front: the chosen files are staged as pending additions inside the explore window (nothing touches disk until Save), and the file list is served from a cached scan so expanding large folders stays instant
+- 7-Zip exit status 1 is now treated as a non-fatal warning instead of a failure — the archive is kept when it verifies, and the warning (e.g. `errno=2` on a symlink) is surfaced after the fact
+- 7z creates pass `-xr!` exclusion patterns so macOS metadata (`.DS_Store`, `._*` AppleDouble sidecars, `__MACOSX`, `.Spotlight-V100`, `.Trashes`) never lands in the archive
+
+### Fixed
+- Quick actions missing or stale in Finder after updates: the build script now always runs an unregister pass (`_Scripts/unregister_zimzip_services.sh`) that clears Launch Services registrations for zimZip before the new build registers, so newly added or renamed services appear right away
+
 ## [1.1.3] - 2026-12-22
 
 ### Added

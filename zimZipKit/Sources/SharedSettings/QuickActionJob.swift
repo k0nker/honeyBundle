@@ -13,6 +13,10 @@ public enum QuickActionKind: String, Sendable, CaseIterable, Codable {
     case inspectPackage
     /// Clone an existing .pkg into a new .zimpkg project (§1.9).
     case clonePackage
+    /// Build an archive directly from the Settings → Quick Archive
+    /// defaults ("zimZip: Quick Create Archive") — no dialogs, no windows
+    /// beyond the progress panel.
+    case quickCreateArchive
 }
 
 /// A job handed from the sandboxed Quick Action extension to the main app

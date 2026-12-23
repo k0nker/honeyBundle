@@ -75,7 +75,7 @@ public enum PkgSignatureChecker {
                                         arguments: ["--check-signature", pkgURL.path],
                                         currentDirectory: nil,
                                         environment: nil,
-                                        timeout: .seconds(120), standardInput: nil)
+                                        timeout: .seconds(120), standardInput: nil, shouldCancel: { false })
             let text = result.outputText + result.errorText
             return parse(text: text, exitCode: result.exitCode)
         } catch {

@@ -784,6 +784,20 @@ final class WelcomeModel: ObservableObject {
     /// quick action; empty when the sheet is opened from the welcome window.
     @Published var stagedFiles: [URL] = []
 
+    /// State of a direct "Create" run (no builder window): the sheet swaps
+    /// its form for a compact progress panel while the build runs.
+    @Published private(set) var createRunPhase: CreateRunPhase = .idle
+    /// Symlink decisions collected during `.symlinkReview`, before the run
+    /// starts. Nil at every other phase.
+    @Published var symlinkReview: SymlinkReviewModel?
+    /// Live progress of the running create. The pre-create scan supplies
+    /// the denominator so the bar is determinate whenever possible.
+    let createProgress = CreateProgressModel()
+    private let createCancel = CancelFlag()
+    private var createTask: Task<Void, Never>?
+    /// A prepared direct-create run waiting on the symlink review.
+    private var pendingCreateRun: PreparedCreateRun?
+
     /// Set when the quick action needs the create sheet but the welcome
     /// window is not on screen yet — SwiftUI drops a sheet whose binding
     /// flips before its window exists, so WelcomeView presents it from
@@ -943,10 +957,32 @@ final class WelcomeModel: ObservableObject {
         reportStatus("Cloning \(pkg.lastPathComponent) into \(destination.path) — package cloning arrives in Milestone 5.")
     }
 
+    /// Prefilled save-panel name for the staged selection: a single
+    /// selection reuses its file name (S.1), otherwise a generic name.
+    private func prefillArchiveName(for format: CreateFormatOption) -> String {
+        guard stagedFiles.count == 1 else {
+            return "NewArchive.\(format.fileExtension)"
+        }
+        let base = stagedFiles[0].lastPathComponent
+        return base.hasSuffix(".\(format.fileExtension)")
+            ? base
+            : base + ".\(format.fileExtension)"
+    }
+
+    /// The first installed tool that can create `format`, in the
+    /// FormatToolSupport preference order (7zz first for zip).
+    private func bestInstalledToolID(for format: ArchiveFormat) -> String? {
+        let installedIDs = Set(ToolRegistry().locateAll().values.map { $0.descriptor.id })
+        return FormatToolSupport.tools(for: format)
+            .first(where: { installedIDs.contains($0.id) })?.id
+    }
+
+    /// "Explore" — pick a location, then open the archive builder window
+    /// where every option can be tuned before the first save.
     func createArchive() {
         guard let format = createFormats.first(where: { $0.id == selectedFormatID }) else { return }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "NewArchive.\(format.fileExtension)"
+        panel.nameFieldStringValue = prefillArchiveName(for: format)
         panel.allowedContentTypes = [format.contentType]
         panel.message = stagedFiles.isEmpty
             ? "Choose where to create the \(format.displayName) archive."
@@ -959,11 +995,7 @@ final class WelcomeModel: ObservableObject {
             return
         }
 
-        // Default the builder's tool to the first installed tool that can
-        // handle the format (FormatToolSupport order: 7zz first for zip).
-        let installedIDs = Set(ToolRegistry().locateAll().values.map { $0.descriptor.id })
-        let toolID = FormatToolSupport.tools(for: archiveFormat)
-            .first(where: { installedIDs.contains($0.id) })?.id ?? ""
+        let toolID = bestInstalledToolID(for: archiveFormat) ?? ""
 
         showCreateSheet = false
         // Quick-action flows stage items to include; the welcome window's
@@ -974,6 +1006,174 @@ final class WelcomeModel: ObservableObject {
                                                    format: archiveFormat,
                                                    toolID: toolID,
                                                    initialFiles: initialFiles)
+    }
+
+    /// "Create" — build directly with the format's default options and the
+    /// best installed tool: no builder window, no option tuning. The sheet
+    /// shows a progress panel while the run is in flight, then the finished
+    /// archive is revealed in Finder.
+    func createArchiveNow() {
+        guard let format = createFormats.first(where: { $0.id == selectedFormatID }),
+              Self.writerSupportedCreateIDs.contains(format.id),
+              let archiveFormat = Self.archiveFormat(forCreateID: format.id) else { return }
+
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = prefillArchiveName(for: format)
+        panel.allowedContentTypes = [format.contentType]
+        panel.message = "Choose where to create the \(format.displayName) archive containing \(stagedFiles.count) items."
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+
+        guard let toolID = bestInstalledToolID(for: archiveFormat),
+              let tool = ToolCatalog.all.first(where: { $0.id == toolID }) else {
+            reportStatus("No tool is installed that can create \(format.displayName) archives.")
+            return
+        }
+
+        // Snapshot the staged items; the sheet returns to its form.
+        let files = stagedFiles
+        stagedFiles = []
+        let mutations: [ArchiveMutation] = files
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+            .map { .add(sourceURL: $0, targetPath: $0.lastPathComponent) }
+        guard !mutations.isEmpty else {
+            reportStatus("There is nothing to compress.")
+            return
+        }
+
+        pendingCreateRun = PreparedCreateRun(destination: destination,
+                                             format: archiveFormat,
+                                             tool: tool,
+                                             mutations: mutations)
+        beginCreateScan()
+    }
+
+    /// A prepared direct-create run: everything resolved up front so the
+    /// symlink review can start it once the decisions are in.
+    private struct PreparedCreateRun {
+        let destination: URL
+        let format: ArchiveFormat
+        let tool: ToolDescriptor
+        let mutations: [ArchiveMutation]
+    }
+
+    /// Walks the source trees before the run: collects the symlinks (live
+    /// ones need a decision) and the total file count, which becomes the
+    /// progress bar's denominator. A clean tree goes straight into the run
+    /// with the writer's fast path intact.
+    private func beginCreateScan() {
+        guard let run = pendingCreateRun else { return }
+        createCancel.reset()
+        createRunPhase = .scanning
+        let cancelFlag = createCancel
+        let sources = run.mutations.compactMap { mutation -> URL? in
+            if case .add(let sourceURL, _) = mutation { return sourceURL }
+            return nil
+        }
+        createTask = Task { [weak self] in
+            let scan = await Task.detached(priority: .userInitiated) {
+                try? SymlinkScanner.scan(sources: sources,
+                                         shouldCancel: { cancelFlag.isCancelled })
+            }.value
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                if cancelFlag.isCancelled {
+                    self.pendingCreateRun = nil
+                    self.createRunPhase = .idle
+                    return
+                }
+                guard let scan, !scan.liveSymlinks.isEmpty else {
+                    // No live symlinks (or the scan failed): run with the
+                    // fast path — the scan's count is still a useful total.
+                    self.startCreateRun(policies: nil,
+                                        totalFiles: scan?.fileCount ?? 0)
+                    return
+                }
+                self.symlinkReview = SymlinkReviewModel(scan: scan)
+                self.createRunPhase = .symlinkReview
+            }
+        }
+    }
+
+    /// The symlink sheet's Continue: start the run with the resolved
+    /// decisions.
+    func continueSymlinkReview() {
+        guard let review = symlinkReview else { return }
+        let policies = review.resolvedPolicies()
+        let total = review.scan.fileCount
+        symlinkReview = nil
+        startCreateRun(policies: policies, totalFiles: total)
+    }
+
+    /// The symlink sheet's Cancel: abandon the prepared run.
+    func cancelSymlinkReview() {
+        symlinkReview = nil
+        pendingCreateRun = nil
+        createRunPhase = .idle
+    }
+
+    /// Starts the prepared run. `policies == nil` keeps the writer's
+    /// no-staging fast path; a non-nil dictionary routes the additions
+    /// through the policy-aware staging copy.
+    private func startCreateRun(policies: [String: SymlinkPolicy]?,
+                                totalFiles: Int) {
+        guard let run = pendingCreateRun else { return }
+        createProgress.reset(total: totalFiles)
+        createRunPhase = .running(startDate: Date())
+        let cancelFlag = createCancel
+        let progress = createProgress
+        let warnings = WarningBox()
+        let throttler = ProgressThrottler { event in
+            Task { @MainActor in progress.update(event) }
+        }
+        createTask = Task { [weak self] in
+            let result = await Task.detached(priority: .userInitiated) {
+                Result {
+                    try ArchiveWriter(stripMacOSFiles: ZimZipSettings().stripMacOSFiles)
+                        .apply(mutations: run.mutations,
+                               to: run.destination,
+                               rebuildPlan: ArchiveRebuildPlan(
+                                   targetFormat: run.format,
+                                   tool: run.tool,
+                                   options: OperationOptions()),
+                               symlinkPolicies: policies,
+                               onProgress: throttler.emit,
+                               onWarning: warnings.add,
+                               shouldCancel: { cancelFlag.isCancelled })
+                }
+            }.value
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                switch result {
+                case .success:
+                    self.pendingCreateRun = nil
+                    self.createRunPhase = .idle
+                    self.showCreateSheet = false
+                    if let warning = warnings.all.first {
+                        self.reportStatus("Archive created with a warning: \(warning)")
+                    }
+                    // The `open -R` completion signal: Finder brings the
+                    // finished archive to the front, selected.
+                    NSWorkspace.shared.activateFileViewerSelecting([run.destination])
+                case .failure(let error):
+                    if case ArchiveWriteError.cancelled = error {
+                        self.pendingCreateRun = nil
+                        self.createRunPhase = .idle
+                    } else {
+                        self.createRunPhase = .failed(error.localizedDescription)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Cancels a direct "Create" run in flight.
+    func cancelCreateRun() {
+        createCancel.cancel()
+    }
+
+    /// Clears a failed direct "Create" run so the sheet returns to its form.
+    func dismissCreateRunFailure() {
+        createRunPhase = .idle
     }
 
     /// Create-sheet ids the ArchiveWriter can create from scratch:
@@ -1140,11 +1340,81 @@ struct CreateFormatOption: Identifiable, Hashable {
 
 // MARK: - Create sheet
 
+/// State of a direct "Create" run (no builder window): the sheet swaps its
+/// form for a compact progress panel while the build runs.
+enum CreateRunPhase: Equatable {
+    case idle
+    /// Walking the source trees for symlinks and the file count.
+    case scanning
+    /// Live symlinks found — the sheet shows the decision UI.
+    case symlinkReview
+    case running(startDate: Date)
+    case failed(String)
+}
+
 struct CreateArchiveSheet: View {
     @ObservedObject var model: WelcomeModel
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        switch model.createRunPhase {
+        case .idle, .failed:
+            formBody
+        case .scanning:
+            scanningBody
+        case .symlinkReview:
+            reviewBody
+        case .running(let startDate):
+            runningBody(startDate: startDate)
+        }
+    }
+
+    @ViewBuilder
+    private var scanningBody: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            OperationProgressView(
+                title: "Scanning items…",
+                percent: nil,
+                currentFile: nil,
+                filesDone: 0,
+                startedAt: nil) {
+                model.cancelCreateRun()
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+    }
+
+    @ViewBuilder
+    private var reviewBody: some View {
+        if let review = model.symlinkReview {
+            SymlinkDecisionSheet(review: review) { accepted in
+                if accepted {
+                    model.continueSymlinkReview()
+                } else {
+                    model.cancelSymlinkReview()
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func runningBody(startDate: Date) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            OperationProgressView(
+                title: "Compressing…",
+                percent: model.createProgress.percent,
+                currentFile: model.createProgress.currentFile,
+                filesDone: model.createProgress.filesDone,
+                startedAt: startDate) {
+                model.cancelCreateRun()
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+    }
+
+    private var formBody: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(model.stagedFiles.isEmpty
                  ? "Create a new archive"
@@ -1183,13 +1453,27 @@ struct CreateArchiveSheet: View {
                 }
                 .labelsHidden()
 
+                if case .failed(let message) = model.createRunPhase {
+                    Label(message, systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                        .truncationMode(.tail)
+                }
+
                 HStack {
                     Spacer()
-                    Button("Cancel") { dismiss() }
-                        .keyboardShortcut(.cancelAction)
-                    Button("Create…") { model.createArchive() }
-                        .keyboardShortcut(.defaultAction)
+                    Button("Cancel") {
+                        model.dismissCreateRunFailure()
+                        dismiss()
+                    }
+                    .keyboardShortcut(.cancelAction)
+                    Button("Explore") { model.createArchive() }
                         .disabled(model.selectedFormatID == nil)
+                    Button("Create") { model.createArchiveNow() }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(model.selectedFormatID == nil
+                                  || model.stagedFiles.isEmpty)
                 }
             }
         }

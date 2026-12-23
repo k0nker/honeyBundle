@@ -47,6 +47,17 @@ public struct ZimZipSettings: @unchecked Sendable {
         static let extractLocationMode = "settings.extractLocationMode"
         static let extractLayout = "settings.extractLayout"
         static let extractFolderBookmark = "settings.extractFolderBookmark"
+        static let quickArchiveFormat = "settings.quickArchiveFormat"
+        static let quickArchiveTool = "settings.quickArchiveTool"
+        static let quickArchiveFolderBookmark = "settings.quickArchiveFolderBookmark"
+        // JSON blob of OperationOptions written by the app layer (the
+        // SharedSettings target deliberately does not depend on ToolRegistry).
+        // The password field is always stripped before writing.
+        static let quickArchiveOptions = "settings.quickArchiveOptions"
+        // SymlinkPolicy rawValue used automatically by Quick Create when a
+        // symlink is found. Stored as a String for the same dependency
+        // reason as quickArchiveOptions.
+        static let quickArchiveSymlinkPolicy = "settings.quickArchiveSymlinkPolicy"
         static let extraSearchDirectories = "settings.extraSearchDirectories"
         static let toolSearchPath = "settings.toolSearchPath"
         static let exploreWindowWidth = "settings.exploreWindowWidth"
@@ -277,6 +288,84 @@ public struct ZimZipSettings: @unchecked Sendable {
         defaults.removeObject(forKey: Keys.extractFolderBookmark)
     }
 
+    // MARK: - Quick Archive (§ quick-create defaults)
+
+    /// ArchiveFormat rawValue for the Quick Create flow. Defaults to "zip".
+    public var quickArchiveFormat: String {
+        get { defaults.string(forKey: Keys.quickArchiveFormat) ?? "zip" }
+        set { defaults.set(newValue, forKey: Keys.quickArchiveFormat) }
+    }
+
+    /// Tool id for the Quick Create flow. Empty means "best installed tool"
+    /// (resolved at run time in the FormatToolSupport preference order).
+    public var quickArchiveTool: String {
+        get { defaults.string(forKey: Keys.quickArchiveTool) ?? "" }
+        set { defaults.set(newValue, forKey: Keys.quickArchiveTool) }
+    }
+
+    /// ~/Documents — the Quick Create folder when the user has not picked
+    /// one. Falls back to the home directory if Documents is unavailable.
+    public var defaultQuickArchiveFolder: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory())
+    }
+
+    /// Stores a security-scoped bookmark for the chosen Quick Create folder.
+    /// Returns false if the bookmark could not be created.
+    @discardableResult
+    public func saveQuickArchiveFolder(url: URL) -> Bool {
+        do {
+            let data = try url.bookmarkData(
+                options: [.withSecurityScope],
+                includingResourceValuesForKeys: nil,
+                relativeTo: nil)
+            defaults.set(data, forKey: Keys.quickArchiveFolderBookmark)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// The bookmarked Quick Create folder, or nil when unset/unresolvable
+    /// (callers fall back to `defaultQuickArchiveFolder`). Resolving does
+    /// not itself grant security-scoped access; callers must
+    /// `startAccessingSecurityScopedResource()` on the returned URL.
+    public var quickArchiveFolder: URL? {
+        guard let data = defaults.data(forKey: Keys.quickArchiveFolderBookmark) else {
+            return nil
+        }
+        var stale = false
+        guard let url = try? URL(
+                resolvingBookmarkData: data,
+                options: [.withSecurityScope],
+                relativeTo: nil,
+                bookmarkDataIsStale: &stale) else {
+            return nil
+        }
+        if stale {
+            _ = saveQuickArchiveFolder(url: url)
+        }
+        return url
+    }
+
+    public func clearQuickArchiveFolder() {
+        defaults.removeObject(forKey: Keys.quickArchiveFolderBookmark)
+    }
+
+    /// Opaque JSON blob of the Quick Create OperationOptions, written by
+    /// the app layer. nil when unset.
+    public var quickArchiveOptionsData: Data? {
+        get { defaults.data(forKey: Keys.quickArchiveOptions) }
+        set { defaults.set(newValue, forKey: Keys.quickArchiveOptions) }
+    }
+
+    /// SymlinkPolicy rawValue Quick Create applies automatically when it
+    /// finds symlinks. Defaults to "retainAsFile".
+    public var quickArchiveSymlinkPolicy: String {
+        get { defaults.string(forKey: Keys.quickArchiveSymlinkPolicy) ?? "retainAsFile" }
+        set { defaults.set(newValue, forKey: Keys.quickArchiveSymlinkPolicy) }
+    }
+
     // MARK: - Extract layout
 
     public var extractLayout: ExtractLayout {
@@ -375,6 +464,11 @@ public struct ZimZipSettings: @unchecked Sendable {
         defaults.removeObject(forKey: Keys.extractLocationMode)
         defaults.removeObject(forKey: Keys.extractLayout)
         defaults.removeObject(forKey: Keys.extractFolderBookmark)
+        defaults.removeObject(forKey: Keys.quickArchiveFormat)
+        defaults.removeObject(forKey: Keys.quickArchiveTool)
+        defaults.removeObject(forKey: Keys.quickArchiveFolderBookmark)
+        defaults.removeObject(forKey: Keys.quickArchiveOptions)
+        defaults.removeObject(forKey: Keys.quickArchiveSymlinkPolicy)
         defaults.removeObject(forKey: Keys.extraSearchDirectories)
         defaults.removeObject(forKey: Keys.toolSearchPath)
         defaults.removeObject(forKey: Keys.exploreWindowWidth)

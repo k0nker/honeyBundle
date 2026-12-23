@@ -19,6 +19,9 @@ struct ArchiveTreeNode: Identifiable {
     let childFolders: [ArchiveTreeNode]
     /// Folders then files, sorted by name (drives the detail table).
     let contents: [ArchiveTreeNode]
+    /// True when this node is a symlink discovered in a staged local
+    /// source; drives the orange SYMLINK kind and toolbar badge.
+    var isSymbolicLink = false
 
     var id: String { path }
 
@@ -32,6 +35,17 @@ struct ArchiveTreeNode: Identifiable {
     var uncompressedSize: Int64 { entry?.uncompressedSize ?? -1 }
     var compressedSize: Int64 { entry?.compressedSize ?? -1 }
     var modified: Date? { entry?.modified }
+}
+
+/// One symlink discovered while previewing staged local additions.
+/// `archivePath` is the link's location inside the prospective archive;
+/// `link` carries the on-disk facts (target, broken state).
+struct PreviewedSymlink: Identifiable {
+    let archivePath: String
+    let link: DiscoveredSymlink
+
+    var id: String { archivePath }
+    var displayName: String { (archivePath as NSString).lastPathComponent }
 }
 
 /// Drives one explore window (§1.2). Listing plus editing: add / remove /
@@ -59,10 +73,31 @@ final class ExploreModel {
 
     let url: URL
     private(set) var state: LoadState = .idle
-    private(set) var listing: ArchiveListing?
+    private(set) var listing: ArchiveListing? {
+        didSet { invalidateTreeCache() }
+    }
     /// Changes staged since the last load or save; empty means "clean".
-    private(set) var pendingMutations: [ArchiveMutation] = []
+    private(set) var pendingMutations: [ArchiveMutation] = [] {
+        didSet { invalidateTreeCache() }
+    }
     private(set) var savePhase: SavePhase = .idle
+    /// Symlink decision sheet shown during a save that staged additions
+    /// containing live symlinks. Non-nil while the sheet is up.
+    var symlinkReview: SymlinkReviewModel?
+    /// Live progress of a save in flight; drives the progress sheet.
+    let saveProgress = CreateProgressModel()
+    /// When the current save attempt began; drives the elapsed readout.
+    var saveStartedAt: Date?
+    /// Set after a successful save whose tool emitted a warning.
+    var lastSaveWarning: String?
+    private let saveCancel = CancelFlag()
+
+    /// Cancels a save in flight.
+    func cancelSave() {
+        saveCancel.cancel()
+    }
+    /// Resumes `promptForSymlinkDecisions` when the sheet is answered.
+    private var symlinkDecision: CheckedContinuation<[String: SymlinkPolicy]?, Never>?
     /// Builder mode for the New Archive flow: `url` is the location chosen
     /// in the New Archive sheet and no file exists on disk yet. The first
     /// successful Save creates it; later saves behave like a normal archive.
@@ -179,17 +214,56 @@ final class ExploreModel {
 
     /// Folder tree rooted at the archive root node; mirrors the listing with
     /// all pending mutations applied so edits preview instantly.
+    ///
+    /// Cached: the flat-entry replay and the tree build are pure functions of
+    /// (listing, pendingMutations), both of which invalidate the cache on
+    /// change. Without this, every render re-walked staged source folders on
+    /// disk — seconds of pinwheeling per expand on large folders.
     var rootNode: ArchiveTreeNode? {
         guard listing != nil else { return nil }
-        return buildNode(path: "",
-                         name: url.deletingPathExtension().lastPathComponent,
-                         ownEntry: nil,
-                         entries: displayEntries)
+        if let cachedRootNode { return cachedRootNode }
+        let entries = displayEntries
+        let symlinkPaths = Set(cachedPreviewedSymlinks.map(\.archivePath))
+        let node = buildNode(path: "",
+                             name: url.deletingPathExtension().lastPathComponent,
+                             ownEntry: nil,
+                             entries: entries,
+                             symlinkPaths: symlinkPaths)
+        cachedRootNode = node
+        return node
+    }
+
+    private var cachedRootNode: ArchiveTreeNode?
+    private var cachedDisplayEntries: [ArchiveEntry]?
+    /// Symlinks discovered while previewing staged local adds; drives the
+    /// "SYMLINKS DETECTED" toolbar badge. Filled alongside the display
+    /// entries and kept in step with the mutations that consume them.
+    private var cachedPreviewedSymlinks: [PreviewedSymlink] = []
+    /// Scan results for staged source folders, keyed by source path. A
+    /// folder's contents rarely change mid-session, so repeated mutations
+    /// don't re-walk the disk for the same source.
+    private var sourceScanCache: [String: (entries: [ArchiveEntry],
+                                          symlinks: [PreviewedSymlink])] = [:]
+
+    private func invalidateTreeCache() {
+        cachedRootNode = nil
+        cachedDisplayEntries = nil
+        cachedPreviewedSymlinks = []
+    }
+
+    /// Symlinks found in the staged local additions, in tree order. Empty
+    /// unless local sources containing links have been staged.
+    var detectedSymlinks: [PreviewedSymlink] {
+        // Touching the display entries guarantees the scan caches are
+        // warm even if the tree has not been rendered yet.
+        _ = displayEntries
+        return cachedPreviewedSymlinks
     }
 
     /// The listing's entries with every pending mutation applied.
     private var displayEntries: [ArchiveEntry] {
         guard let listing else { return [] }
+        if let cachedDisplayEntries { return cachedDisplayEntries }
         var entries = listing.entries
         for mutation in pendingMutations {
             switch mutation {
@@ -197,6 +271,7 @@ final class ExploreModel {
                 entries.removeAll {
                     $0.path == target || $0.path.hasPrefix(target + "/")
                 }
+                dropPreviewedSymlinks(under: target)
             case .rename(let from, let to):
                 entries = entries.map { entry in
                     guard entry.path == from
@@ -209,10 +284,17 @@ final class ExploreModel {
                                         isDirectory: entry.isDirectory,
                                         isEncrypted: entry.isEncrypted)
                 }
+                cachedPreviewedSymlinks = cachedPreviewedSymlinks.map { found in
+                    guard found.archivePath == from
+                        || found.archivePath.hasPrefix(from + "/") else { return found }
+                    let suffix = found.archivePath.dropFirst(from.count)
+                    return PreviewedSymlink(archivePath: to + suffix, link: found.link)
+                }
             case .createFolder(let target):
                 entries.removeAll {
                     $0.path == target || $0.path.hasPrefix(target + "/")
                 }
+                dropPreviewedSymlinks(under: target)
                 entries.append(ArchiveEntry(path: target,
                                             modified: Date(),
                                             isDirectory: true))
@@ -221,70 +303,147 @@ final class ExploreModel {
                 entries.removeAll {
                     $0.path == target || $0.path.hasPrefix(target + "/")
                 }
-                entries.append(contentsOf: Self.previewEntries(forDropped: sourceURL,
-                                                               targetPath: target))
+                dropPreviewedSymlinks(under: target)
+                // Keyed by source *and* target: the scan bakes the target
+                // path into every entry it produces.
+                let scanKey = sourceURL.path + "|" + target
+                let scanned: (entries: [ArchiveEntry], symlinks: [PreviewedSymlink])
+                if let cached = sourceScanCache[scanKey] {
+                    scanned = cached
+                } else {
+                    scanned = Self.previewEntries(forDropped: sourceURL,
+                                                  targetPath: target)
+                    sourceScanCache[scanKey] = scanned
+                }
+                entries.append(contentsOf: scanned.entries)
+                cachedPreviewedSymlinks.append(contentsOf: scanned.symlinks)
             }
         }
+        cachedDisplayEntries = entries
         return entries
     }
 
     /// Tree-preview entries for a file or folder about to be added. Folder
     /// children are walked locally so the preview mirrors what `7z a` will
-    /// store.
-    private static func previewEntries(forDropped sourceURL: URL,
-                                       targetPath: String) -> [ArchiveEntry] {
+    /// store. Symlinks found along the way are reported separately so the
+    /// toolbar can badge them; they preview as plain file entries (the
+    /// create-time scan is the source of truth for their fate).
+    private static func previewEntries(
+        forDropped sourceURL: URL,
+        targetPath: String
+    ) -> (entries: [ArchiveEntry], symlinks: [PreviewedSymlink]) {
         let fileManager = FileManager.default
         var isDirectory: ObjCBool = false
         guard fileManager.fileExists(atPath: sourceURL.path,
-                                     isDirectory: &isDirectory) else { return [] }
+                                     isDirectory: &isDirectory) else {
+            return ([], [])
+        }
         let values = try? sourceURL.resourceValues(
-            forKeys: [.fileSizeKey, .contentModificationDateKey])
+            forKeys: [.fileSizeKey, .contentModificationDateKey,
+                      .isSymbolicLinkKey])
         let modified = values?.contentModificationDate ?? Date()
 
-        if isDirectory.boolValue {
-            var entries: [ArchiveEntry] = []
-            let folderPath = targetPath
-            let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey,
-                                          .contentModificationDateKey]
-            if let enumerator = fileManager.enumerator(
-                at: sourceURL,
-                includingPropertiesForKeys: keys,
-                options: []) {
-                for case let childURL as URL in enumerator {
-                    let relative = childURL.path
-                        .replacingOccurrences(of: sourceURL.path + "/", with: "")
-                    guard !relative.isEmpty else { continue }
-                    let path = folderPath.isEmpty ? relative
-                        : folderPath + "/" + relative
-                    let childValues = try? childURL.resourceValues(forKeys: Set(keys))
-                    let childIsDir = childValues?.isDirectory ?? false
-                    if childIsDir {
-                        entries.append(ArchiveEntry(path: path,
-                                                    uncompressedSize: -1,
-                                                    compressedSize: -1,
-                                                    modified: modified,
-                                                    isDirectory: true))
-                    } else {
-                        entries.append(ArchiveEntry(
-                            path: path,
-                            uncompressedSize: Int64(childValues?.fileSize ?? -1),
-                            compressedSize: -1,
-                            modified: childValues?.contentModificationDate ?? modified))
+        // The dropped item itself is a link.
+        if values?.isSymbolicLink ?? false {
+            let link = Self.discoveredLink(at: sourceURL)
+            let symlinks = link.map { [PreviewedSymlink(archivePath: targetPath,
+                                                        link: $0)] } ?? []
+            return ([ArchiveEntry(path: targetPath,
+                                  uncompressedSize: -1,
+                                  compressedSize: -1,
+                                  modified: modified)], symlinks)
+        }
+
+        guard isDirectory.boolValue else {
+            return ([ArchiveEntry(path: targetPath,
+                                  uncompressedSize: Int64(values?.fileSize ?? -1),
+                                  compressedSize: -1,
+                                  modified: modified)], [])
+        }
+
+        var entries: [ArchiveEntry] = []
+        var symlinks: [PreviewedSymlink] = []
+        let folderPath = targetPath
+        let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey,
+                                      .contentModificationDateKey,
+                                      .isSymbolicLinkKey]
+        if let enumerator = fileManager.enumerator(
+            at: sourceURL,
+            includingPropertiesForKeys: keys,
+            options: []) {
+            for case let childURL as URL in enumerator {
+                let relative = childURL.path
+                    .replacingOccurrences(of: sourceURL.path + "/", with: "")
+                guard !relative.isEmpty else { continue }
+                let path = folderPath.isEmpty ? relative
+                    : folderPath + "/" + relative
+                let childValues = try? childURL.resourceValues(forKeys: Set(keys))
+                if childValues?.isSymbolicLink ?? false {
+                    // Preview a link as a plain entry; a link to a folder
+                    // is not expanded inline.
+                    if let link = Self.discoveredLink(at: childURL) {
+                        symlinks.append(PreviewedSymlink(archivePath: path,
+                                                         link: link))
                     }
+                    entries.append(ArchiveEntry(path: path,
+                                                uncompressedSize: -1,
+                                                compressedSize: -1,
+                                                modified: modified))
+                    continue
+                }
+                let childIsDir = childValues?.isDirectory ?? false
+                if childIsDir {
+                    entries.append(ArchiveEntry(path: path,
+                                                uncompressedSize: -1,
+                                                compressedSize: -1,
+                                                modified: modified,
+                                                isDirectory: true))
+                } else {
+                    entries.append(ArchiveEntry(
+                        path: path,
+                        uncompressedSize: Int64(childValues?.fileSize ?? -1),
+                        compressedSize: -1,
+                        modified: childValues?.contentModificationDate ?? modified))
                 }
             }
-            // The folder itself, when the archive shows an entry per folder.
-            entries.insert(ArchiveEntry(path: folderPath,
-                                        uncompressedSize: -1,
-                                        compressedSize: -1,
-                                        modified: modified,
-                                        isDirectory: true), at: 0)
-            return entries
         }
-        return [ArchiveEntry(path: targetPath,
-                             uncompressedSize: Int64(values?.fileSize ?? -1),
-                             compressedSize: -1,
-                             modified: modified)]
+        // The folder itself, when the archive shows an entry per folder.
+        entries.insert(ArchiveEntry(path: folderPath,
+                                    uncompressedSize: -1,
+                                    compressedSize: -1,
+                                    modified: modified,
+                                    isDirectory: true), at: 0)
+        return (entries, symlinks)
+    }
+
+    /// Builds a `DiscoveredSymlink` for one on-disk link, or nil when the
+    /// target cannot be read. Mirrors `SymlinkScanner`'s facts.
+    private static func discoveredLink(at url: URL) -> DiscoveredSymlink? {
+        let destination = (try? FileManager.default
+            .destinationOfSymbolicLink(atPath: url.path)) ?? ""
+        guard !destination.isEmpty else { return nil }
+        let targetURL: URL
+        if (destination as NSString).isAbsolutePath {
+            targetURL = URL(fileURLWithPath: destination)
+        } else {
+            targetURL = URL(fileURLWithPath: url.deletingLastPathComponent().path)
+                .appendingPathComponent(destination)
+        }
+        var targetIsDirectory: ObjCBool = false
+        let targetExists = FileManager.default.fileExists(
+            atPath: targetURL.path, isDirectory: &targetIsDirectory)
+        return DiscoveredSymlink(path: url.path,
+                                 destination: destination,
+                                 resolvesToDirectory: targetExists
+                                     && targetIsDirectory.boolValue,
+                                 isBroken: !targetExists)
+    }
+
+    /// Removes previewed symlinks at or under an archive path.
+    private func dropPreviewedSymlinks(under target: String) {
+        cachedPreviewedSymlinks.removeAll {
+            $0.archivePath == target || $0.archivePath.hasPrefix(target + "/")
+        }
     }
 
     /// Sidebar search text; when non-empty the file pane shows flat
@@ -375,6 +534,22 @@ final class ExploreModel {
         expandedFolderPaths.insert(node.path)
     }
 
+    /// Jumps the viewer to the archive root and expands the ancestor chain
+    /// of every discovered symlink so all of them are visible at once.
+    func revealAllSymlinks() {
+        searchText = ""
+        selectedFolderPath = ""
+        for found in detectedSymlinks {
+            var folder = ""
+            for part in found.archivePath
+                .split(separator: "/", omittingEmptySubsequences: true)
+                .dropLast() {
+                folder = folder.isEmpty ? String(part) : folder + "/" + part
+                expandedFolderPaths.insert(folder)
+            }
+        }
+    }
+
     init(url: URL) {
         self.url = url
     }
@@ -434,7 +609,8 @@ final class ExploreModel {
     /// archive's real directory structure, even when the container does not
     /// store explicit directory entries.
     private func buildNode(path: String, name: String, ownEntry: ArchiveEntry?,
-                           entries: [ArchiveEntry]) -> ArchiveTreeNode {
+                           entries: [ArchiveEntry],
+                           symlinkPaths: Set<String> = []) -> ArchiveTreeNode {
         let prefix = path.isEmpty ? "" : path + "/"
         var folderNames: Set<String> = []
         var folderEntries: [String: ArchiveEntry] = [:]
@@ -462,13 +638,15 @@ final class ExploreModel {
             $0.localizedStandardCompare($1) == .orderedAscending
         }.map { folderName in
             buildNode(path: prefix + folderName, name: folderName,
-                      ownEntry: folderEntries[folderName], entries: entries)
+                      ownEntry: folderEntries[folderName], entries: entries,
+                      symlinkPaths: symlinkPaths)
         }
         let fileNodes = directFiles
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
             .map { entry in
                 ArchiveTreeNode(path: entry.path, name: entry.name, isDirectory: false,
-                                entry: entry, childFolders: [], contents: [])
+                                entry: entry, childFolders: [], contents: [],
+                                isSymbolicLink: symlinkPaths.contains(entry.path))
             }
         return ArchiveTreeNode(
             path: path,
@@ -1040,6 +1218,9 @@ final class ExploreModel {
     func save(destination: URL?, inPlace: Bool = false) async -> URL? {
         guard !isReadOnly, hasChanges else { return nil }
         savePhase = .saving
+        lastSaveWarning = nil
+        saveProgress.reset(total: 0)
+        saveCancel.reset()  // clear any stale cancellation
         let mutations = pendingMutations
         let archiveURL = url
 
@@ -1070,13 +1251,54 @@ final class ExploreModel {
             rebuildPlan = nil
         }
 
+        // Symlink decisions for the staged additions: scan first so a
+        // clean tree keeps the writer's no-staging fast path, and live
+        // links get a per-link decision from the user.
+        var symlinkPolicies: [String: SymlinkPolicy]?
+        let addSources = mutations.compactMap { mutation -> URL? in
+            if case .add(let sourceURL, _) = mutation { return sourceURL }
+            return nil
+        }
+        var scannedTotal = 0
+        if !addSources.isEmpty {
+            let scan = await Task.detached(priority: .userInitiated) {
+                try? SymlinkScanner.scan(sources: addSources)
+            }.value
+            if let scan {
+                // The scan counted every entry it walked — reuse that as
+                // the progress denominator when the tree is symlink-free.
+                scannedTotal = scan.fileCount
+                if !scan.liveSymlinks.isEmpty {
+                    guard let policies = await promptForSymlinkDecisions(scan) else {
+                        // The user cancelled the review — abandon the save.
+                        savePhase = .idle
+                        return nil
+                    }
+                    symlinkPolicies = policies
+                }
+            }
+        }
+
         let target = destination.map(applyFormatExtension(to:))
         // Snapshot before hopping off the main actor.
         var sourcePassword = archivePassword
         let outputPassword = options.password
+        // `let` copy: the detached closure must not capture a mutable var.
+        let policiesForWriter = symlinkPolicies
+        let progress = saveProgress
+        let warnings = WarningBox()
+        let cancelFlag = saveCancel
+        let throttler = ProgressThrottler { event in
+            Task { @MainActor in progress.update(event) }
+        }
+        // Seed the denominator from the scan when we have one; otherwise
+        // the sheet falls back to its centered indeterminate layout.
+        progress.reset(total: scannedTotal)
+        saveStartedAt = Date()
 
         while true {
             let attemptPassword = sourcePassword
+            saveStartedAt = Date()
             let result = await Task.detached(priority: .userInitiated) {
                 Result {
                     try ArchiveWriter(stripMacOSFiles: ZimZipSettings().stripMacOSFiles)
@@ -1087,13 +1309,21 @@ final class ExploreModel {
                                               sourcePassword: attemptPassword,
                                               inPlace: inPlace
                                                   && rebuildPlan == nil
-                                                  && target == nil)
+                                                  && target == nil,
+                                              symlinkPolicies: policiesForWriter,
+                                              onProgress: throttler.emit,
+                                              onWarning: { warnings.add($0) },
+                                              shouldCancel: { cancelFlag.isCancelled })
                 }
             }.value
             switch result {
             case .success(let savedURL):
                 pendingMutations = []
                 savePhase = .idle
+                saveStartedAt = nil
+                if let warning = warnings.all.first {
+                    lastSaveWarning = warning
+                }
                 // The file exists now — later saves edit it like any archive.
                 isNewArchive = false
                 if destination == nil, rebuildPlan != nil {
@@ -1107,6 +1337,12 @@ final class ExploreModel {
                 await load()
                 return nil
             case .failure(let error):
+                saveStartedAt = nil
+                if case ArchiveWriteError.cancelled = error {
+                    // The user cancelled from the progress sheet.
+                    savePhase = .idle
+                    return nil
+                }
                 let message = error.localizedDescription
                 // The source password we tried was wrong or missing —
                 // give the user another shot before failing outright.
@@ -1120,6 +1356,24 @@ final class ExploreModel {
                 return nil
             }
         }
+    }
+
+    /// Shows the symlink decision sheet and suspends until it is answered.
+    /// Returns the resolved policies, or nil when the user cancels.
+    private func promptForSymlinkDecisions(_ scan: SymlinkScanResult)
+        async -> [String: SymlinkPolicy]? {
+        symlinkReview = SymlinkReviewModel(scan: scan)
+        return await withCheckedContinuation { continuation in
+            symlinkDecision = continuation
+        }
+    }
+
+    /// Resolves the symlink review sheet presented by the explore window.
+    func finishSymlinkReview(accepted: Bool) {
+        let policies = accepted ? symlinkReview?.resolvedPolicies() : nil
+        symlinkReview = nil
+        symlinkDecision?.resume(returning: policies)
+        symlinkDecision = nil
     }
 
     /// Re-prompt for the source archive's password after a save failed

@@ -45,6 +45,31 @@ struct ExploreView: View {
         // Titlebar-less window: content runs to the true top edge so the
         // sidebar and its divider reach the top (ZimChrome.makeTitlebarLess).
         .ignoresSafeArea(.container, edges: .top)
+        .sheet(item: $model.symlinkReview) { review in
+            SymlinkDecisionSheet(review: review) { accepted in
+                model.finishSymlinkReview(accepted: accepted)
+            }
+        }
+        // Save progress: the sheet tracks the writer's per-file events,
+        // same presentation as the create and quick-create flows.
+        .sheet(isPresented: Binding(
+            get: { model.savePhase == .saving },
+            set: { _ in }
+        )) {
+            VStack(alignment: .leading, spacing: 14) {
+                OperationProgressView(
+                    title: "Saving…",
+                    percent: model.saveProgress.percent,
+                    currentFile: model.saveProgress.currentFile,
+                    filesDone: model.saveProgress.filesDone,
+                    startedAt: model.saveStartedAt,
+                    cancelLabel: "Cancel") {
+                    model.cancelSave()
+                }
+            }
+            .padding(20)
+            .frame(width: 440)
+        }
         .task { await model.load() }
     }
 
@@ -217,13 +242,25 @@ struct ExploreView: View {
 
     @MainActor
     private func reportSaveFailureIfNeeded() {
-        guard case .failed(let message) = model.savePhase else { return }
-        let alert = NSAlert()
-        alert.messageText = "Could not save"
-        alert.informativeText = message
-        alert.alertStyle = .warning
-        alert.addButton(withTitle: "OK")
-        alert.runModal()
+        if case .failed(let message) = model.savePhase {
+            let alert = NSAlert()
+            alert.messageText = "Could not save"
+            alert.informativeText = message
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: "OK")
+            alert.runModal()
+            return
+        }
+        // The save succeeded but the tool emitted a non-fatal warning.
+        if let warning = model.lastSaveWarning {
+            model.lastSaveWarning = nil
+            let alert = NSAlert()
+            alert.messageText = "Saved with a warning"
+            alert.informativeText = warning
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: "OK")
+            alert.runModal()
+        }
     }
 
     @MainActor
@@ -326,6 +363,12 @@ struct ExploreView: View {
             }
 
             Spacer()
+
+            if !model.detectedSymlinks.isEmpty {
+                SymlinkDetectedBadge(symlinks: model.detectedSymlinks) {
+                    model.revealAllSymlinks()
+                }
+            }
 
             ZimBubbleGroup {
                 ZimBubbleButton(title: "Save",

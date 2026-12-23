@@ -286,7 +286,13 @@ public struct ToolRegistry: Sendable {
     // MARK: - Detection
 
     /// Locate a single tool. Returns nil when no candidate name is found.
-    public func locate(_ descriptor: ToolDescriptor) -> InstalledTool? {
+    ///
+    /// - Parameter probingVersion: when false, skips the version-probe
+    ///   subprocess. Callers that only need to know *whether* a tool is
+    ///   installed (never its version) should pass false — probes are
+    ///   process spawns and add up badly in UI refresh loops.
+    public func locate(_ descriptor: ToolDescriptor,
+                       probingVersion: Bool = true) -> InstalledTool? {
         if descriptor.id == ToolCatalog.libarchive.id
             || descriptor.id == ToolCatalog.cpio.id
             || descriptor.id == ToolCatalog.bsdcat.id {
@@ -294,7 +300,9 @@ public struct ToolRegistry: Sendable {
                 for name in descriptor.candidateNames {
                     let candidate = (dir as NSString).appendingPathComponent(name)
                     if isExecutableFile(candidate) {
-                        let version = probeVersion(path: candidate, descriptor: descriptor)
+                        let version = probingVersion
+                            ? probeVersion(path: candidate, descriptor: descriptor)
+                            : nil
                         return InstalledTool(descriptor: descriptor, path: candidate,
                                              versionLine: version)
                     }
@@ -303,12 +311,25 @@ public struct ToolRegistry: Sendable {
         }
         for name in descriptor.candidateNames {
             if let path = findExecutable(name) {
-                let version = probeVersion(path: path, descriptor: descriptor)
+                let version = probingVersion
+                    ? probeVersion(path: path, descriptor: descriptor)
+                    : nil
                 return InstalledTool(descriptor: descriptor, path: path,
                                      versionLine: version)
             }
         }
         return nil
+    }
+
+    /// IDs of catalog tools whose executable is found, without version
+    /// probes. Cheap enough for repeated UI refreshes.
+    public func installedToolIDs() -> Set<String> {
+        var ids = Set<String>()
+        for descriptor in ToolCatalog.all
+        where locate(descriptor, probingVersion: false) != nil {
+            ids.insert(descriptor.id)
+        }
+        return ids
     }
 
     /// Locate all known tools.
