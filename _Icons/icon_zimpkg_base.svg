@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="184 96 628 832" width="1024" height="1024">
+  <defs>
+    <!-- Xcode-Style Blue Page Gradient -->
+    <linearGradient id="zpkg-xcodeBluePage" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4FA8FF" />
+      <stop offset="50%" stop-color="#1E73E8" />
+      <stop offset="100%" stop-color="#0D47A1" />
+    </linearGradient>
+
+    <!-- Folded Underside Flap Gradient -->
+    <linearGradient id="zpkg-blueFoldFlap" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#93C5FD" />
+      <stop offset="60%" stop-color="#DBEAFE" />
+      <stop offset="100%" stop-color="#EFF6FF" />
+    </linearGradient>
+
+    <!-- Crisp Rim Highlight -->
+    <linearGradient id="zpkg-bluePageRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#BAE6FD" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#1D4ED8" stop-opacity="0.3" />
+    </linearGradient>
+
+    <!-- Cast Shadow Under the Folded Dog-Ear onto the Page -->
+    <filter id="zpkg-foldDropShadow" x="-30%" y="-20%" width="160%" height="160%">
+      <feDropShadow dx="-8" dy="12" stdDeviation="10" flood-color="#071936" flood-opacity="0.45" />
+    </filter>
+
+  </defs>
+
+  <!-- 1. Blue Xcode-Style Document Sheet with True 45° Folded Corner -->
+  <g>
+    <path d="M 244 96 
+             L 612 96 
+             L 812 296 
+             L 812 868 
+             C 812 901 785 928 752 928 
+             L 244 928 
+             C 211 928 184 901 184 868 
+             L 184 156 
+             C 184 123 211 96 244 96 Z"
+          fill="url(#zpkg-xcodeBluePage)" />
+
+    <path d="M 244 99 
+             L 610 99 
+             L 809 298 
+             L 809 868 
+             C 809 899 783 925 752 925 
+             L 244 925 
+             C 213 925 187 899 187 868 
+             L 187 156 
+             C 187 125 213 99 244 99 Z"
+          fill="none"
+          stroke="url(#zpkg-bluePageRim)"
+          stroke-width="4" />
+  </g>
+
+  <!-- 2. Folded-In Top-Right Dog-Ear Flap -->
+  <g filter="url(#zpkg-foldDropShadow)">
+    <path d="M 612 96 
+             L 612 248 
+             C 612 275 633 296 660 296 
+             L 812 296 Z"
+          fill="url(#zpkg-blueFoldFlap)" />
+    <line x1="612" y1="96" x2="812" y2="296" stroke="#EFF6FF" stroke-width="2.5" stroke-opacity="0.8" />
+  </g>
+
+</svg>
