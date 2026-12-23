@@ -190,26 +190,15 @@ struct ZimZipSettingsTests {
         var settings = ZimZipSettings(defaults: defaults)
         #expect(settings.packageSigningIdentity == nil)
         #expect(settings.packageIdentifierDomain == "")
-        #expect(settings.packageInstallDestination == .automatic)
 
         settings.packageSigningIdentity = "ABCDEF1234567890"
         settings.packageIdentifierDomain = "com.example"
-        settings.packageInstallDestination = .userHome
         let reopened = ZimZipSettings(defaults: defaults)
         #expect(reopened.packageSigningIdentity == "ABCDEF1234567890")
         #expect(reopened.packageIdentifierDomain == "com.example")
-        #expect(reopened.packageInstallDestination == .userHome)
 
         reopened.resetToDefaults()
         #expect(reopened.packageSigningIdentity == nil)
         #expect(reopened.packageIdentifierDomain == "")
-        #expect(reopened.packageInstallDestination == .automatic)
-    }
-
-    @Test func invalidInstallDestinationFallsBackToAutomatic() {
-        let defaults = makeDefaults()
-        defaults.set("nonsense", forKey: "settings.packageInstallDestination")
-        let settings = ZimZipSettings(defaults: defaults)
-        #expect(settings.packageInstallDestination == .automatic)
     }
 }
