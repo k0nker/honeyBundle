@@ -15,7 +15,7 @@ H3 Headings in order of appearance must be:
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased]
+## [1.1.3] - 2026-12-22
 
 ### Added
 - Distribution packages get a product-level General & Metadata pane: an identity card (title, organization, format, minimum macOS, architectures, customization, authorization), a components breakdown listing each component's identifier, version, and authorization — with an orange HIDDEN badge on components the distribution hides from the customize panel — plus product-wide totals and per-component files/install-size/scripts stats
@@ -54,6 +54,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The Packages pane's signing-certificate picker no longer stretches past the settings window when a long certificate name is selected; the open menu still shows full names
 - A component's General & Metadata pane no longer shows distribution-wide signing, notices, or receipt data — totals, notices, and receipts are scoped to the selected component
 - Mach-O slice detection no longer confuses endianness: thin Apple Silicon binaries were misread as "Other" because the swapped-magic branches were reversed, so architecture lists (and anything keyed off them) resolve correctly again
+- The Distribution & UI sidebar row no longer appears for flat packages, which have no distribution layer to describe; it remains available for `.zimpkg` projects
 
 ## [1.1.2] - 2026-12-22
 

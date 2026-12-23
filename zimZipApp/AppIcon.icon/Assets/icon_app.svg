@@ -64,12 +64,14 @@
 
   <!-- 2. Glowing Neon Outlines & "Z" Emblem -->
   <g fill="none" stroke-linecap="round" stroke-linejoin="round" filter="url(#app-neonCubeGlow)">
+    <!-- Front Vertical Edge (behind the pink neon so it never sits on top) -->
+    <line x1="256" y1="248" x2="256" y2="464" stroke="#A855F7" stroke-width="11.5"/>
+
     <!-- Outer Cube Perimeter -->
     <polygon points="256,48 438,148 438,364 256,464 74,364 74,148" stroke="#D946EF" stroke-width="13"/>
 
     <!-- Inner Y Edges -->
     <polyline points="74,148 256,248 438,148" stroke="#E879F9" stroke-width="11.5"/>
-    <line x1="256" y1="248" x2="256" y2="464" stroke="#A855F7" stroke-width="11.5"/>
 
     <!-- Glowing "Z" Ribbon on Left Face -->
     <polyline points="124,226 206,271 124,324 206,369" stroke="#F5D0FE" stroke-width="11"/>
