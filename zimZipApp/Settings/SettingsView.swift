@@ -212,9 +212,6 @@ struct SettingsView: View {
             }
         }
         .buttonStyle(.plain)
-        // Sidebar navigation is pointer-driven; keep the rows out of the
-        // keyboard-focus rotation so no focus ring outlines them.
-        .focusable(false)
         .zimAnimated(.snappy, value: isActive)
     }
 
