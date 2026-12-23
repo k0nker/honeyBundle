@@ -12,6 +12,7 @@ private struct CpioEntrySpec {
     var uid: UInt32 = 0
     var gid: UInt32 = 0
     var size: UInt64 = 0
+    var mtime: UInt64 = 0
     var path: String
     var symlinkTarget: String? = nil
     var fields13: Bool = true
@@ -21,7 +22,7 @@ private func buildCpio(_ specs: [CpioEntrySpec]) -> Data {
     var data = Data("070707".utf8)
     for spec in specs {
         var fields: [UInt64] = [0, UInt64(spec.mode), UInt64(spec.uid), UInt64(spec.gid),
-                                1, 0, spec.size]
+                                1, spec.mtime, spec.size]
         if spec.fields13 {
             fields += [0, 0, 0, 0] // devmajor, devminor, rdevmajor, rdevminor
         }
@@ -78,6 +79,22 @@ struct BomReaderCpioTests {
         #expect(entries.count == 1)
         #expect(entries[0].path == "usr/bin/tool")
         #expect(entries[0].size == 42)
+    }
+
+    @Test func readsModificationTimeWhenPresent() throws {
+        let data = buildCpio([
+            CpioEntrySpec(mode: 0o100644, size: 7, mtime: 1_600_000_000, path: "usr/share/doc"),
+        ])
+        let entries = try BomReader.parseCpio(data)
+        #expect(entries[0].modifiedAt == Date(timeIntervalSince1970: 1_600_000_000))
+    }
+
+    @Test func zeroModificationTimeStaysNil() throws {
+        let data = buildCpio([
+            CpioEntrySpec(mode: 0o100644, size: 7, path: "usr/share/doc"),
+        ])
+        let entries = try BomReader.parseCpio(data)
+        #expect(entries[0].modifiedAt == nil)
     }
 
     @Test func normalizeStripsPrefixAndTrailingSlash() {

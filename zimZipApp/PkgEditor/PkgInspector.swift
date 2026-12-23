@@ -43,6 +43,17 @@ struct PkgArchScan: Sendable {
     var executableCount = 0
 }
 
+/// Bundle-surfaced facts for a payload item, read from the enclosing
+/// bundle's Info.plist in the spirit of package inspector.
+struct PkgBundleFacts: Sendable {
+    /// CFBundleShortVersionString, e.g. "1.2.3".
+    var shortVersion: String?
+    /// CFBundleVersion (the build number).
+    var buildVersion: String?
+    /// LSMinimumSystemVersion, e.g. "10.14".
+    var minimumSystem: String?
+}
+
 /// One executable's entitlement probe result: the payload-relative
 /// BOM path and the entitlement keys it requests.
 struct PkgEntitledFile: Sendable {
@@ -273,10 +284,11 @@ enum PkgInspector {
     /// friendly architecture names. Non-Mach-O files (scripts, data)
     /// contribute nothing.
     ///
-    /// Magic constants are matched as read from disk: a big-endian read
-    /// of the first four bytes yields MH_CIGAM (0xFEEDFACE) for a
-    /// little-endian 32-bit file, MH_MAGIC (0xCEFAEDFE) for a
-    /// big-endian one, and analogously for the 64-bit and fat variants.
+    /// Magic constants are matched from a big-endian read of the first
+    /// four on-disk bytes: a little-endian file stores e.g. CF FA ED FE,
+    /// which reads back byte-swapped as 0xCFFAEDFE (MH_CIGAM_64), so the
+    /// swapped values identify little-endian files and the plain magics
+    /// identify big-endian ones.
     private static func machOArchitectureNames(at url: URL) -> [String] {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return [] }
         defer { try? handle.close() }
@@ -295,13 +307,13 @@ enum PkgInspector {
         // Big-endian read of the on-disk magic.
         let magic = cpuType(in: head, offset: 0, littleEndian: false)
         switch magic {
-        case 0xFEEDFACE: return [cpuTypeName(cpuType(in: head, offset: 4,
-                                                     littleEndian: true))]   // 32-bit LE
         case 0xCEFAEDFE: return [cpuTypeName(cpuType(in: head, offset: 4,
+                                                     littleEndian: true))]   // 32-bit LE
+        case 0xFEEDFACE: return [cpuTypeName(cpuType(in: head, offset: 4,
                                                      littleEndian: false))]  // 32-bit BE
-        case 0xFEEDFACF: return [cpuTypeName(cpuType(in: head, offset: 4,
-                                                     littleEndian: true))]   // 64-bit LE
         case 0xCFFAEDFE: return [cpuTypeName(cpuType(in: head, offset: 4,
+                                                     littleEndian: true))]   // 64-bit LE
+        case 0xFEEDFACF: return [cpuTypeName(cpuType(in: head, offset: 4,
                                                      littleEndian: false))]  // 64-bit BE
         case 0xCAFEBABE, 0xBEBAFECA:
             // Fat binary: nfat_arch, then one fat_arch (cputype,
@@ -330,6 +342,81 @@ enum PkgInspector {
         case 18: return "PowerPC"
         default: return "Other"
         }
+    }
+
+    // MARK: Bundle & minimum-OS facts
+
+    /// Bundle extensions whose enclosing directory's Info.plist carries
+    /// version facts worth surfacing for a payload item.
+    private static let bundleExtensions: Set<String> = [
+        "app", "framework", "xpc", "appex", "plugin", "qlplugin",
+        "mdimporter", "safariwebextension", "ext", "bundle",
+    ]
+
+    /// Info.plist facts for the item itself (when it is a bundle) or its
+    /// nearest enclosing bundle, mirroring what package inspector shows
+    /// when you select an app inside a payload.
+    static func bundleFacts(for fileURL: URL) -> PkgBundleFacts? {
+        guard let plistURL = infoPlistURL(for: fileURL),
+              let plist = NSDictionary(contentsOf: plistURL) else { return nil }
+        var facts = PkgBundleFacts()
+        facts.shortVersion = plist["CFBundleShortVersionString"] as? String
+        facts.buildVersion = plist["CFBundleVersion"] as? String
+        if let minimum = plist["LSMinimumSystemVersion"] {
+            if let text = minimum as? String {
+                facts.minimumSystem = text
+            } else if let number = minimum as? NSNumber {
+                facts.minimumSystem = number.stringValue
+            }
+        }
+        return facts.shortVersion == nil && facts.buildVersion == nil
+            && facts.minimumSystem == nil ? nil : facts
+    }
+
+    /// Locates the Info.plist of the item's bundle: the item itself when
+    /// it carries a bundle extension, otherwise the nearest ancestor.
+    private static func infoPlistURL(for fileURL: URL) -> URL? {
+        let isDirectory = (try? fileURL.resourceValues(forKeys: [.isDirectoryKey]))?
+            .isDirectory ?? false
+        let candidates = isDirectory
+            ? [fileURL]
+            : sequence(first: fileURL.deletingLastPathComponent(),
+                       next: { $0.path != "/" ? $0.deletingLastPathComponent() : nil })
+                .prefix(12).map { $0 } + [fileURL]
+        for candidate in candidates {
+            guard bundleExtensions.contains(candidate.pathExtension.lowercased())
+            else { continue }
+            let inside = candidate.appendingPathComponent("Contents/Info.plist")
+            if FileManager.default.fileExists(atPath: inside.path) { return inside }
+            let top = candidate.appendingPathComponent("Info.plist")
+            if FileManager.default.fileExists(atPath: top.path) { return top }
+        }
+        return nil
+    }
+
+    /// The oldest macOS deployment target across every Mach-O slice of a
+    /// file (e.g. "10.14"), read via Apple's `vtool -show-build`. Returns
+    /// nil for non-Mach-O files, and when the tool is unavailable (it
+    /// ships with the Command Line Tools, not base macOS).
+    static func minimumOSVersion(of fileURL: URL) -> String? {
+        guard let result = try? runner.run(executable: "/usr/bin/vtool",
+                                           arguments: ["-show-build",
+                                                       fileURL.path],
+                                           timeout: .seconds(10)),
+              result.succeeded else { return nil }
+        var oldest: (Int, Int)?
+        for line in result.outputText.split(whereSeparator: \.isNewline) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasPrefix("minos "),
+                  let version = trimmed.dropFirst("minos ".count)
+                      .split(separator: ".", maxSplits: 1).first,
+                  let major = Int(version), major > 0, major < 100 else { continue }
+            let minor = trimmed.split(separator: ".", maxSplits: 1)
+                .dropFirst().first.flatMap { Int($0) } ?? 0
+            if oldest == nil || (major, minor) < oldest! { oldest = (major, minor) }
+        }
+        guard let (major, minor) = oldest else { return nil }
+        return minor > 0 ? "\(major).\(minor)" : "\(major)"
     }
 
     /// One `codesign` probe per executable; unsigned files fail fast

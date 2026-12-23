@@ -29,6 +29,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Version probes for The Unarchiver, CABextract, and Brotli, and the probe now scans probe output for the line that actually carries a version number — tools that print a copyright line before the version (Info-ZIP zip) resolve correctly, and usage text from tools without a version flag is never mistaken for one
 - Hover tooltips carry the full text when the package explorer's identity-card name or a Tools-pane binary path is truncated
 - The welcome window's recent-items filter gains a .pkg pill — the row reads All / Archive / zimPkg / .pkg, so .pkg recents no longer hide under "All"
+- The Payload inspector gains a Details section: Modified date, bundle version and build, the minimum macOS version the item or its enclosing bundle requires (from the bundle's plist, falling back to vtool for bare executables), and the entitlement keys the file requests — long values reveal their full text on hover
+- Payload tree rows gain Kind, Size, and Date Modified columns beside Mode/Owner, and a Finder-style path bar at the bottom of the hierarchy card shows the current selection
 
 ### Changed
 - Opening a distribution .pkg now lands on the product-level General & Metadata pane instead of Distribution & UI (reverses the 1.1.1 default — General & Metadata is now the first pane for both flat and distribution packages)
@@ -43,11 +45,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Sidebars (welcome, archive explore, package explore) are frosted glass: the palette tint now sits over a translucent material, letting the window backdrop blur through
 - The welcome window is wider: the extra room goes entirely to the recent-items column, giving the row of filter pills and the recents list more space
 - The recent-items "Clear" button now asks for confirmation before clearing the recent items list; the files themselves are never touched
+- Payload tree folders start collapsed — only the top-level `/` opens by default (filtered views still expand to show their matches)
+- Read-only values in the Payload inspector render as plain grey fixed-width text with hover tooltips instead of field wells; wells stay reserved for editable fields when builder mode lands
 
 ### Fixed
 - The settings window no longer pops back up on relaunch when it was open at quit
 - The Packages pane's signing-certificate picker no longer stretches past the settings window when a long certificate name is selected; the open menu still shows full names
 - A component's General & Metadata pane no longer shows distribution-wide signing, notices, or receipt data — totals, notices, and receipts are scoped to the selected component
+- Mach-O slice detection no longer confuses endianness: thin Apple Silicon binaries were misread as "Other" because the swapped-magic branches were reversed, so architecture lists (and anything keyed off them) resolve correctly again
 
 ## [1.1.2] - 2026-12-22
 
