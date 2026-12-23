@@ -439,7 +439,7 @@ struct PayloadPane: View {
                 .disabled(!exists)
 
                 // Details: version / minimum OS / entitlements, surfaced
-                // the way package inspector does for the selected item.
+                // for the selected item, package-inspector style.
                 VStack(alignment: .leading, spacing: 7) {
                     Text("Details")
                         .zimMicroLabelStyle()

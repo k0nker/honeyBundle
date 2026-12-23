@@ -284,8 +284,8 @@ struct GeneralPane: View {
 
     // MARK: Status & notices
 
-    /// Review-style status list (package inspector's overview): signing,
-    /// notarization, distribution-declared warnings, deep-scan summaries.
+    /// Review-style status list (overview): signing, notarization,
+    /// distribution-declared warnings, deep-scan summaries.
     private var statusNoticesCard: some View {
         let notices = model.generalNotices
         return ZimSection("Status & Notices") {

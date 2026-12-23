@@ -6,7 +6,7 @@ import ArchiveKit
 // MARK: - Notices
 
 /// One review-worthy fact surfaced on the General & Metadata pane,
-/// in the spirit of package inspector's overview list.
+/// in the spirit of a review-style overview list.
 struct PkgNotice: Identifiable {
     enum Severity { case success, info, warning }
 
@@ -44,7 +44,7 @@ struct PkgArchScan: Sendable {
 }
 
 /// Bundle-surfaced facts for a payload item, read from the enclosing
-/// bundle's Info.plist in the spirit of package inspector.
+/// bundle's Info.plist.
 struct PkgBundleFacts: Sendable {
     /// CFBundleShortVersionString, e.g. "1.2.3".
     var shortVersion: String?
@@ -354,7 +354,7 @@ enum PkgInspector {
     ]
 
     /// Info.plist facts for the item itself (when it is a bundle) or its
-    /// nearest enclosing bundle, mirroring what package inspector shows
+    /// nearest enclosing bundle, mirroring what package inspectors show
     /// when you select an app inside a payload.
     static func bundleFacts(for fileURL: URL) -> PkgBundleFacts? {
         guard let plistURL = infoPlistURL(for: fileURL),
