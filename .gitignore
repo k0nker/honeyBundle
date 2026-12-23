@@ -7,3 +7,6 @@ zimZipKit/.build/
 AGENTS.md
 build*
 __pycache__
+xcuserdata/
+*.xcuserstate
+.swiftpm/
