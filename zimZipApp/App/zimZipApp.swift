@@ -297,15 +297,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             object: nil,
             queue: .main
         ) { notification in
+            // Pull the window out here, outside any isolation boundary —
+            // `Notification` itself is not Sendable, so it cannot be captured
+            // into the main-actor closures below. `NSWindow` is Sendable.
             guard let window = notification.object as? NSWindow else { return }
-            // Whitelist live text editing: if the user was typing in a field
-            // when the window lost key status (app switch, sheet, popover),
-            // re-keying must not yank the caret out from under them. Any
-            // other first responder is cleared so focus never lands anywhere
-            // on its own.
-            if window.firstResponder is NSText { return }
-            window.makeFirstResponder(nil)
+            // The observer queue is the main queue, so the block always runs
+            // on the main actor; assumeIsolated tells the concurrency checker
+            // what the queue: .main guarantee already ensures.
+            MainActor.assumeIsolated {
+                Self.clearAmbientFocus(window)
+                // AppKit and SwiftUI promote their initial focusable control
+                // *after* the become-key notification is delivered, so a
+                // single synchronous clear loses the race. A second clear on
+                // the next runloop hop runs after that promotion — and still
+                // before the user could have pressed Tab.
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        Self.clearAmbientFocus(window)
+                    }
+                }
+            }
         }
+    }
+
+    /// Drop ambient focus unless the user was genuinely mid-edit. Whitelist
+    /// live text editing: if the user was typing in a field when the window
+    /// lost key status (app switch, sheet, popover), re-keying must not yank
+    /// the caret out from under them. Any other first responder is cleared
+    /// so focus never lands anywhere on its own.
+    @MainActor
+    private static func clearAmbientFocus(_ window: NSWindow) {
+        guard window.isKeyWindow else { return }
+        if window.firstResponder is NSText { return }
+        // Already on the window itself — nothing to clear.
+        if window.firstResponder === window { return }
+        window.makeFirstResponder(nil)
     }
 
     // §1.1: the welcome window belongs to launches *alone*. Quick-action and
