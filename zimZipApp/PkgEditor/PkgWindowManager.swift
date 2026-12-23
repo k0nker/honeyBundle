@@ -25,7 +25,7 @@ final class PkgWindowManager {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
 
-        // Same gating as the explore windows: Settings → Behavior lets
+        // Same gating as the explore windows: Settings → Archives lets
         // the user close the welcome window when a package opens, unless
         // "show welcome at launch" marks the window as the user's.
         if ZimZipSettings().hideWelcomeOnArchiveOpen,
@@ -40,14 +40,15 @@ final class PkgWindowManager {
             return
         }
 
-        // Reuse the explore window's configured size settings so package
-        // windows match the rest of the app's chrome.
+        // Package windows carry their own configured default size
+        // (Settings → Packages); bounds are shared with the explore
+        // window settings.
         let settings = ZimZipSettings()
         let size = NSSize(
-            width: min(max(settings.exploreWindowWidth,
+            width: min(max(settings.packageWindowWidth,
                            ZimZipSettings.minExploreWindowWidth),
                        ZimZipSettings.maxExploreWindowWidth),
-            height: min(max(settings.exploreWindowHeight,
+            height: min(max(settings.packageWindowHeight,
                             ZimZipSettings.minExploreWindowHeight),
                         ZimZipSettings.maxExploreWindowHeight))
 

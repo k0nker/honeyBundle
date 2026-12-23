@@ -15,7 +15,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "2694C63A0CB6A86901C2DDA7"
-               BuildableName = "zimZipApp.app"
+               BuildableName = "zimZip.app"
                BlueprintName = "zimZipApp"
                ReferencedContainer = "container:zimZip.xcodeproj">
             </BuildableReference>
@@ -31,7 +31,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "2694C63A0CB6A86901C2DDA7"
-            BuildableName = "zimZipApp.app"
+            BuildableName = "zimZip.app"
             BlueprintName = "zimZipApp"
             ReferencedContainer = "container:zimZip.xcodeproj">
          </BuildableReference>
@@ -54,7 +54,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "2694C63A0CB6A86901C2DDA7"
-            BuildableName = "zimZipApp.app"
+            BuildableName = "zimZip.app"
             BlueprintName = "zimZipApp"
             ReferencedContainer = "container:zimZip.xcodeproj">
          </BuildableReference>
@@ -71,7 +71,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "2694C63A0CB6A86901C2DDA7"
-            BuildableName = "zimZipApp.app"
+            BuildableName = "zimZip.app"
             BlueprintName = "zimZipApp"
             ReferencedContainer = "container:zimZip.xcodeproj">
          </BuildableReference>

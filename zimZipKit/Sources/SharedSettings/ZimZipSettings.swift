@@ -33,6 +33,16 @@ public enum AppTheme: String, Sendable, CaseIterable, Codable {
     case dark
 }
 
+/// Default install location prefetched for package builds.
+public enum PackageInstallDestination: String, Sendable, CaseIterable, Codable {
+    /// Let the installer decide per volume (default).
+    case automatic
+    /// Install into the user's home directory.
+    case userHome
+    /// Install system-wide.
+    case root
+}
+
 /// UserDefaults-backed settings shared between the app and the Quick Action
 /// extension via an App Group.
 ///
@@ -51,6 +61,11 @@ public struct ZimZipSettings: @unchecked Sendable {
         static let toolSearchPath = "settings.toolSearchPath"
         static let exploreWindowWidth = "settings.exploreWindowWidth"
         static let exploreWindowHeight = "settings.exploreWindowHeight"
+        static let packageWindowWidth = "settings.packageWindowWidth"
+        static let packageWindowHeight = "settings.packageWindowHeight"
+        static let packageSigningIdentity = "settings.packageSigningIdentity"
+        static let packageIdentifierDomain = "settings.packageIdentifierDomain"
+        static let packageInstallDestination = "settings.packageInstallDestination"
         static let theme = "settings.theme"
         static let showWelcomeOnLaunch = "settings.showWelcomeOnLaunch"
         static let hideWelcomeOnArchiveOpen = "settings.hideWelcomeOnArchiveOpen"
@@ -75,7 +90,7 @@ public struct ZimZipSettings: @unchecked Sendable {
     }
 
     /// True when opening an archive should close the welcome window.
-    /// Defaults to false: the welcome window stays put (Settings → Behavior).
+    /// Defaults to false: the welcome window stays put (Settings → Archives).
     public var hideWelcomeOnArchiveOpen: Bool {
         get { defaults.bool(forKey: Keys.hideWelcomeOnArchiveOpen) }
         set { defaults.set(newValue, forKey: Keys.hideWelcomeOnArchiveOpen) }
@@ -146,6 +161,65 @@ public struct ZimZipSettings: @unchecked Sendable {
             return stored > 0 ? stored : Self.defaultExploreWindowHeight
         }
         set { defaults.set(newValue, forKey: Keys.exploreWindowHeight) }
+    }
+
+    // MARK: - Package window default size
+
+    /// Factory defaults for the package explorer window content size.
+    /// Package windows open larger than explore windows: the inspector,
+    /// component breakdowns, and payload trees need the room.
+    public static let defaultPackageWindowWidth: CGFloat = 1320
+    public static let defaultPackageWindowHeight: CGFloat = 860
+
+    /// Default content width of package explorer windows. Raw stored
+    /// value; callers that create windows should clamp between
+    /// `minExploreWindowWidth` and `maxExploreWindowWidth`.
+    public var packageWindowWidth: CGFloat {
+        get {
+            let stored = defaults.double(forKey: Keys.packageWindowWidth)
+            return stored > 0 ? stored : Self.defaultPackageWindowWidth
+        }
+        set { defaults.set(newValue, forKey: Keys.packageWindowWidth) }
+    }
+
+    /// Default content height of package explorer windows. Raw stored
+    /// value; callers that create windows should clamp between
+    /// `minExploreWindowHeight` and `maxExploreWindowHeight`.
+    public var packageWindowHeight: CGFloat {
+        get {
+            let stored = defaults.double(forKey: Keys.packageWindowHeight)
+            return stored > 0 ? stored : Self.defaultPackageWindowHeight
+        }
+        set { defaults.set(newValue, forKey: Keys.packageWindowHeight) }
+    }
+
+    // MARK: - Package defaults (build-time preferences)
+
+    /// SHA-1 hash of the code-signing identity new package builds should
+    /// sign with, or nil when the user has not picked one (builds then
+    /// sign ad-hoc or ask at build time).
+    public var packageSigningIdentity: String? {
+        get { defaults.string(forKey: Keys.packageSigningIdentity) }
+        set { defaults.set(newValue, forKey: Keys.packageSigningIdentity) }
+    }
+
+    /// Reverse-DNS prefix (e.g. "com.example") offered as the default for
+    /// new package identifier fields. Empty when unset.
+    public var packageIdentifierDomain: String {
+        get { defaults.string(forKey: Keys.packageIdentifierDomain) ?? "" }
+        set { defaults.set(newValue, forKey: Keys.packageIdentifierDomain) }
+    }
+
+    /// Default install location prefetched for package builds.
+    public var packageInstallDestination: PackageInstallDestination {
+        get {
+            guard let raw = defaults.string(forKey: Keys.packageInstallDestination),
+                  let value = PackageInstallDestination(rawValue: raw) else {
+                return .automatic
+            }
+            return value
+        }
+        set { defaults.set(newValue.rawValue, forKey: Keys.packageInstallDestination) }
     }
 
     private let defaults: UserDefaults
@@ -329,6 +403,11 @@ public struct ZimZipSettings: @unchecked Sendable {
         defaults.removeObject(forKey: Keys.toolSearchPath)
         defaults.removeObject(forKey: Keys.exploreWindowWidth)
         defaults.removeObject(forKey: Keys.exploreWindowHeight)
+        defaults.removeObject(forKey: Keys.packageWindowWidth)
+        defaults.removeObject(forKey: Keys.packageWindowHeight)
+        defaults.removeObject(forKey: Keys.packageSigningIdentity)
+        defaults.removeObject(forKey: Keys.packageIdentifierDomain)
+        defaults.removeObject(forKey: Keys.packageInstallDestination)
         defaults.removeObject(forKey: Keys.theme)
         defaults.removeObject(forKey: Keys.showWelcomeOnLaunch)
         defaults.removeObject(forKey: Keys.hideWelcomeOnArchiveOpen)

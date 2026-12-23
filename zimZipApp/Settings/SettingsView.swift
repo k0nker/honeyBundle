@@ -15,7 +15,8 @@ import ToolRegistry
 struct SettingsView: View {
     enum Pane: String, CaseIterable, Identifiable {
         case general
-        case behavior
+        case archives
+        case packages
         case tools
         case updates
 
@@ -24,7 +25,8 @@ struct SettingsView: View {
         var title: String {
             switch self {
             case .general: "General"
-            case .behavior: "Behavior"
+            case .archives: "Archives"
+            case .packages: "Packages"
             case .tools: "Tools"
             case .updates: "Updates"
             }
@@ -33,7 +35,8 @@ struct SettingsView: View {
         var systemImage: String {
             switch self {
             case .general: "gearshape"
-            case .behavior: "hand.draw"
+            case .archives: "archivebox"
+            case .packages: "shippingbox"
             case .tools: "wrench.and.screwdriver"
             case .updates: "arrow.triangle.2.circlepath"
             }
@@ -56,7 +59,8 @@ struct SettingsView: View {
         var content: some View {
             switch self {
             case .general: GeneralSettingsPane()
-            case .behavior: BehaviorSettingsPane()
+            case .archives: ArchivesSettingsPane()
+            case .packages: PackagesSettingsPane()
             case .tools: ToolsSettingsPane()
             case .updates: UpdatesSettingsPane()
             }
@@ -193,6 +197,37 @@ final class SettingsModel: ObservableObject {
             if clamped != exploreWindowHeight { exploreWindowHeight = clamped }
         }
     }
+    @Published var packageWindowWidth: Double {
+        didSet {
+            let clamped = min(max(packageWindowWidth,
+                                   Double(ZimZipSettings.minExploreWindowWidth)),
+                              Double(ZimZipSettings.maxExploreWindowWidth))
+            settings.packageWindowWidth = CGFloat(clamped)
+            if clamped != packageWindowWidth { packageWindowWidth = clamped }
+        }
+    }
+    @Published var packageWindowHeight: Double {
+        didSet {
+            let clamped = min(max(packageWindowHeight,
+                                   Double(ZimZipSettings.minExploreWindowHeight)),
+                              Double(ZimZipSettings.maxExploreWindowHeight))
+            settings.packageWindowHeight = CGFloat(clamped)
+            if clamped != packageWindowHeight { packageWindowHeight = clamped }
+        }
+    }
+    /// SHA-1 hash of the default signing certificate; empty means none.
+    @Published var packageSigningIdentityHash: String {
+        didSet {
+            settings.packageSigningIdentity =
+                packageSigningIdentityHash.isEmpty ? nil : packageSigningIdentityHash
+        }
+    }
+    @Published var packageIdentifierDomain: String {
+        didSet { settings.packageIdentifierDomain = packageIdentifierDomain }
+    }
+    @Published var packageInstallDestination: PackageInstallDestination {
+        didSet { settings.packageInstallDestination = packageInstallDestination }
+    }
     /// The unified tool search path (Tools pane → Search paths…). Every
     /// mutation persists, applies to the process environment, and updates
     /// `ToolSearchPath` so discovery and spawned-tool PATH stay in sync.
@@ -225,6 +260,11 @@ final class SettingsModel: ObservableObject {
         extractLayout = settings.extractLayout
         exploreWindowWidth = Double(settings.exploreWindowWidth)
         exploreWindowHeight = Double(settings.exploreWindowHeight)
+        packageWindowWidth = Double(settings.packageWindowWidth)
+        packageWindowHeight = Double(settings.packageWindowHeight)
+        packageSigningIdentityHash = settings.packageSigningIdentity ?? ""
+        packageIdentifierDomain = settings.packageIdentifierDomain
+        packageInstallDestination = settings.packageInstallDestination
         toolSearchPath = ToolPathManager.currentDirectories
         hideWelcomeOnArchiveOpen = settings.hideWelcomeOnArchiveOpen
         showExtractionDetails = settings.showExtractionDetails
@@ -325,12 +365,20 @@ private enum SettingsHelp {
     Remove macOS-specific junk files (.DS_Store, AppleDouble ._* sidecars, __MACOSX, .Spotlight-V100, .Trashes and similar) from archives zimZip builds or saves.
     """
 
+    static let signingCertificate = """
+    The code-signing certificate zimZip offers by default when building and signing packages. Choose None to sign ad-hoc or pick a certificate at build time.
+    """
+
+    static let installLocation = """
+    Install location prefetched for package builds: let the installer decide per volume, install into the user's home directory, or install system-wide.
+    """
+
     static let defaultHandler = """
     macOS opens an archive with whichever app is the default for its type. zimZip asks the system to claim supported archive/container types at once; the system shows its own confirmation. Apple-owned disk images and installer/package formats (DMG, PKG, XAR, AAR) are intentionally excluded. Supported types include zip, 7z, tar variants, plain compression streams, cab, iso, rar (read-only), WIM, SquashFS, CPIO, RPM, Unix AR/DEB, Classic Mac archives, virtual disks, and installer containers that zimZip can read.
     """
 }
 
-// MARK: - General pane (appearance, default handler & window size)
+// MARK: - General pane (appearance & default handler)
 
 struct GeneralSettingsPane: View {
     @StateObject private var model = SettingsModel()
@@ -401,34 +449,6 @@ struct GeneralSettingsPane: View {
                 }
 
             }
-
-            SettingsDivider()
-
-            SettingsGroup {
-                SettingsRow(label: "Window size") {
-                    HStack(spacing: 8) {
-                        TextField("Width", value: $model.exploreWindowWidth,
-                                  format: .number.grouping(.never)
-                                      .precision(.fractionLength(0)))
-                            .frame(width: 70)
-                            .monospacedDigit()
-                            .onSubmit { model.exploreWindowWidth = model.exploreWindowWidth }
-                        Text("x")
-                            .foregroundStyle(.secondary)
-                        TextField("Height", value: $model.exploreWindowHeight,
-                                  format: .number.grouping(.never)
-                                      .precision(.fractionLength(0)))
-                            .frame(width: 70)
-                            .monospacedDigit()
-                            .onSubmit { model.exploreWindowHeight = model.exploreWindowHeight }
-                    }
-                    .fixedSize()
-                }
-
-                SettingsNote(text: """
-                Default explore window size, from \(Int(ZimZipSettings.minExploreWindowWidth))×\(Int(ZimZipSettings.minExploreWindowHeight)) up to \(Int(ZimZipSettings.maxExploreWindowWidth))×\(Int(ZimZipSettings.maxExploreWindowHeight)). Applies to windows opened from now on. Archives you have already opened keep the size zimZip last remembered for them.
-                """)
-            }
         }
         .padding(20)
         .sheet(isPresented: $showDefaultHandlerHelp) {
@@ -448,9 +468,9 @@ struct GeneralSettingsPane: View {
     }
 }
 
-// MARK: - Behavior pane (window feedback & extraction behavior, §1.5)
+// MARK: - Archives pane (window feedback, window size & extraction behavior, §1.5)
 
-struct BehaviorSettingsPane: View {
+struct ArchivesSettingsPane: View {
     @StateObject private var model = SettingsModel()
     @State private var extractFolderName: String?
 
@@ -538,6 +558,32 @@ struct BehaviorSettingsPane: View {
                         .fixedSize()
                         .help(SettingsHelp.stripMacOSFiles)
                 }
+
+                SettingsDivider()
+
+                SettingsRow(label: "Window size") {
+                    HStack(spacing: 8) {
+                        TextField("Width", value: $model.exploreWindowWidth,
+                                  format: .number.grouping(.never)
+                                      .precision(.fractionLength(0)))
+                            .frame(width: 70)
+                            .monospacedDigit()
+                            .onSubmit { model.exploreWindowWidth = model.exploreWindowWidth }
+                        Text("x")
+                            .foregroundStyle(.secondary)
+                        TextField("Height", value: $model.exploreWindowHeight,
+                                  format: .number.grouping(.never)
+                                      .precision(.fractionLength(0)))
+                            .frame(width: 70)
+                            .monospacedDigit()
+                            .onSubmit { model.exploreWindowHeight = model.exploreWindowHeight }
+                    }
+                    .fixedSize()
+                }
+
+                SettingsNote(text: """
+                Default archive window size, from \(Int(ZimZipSettings.minExploreWindowWidth))×\(Int(ZimZipSettings.minExploreWindowHeight)) up to \(Int(ZimZipSettings.maxExploreWindowWidth))×\(Int(ZimZipSettings.maxExploreWindowHeight)). Applies to windows opened from now on. Archives you have already opened keep the size zimZip last remembered for them.
+                """)
             }
         }
         .padding(20)
@@ -588,6 +634,111 @@ struct DefaultHandlerHelpSheet: View {
         }
         .padding(20)
         .frame(width: 460)
+    }
+}
+
+// MARK: - Packages pane (package window size & build defaults)
+
+struct PackagesSettingsPane: View {
+    @StateObject private var model = SettingsModel()
+    @State private var identities: [CodeSigningIdentity] = []
+    /// Stand-in row shown when the stored certificate is no longer
+    /// installed, so the picker never renders an empty selection.
+    @State private var missingIdentity: CodeSigningIdentity?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsGroup {
+                SettingsRow(label: "Window size") {
+                    HStack(spacing: 8) {
+                        TextField("Width", value: $model.packageWindowWidth,
+                                  format: .number.grouping(.never)
+                                      .precision(.fractionLength(0)))
+                            .frame(width: 70)
+                            .monospacedDigit()
+                            .onSubmit { model.packageWindowWidth = model.packageWindowWidth }
+                        Text("x")
+                            .foregroundStyle(.secondary)
+                        TextField("Height", value: $model.packageWindowHeight,
+                                  format: .number.grouping(.never)
+                                      .precision(.fractionLength(0)))
+                            .frame(width: 70)
+                            .monospacedDigit()
+                            .onSubmit { model.packageWindowHeight = model.packageWindowHeight }
+                    }
+                    .fixedSize()
+                }
+
+                SettingsNote(text: """
+                Default package window size, from \(Int(ZimZipSettings.minExploreWindowWidth))×\(Int(ZimZipSettings.minExploreWindowHeight)) up to \(Int(ZimZipSettings.maxExploreWindowWidth))×\(Int(ZimZipSettings.maxExploreWindowHeight)). Applies to packages opened from now on.
+                """)
+            }
+
+            SettingsDivider()
+
+            SettingsGroup {
+                SettingsRow(label: "Signing certificate") {
+                    Picker("", selection: $model.packageSigningIdentityHash) {
+                        Text("None").tag("")
+                        if let missingIdentity {
+                            Text(missingIdentity.name).tag(missingIdentity.hash)
+                        }
+                        ForEach(identities) { identity in
+                            Text(identity.name).tag(identity.hash)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: 460)
+                    .fixedSize()
+                    .help(SettingsHelp.signingCertificate)
+                }
+
+                SettingsNote(text: """
+                Certificate offered by default when zimZip signs packages you build. The list refreshes from your keychains each time this pane opens.
+                """)
+
+                SettingsRow(label: "Identifier domain") {
+                    TextField("com.example", text: $model.packageIdentifierDomain)
+                        .frame(width: 240)
+                        .onSubmit { model.packageIdentifierDomain = model.packageIdentifierDomain }
+                }
+
+                SettingsNote(text: """
+                Reverse-DNS prefix suggested for new package identifiers, e.g. “com.example” yields identifiers like com.example.mypackage.
+                """)
+
+                SettingsDivider()
+
+                SettingsRow(label: "Install location") {
+                    Picker("", selection: $model.packageInstallDestination) {
+                        Text("Let the installer decide")
+                            .tag(PackageInstallDestination.automatic)
+                        Text("User's home directory")
+                            .tag(PackageInstallDestination.userHome)
+                        Text("System-wide")
+                            .tag(PackageInstallDestination.root)
+                    }
+                    .pickerStyle(.radioGroup)
+                    .labelsHidden()
+                    .help(SettingsHelp.installLocation)
+                }
+            }
+        }
+        .padding(20)
+        .task(refreshIdentities)
+    }
+
+    private func refreshIdentities() {
+        identities = CodeSigningIdentities.valid()
+        let stored = model.packageSigningIdentityHash
+        if !stored.isEmpty,
+           !identities.contains(where: { $0.hash == stored }) {
+            missingIdentity = CodeSigningIdentity(
+                hash: stored,
+                name: "Saved certificate (no longer installed)")
+        } else {
+            missingIdentity = nil
+        }
     }
 }
 

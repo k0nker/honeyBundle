@@ -13,7 +13,7 @@ final class ExploreWindowManager {
     static let minExploreHeight: CGFloat = ZimZipSettings.minExploreWindowHeight
 
     /// Default content size for newly opened explore windows, from settings
-    /// (the user can change it in Settings → General).
+    /// (the user can change it in Settings → Archives).
     private var defaultSize: NSSize {
         let settings = ZimZipSettings()
         return NSSize(
@@ -59,7 +59,7 @@ final class ExploreWindowManager {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
 
-        // The welcome window stays put by default; Settings → Behavior lets
+        // The welcome window stays put by default; Settings → Archives lets
         // the user close it on archive open — unless they opted into
         // "show welcome at launch", which means the window is theirs and
         // opening another zip must not kill it.

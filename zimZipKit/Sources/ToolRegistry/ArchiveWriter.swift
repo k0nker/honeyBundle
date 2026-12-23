@@ -436,7 +436,7 @@ public struct ArchiveWriter: Sendable {
             try applyMutationToStaging(mutation, stagingDir: stagingDir)
         }
 
-        // Strip macOS metadata (Settings → Behavior) — from whatever the
+        // Strip macOS metadata (Settings → Archives) — from whatever the
         // original archive carried in and whatever was just added.
         try pruneMacOSMetadata(in: stagingDir)
 
@@ -870,7 +870,7 @@ public struct ArchiveWriter: Sendable {
     }
 
     /// Removes pre-existing macOS metadata entries from the archive
-    /// (Settings → Behavior → "Strip macOS Files"). Paths holding
+    /// (Settings → Archives → "Strip macOS Files"). Paths holding
     /// 7z wildcard characters are left alone — `7z d` would treat them as
     /// patterns and could delete unrelated entries.
     private func stripJunkEntries(sevenZipPath: String,

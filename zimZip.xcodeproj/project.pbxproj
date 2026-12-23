@@ -56,6 +56,7 @@
 		66CCD1E4ED69729ADBCC0635 /* ZimZipTarBz2File.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 82C0200C659F2A44B4D4DB39 /* ZimZipTarBz2File.pdf */; };
 		6C678E5105941E47901F0C92 /* ZimZipLibFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 434A70476853D436A85AEA40 /* ZimZipLibFile.pdf */; };
 		6D80E078BFFB8EA4E606C625 /* FileTypeAssociations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43EE4F39920C79E2641B2C29 /* FileTypeAssociations.swift */; };
+		4A6F00012AABB00C00000001 /* CodeSigningIdentities.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A6F00002AABB00C00000001 /* CodeSigningIdentities.swift */; };
 		726C2180510692DD45B84F00 /* ZimZipVhdxFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = 9BF812322D9FE9FF0EEBE457 /* ZimZipVhdxFile.pdf */; };
 		734A2F414AA555C249F8BA27 /* ZimZipCpioFile.pdf in Resources */ = {isa = PBXBuildFile; fileRef = B475A91FF90990C81F37CDC7 /* ZimZipCpioFile.pdf */; };
 		7557AE769DB89ED1EE1F534D /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4DFA789681CCBDEADCB2594 /* AppTheme.swift */; };
@@ -147,6 +148,7 @@
 		3A89EFF3AE8729E5003C1BB1 /* ZimZipBinFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipBinFile.pdf; path = zimZipApp/Resources/ZimZipBinFile.pdf; sourceTree = "<group>"; };
 		434A70476853D436A85AEA40 /* ZimZipLibFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipLibFile.pdf; path = zimZipApp/Resources/ZimZipLibFile.pdf; sourceTree = "<group>"; };
 		43EE4F39920C79E2641B2C29 /* FileTypeAssociations.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = FileTypeAssociations.swift; path = zimZipApp/Settings/FileTypeAssociations.swift; sourceTree = "<group>"; };
+		4A6F00002AABB00C00000001 /* CodeSigningIdentities.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = CodeSigningIdentities.swift; path = zimZipApp/Settings/CodeSigningIdentities.swift; sourceTree = "<group>"; };
 		49906CB31E567871ACD9D714 /* ZimZipSquashfsFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipSquashfsFile.pdf; path = zimZipApp/Resources/ZimZipSquashfsFile.pdf; sourceTree = "<group>"; };
 		4ADCF6358FACDB3D83A9C453 /* ZimZipVmdkFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipVmdkFile.pdf; path = zimZipApp/Resources/ZimZipVmdkFile.pdf; sourceTree = "<group>"; };
 		4D850A406F42EB2DD027EE5D /* ZimZipLzmaFile.pdf */ = {isa = PBXFileReference; includeInIndex = 1; name = ZimZipLzmaFile.pdf; path = zimZipApp/Resources/ZimZipLzmaFile.pdf; sourceTree = "<group>"; };
@@ -382,6 +384,7 @@
 				AA11BB22CC33DD44EE550010 /* BuildPane.swift */,
 				A7BA90157DAD7575D71586AF /* QuickActionJobRouter.swift */,
 				43EE4F39920C79E2641B2C29 /* FileTypeAssociations.swift */,
+				4A6F00002AABB00C00000001 /* CodeSigningIdentities.swift */,
 				B3C806483A70FC6B5AA2C06A /* SettingsView.swift */,
 				C52946F65B670B2379FCBADF /* WelcomeView.swift */,
 				9CEC472D4631E3ECF91A8D34 /* RecentItemsStore.swift */,
@@ -582,6 +585,7 @@
 				BB22CC33DD44EE55FF660010 /* BuildPane.swift in Sources */,
 				B78558E3A86BF95FDB342847 /* QuickActionJobRouter.swift in Sources */,
 				6D80E078BFFB8EA4E606C625 /* FileTypeAssociations.swift in Sources */,
+				4A6F00012AABB00C00000001 /* CodeSigningIdentities.swift in Sources */,
 				039C9CCA01AC2E119BFAB4D4 /* SettingsView.swift in Sources */,
 				BA1A733155979F8BEC6064E7 /* WelcomeView.swift in Sources */,
 				912D360F120881C618A725A9 /* RecentItemsStore.swift in Sources */,

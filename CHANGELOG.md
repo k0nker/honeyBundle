@@ -23,10 +23,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A Provenance & History card on General & Metadata: where the file came from and how it got there (downloaded-by and quarantine date), install receipts for the package's identifiers, creation and modification dates
 - An Entitlements pane (sidebar row appears only when something in the package requests entitlements): distribution-level shows a per-component breakdown, component-level shows that component's own, and flat packages list every entitled executable with each requested entitlement key — read from each executable's code signature via codesign
 - Executables that request entitlements are flagged with an orange key glyph in the Payload & BOM tree, with a native hover tooltip
+- A Packages settings tab (after Archives) with the default package window size, a default signing certificate picker populated from the keychain, a default identifier domain, and a default install location — build-time preferences for future package work
 
 ### Changed
 - Opening a distribution .pkg now lands on the product-level General & Metadata pane instead of Distribution & UI (reverses the 1.1.1 default — General & Metadata is now the first pane for both flat and distribution packages)
 - Flat packages' General & Metadata gains the same Status & Notices and Provenance & History cards as distributions
+- Builds now strip the x86_64 slices from Sparkle.framework's binaries (the app is Apple silicon-only), which silences macOS 28's "includes a component that will not open" notice about ending Rosetta support
+- The Behavior settings tab is now Archives, and the archive window size setting moved from General into it
+- Package windows open larger by default (1320×860, adjustable in Settings → Packages)
 
 ### Fixed
 - A component's General & Metadata pane no longer shows distribution-wide signing, notices, or receipt data — totals, notices, and receipts are scoped to the selected component

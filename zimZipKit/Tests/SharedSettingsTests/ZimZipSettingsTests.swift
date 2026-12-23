@@ -167,4 +167,49 @@ struct ZimZipSettingsTests {
         #expect(reopened.exploreWindowWidth == ZimZipSettings.defaultExploreWindowWidth)
         #expect(reopened.exploreWindowHeight == ZimZipSettings.defaultExploreWindowHeight)
     }
+
+    @Test func packageWindowDefaultSizeIsLargerThanExploreAndRoundTrips() {
+        let defaults = makeDefaults()
+        var settings = ZimZipSettings(defaults: defaults)
+        #expect(settings.packageWindowWidth > ZimZipSettings.defaultExploreWindowWidth)
+        #expect(settings.packageWindowHeight > ZimZipSettings.defaultExploreWindowHeight)
+        #expect(settings.packageWindowWidth == ZimZipSettings.defaultPackageWindowWidth)
+        #expect(settings.packageWindowHeight == ZimZipSettings.defaultPackageWindowHeight)
+        settings.packageWindowWidth = 1500
+        settings.packageWindowHeight = 950
+        let reopened = ZimZipSettings(defaults: defaults)
+        #expect(reopened.packageWindowWidth == 1500)
+        #expect(reopened.packageWindowHeight == 950)
+        reopened.resetToDefaults()
+        #expect(reopened.packageWindowWidth == ZimZipSettings.defaultPackageWindowWidth)
+        #expect(reopened.packageWindowHeight == ZimZipSettings.defaultPackageWindowHeight)
+    }
+
+    @Test func packageBuildDefaultsRoundTripAndReset() {
+        let defaults = makeDefaults()
+        var settings = ZimZipSettings(defaults: defaults)
+        #expect(settings.packageSigningIdentity == nil)
+        #expect(settings.packageIdentifierDomain == "")
+        #expect(settings.packageInstallDestination == .automatic)
+
+        settings.packageSigningIdentity = "ABCDEF1234567890"
+        settings.packageIdentifierDomain = "com.example"
+        settings.packageInstallDestination = .userHome
+        let reopened = ZimZipSettings(defaults: defaults)
+        #expect(reopened.packageSigningIdentity == "ABCDEF1234567890")
+        #expect(reopened.packageIdentifierDomain == "com.example")
+        #expect(reopened.packageInstallDestination == .userHome)
+
+        reopened.resetToDefaults()
+        #expect(reopened.packageSigningIdentity == nil)
+        #expect(reopened.packageIdentifierDomain == "")
+        #expect(reopened.packageInstallDestination == .automatic)
+    }
+
+    @Test func invalidInstallDestinationFallsBackToAutomatic() {
+        let defaults = makeDefaults()
+        defaults.set("nonsense", forKey: "settings.packageInstallDestination")
+        let settings = ZimZipSettings(defaults: defaults)
+        #expect(settings.packageInstallDestination == .automatic)
+    }
 }
