@@ -107,8 +107,8 @@
 
     <!-- Neon Tube Glow Filter -->
     <filter id="app-neonCubeGlow" x="-25%" y="-25%" width="150%" height="150%">
-      <feGaussianBlur stdDeviation="10" result="outerBlur"/>
-      <feGaussianBlur stdDeviation="3.5" result="innerBlur"/>
+      <feGaussianBlur stdDeviation="13" result="outerBlur"/>
+      <feGaussianBlur stdDeviation="4.5" result="innerBlur"/>
       <feMerge>
         <feMergeNode in="outerBlur"/>
         <feMergeNode in="innerBlur"/>
@@ -133,20 +133,20 @@
   <!-- 2. Glowing Neon Outlines & "Z" Emblem -->
   <g fill="none" stroke-linecap="round" stroke-linejoin="round" filter="url(#app-neonCubeGlow)">
     <!-- Outer Cube Perimeter -->
-    <polygon points="256,48 438,148 438,364 256,464 74,364 74,148" stroke="#D946EF" stroke-width="8.5"/>
+    <polygon points="256,48 438,148 438,364 256,464 74,364 74,148" stroke="#D946EF" stroke-width="13"/>
 
     <!-- Inner Y Edges -->
-    <polyline points="74,148 256,248 438,148" stroke="#E879F9" stroke-width="7.5"/>
-    <line x1="256" y1="248" x2="256" y2="464" stroke="#A855F7" stroke-width="7.5"/>
+    <polyline points="74,148 256,248 438,148" stroke="#E879F9" stroke-width="11.5"/>
+    <line x1="256" y1="248" x2="256" y2="464" stroke="#A855F7" stroke-width="11.5"/>
 
     <!-- Glowing "Z" Ribbon on Left Face -->
-    <polyline points="124,226 206,271 124,324 206,369" stroke="#F5D0FE" stroke-width="8.5"/>
+    <polyline points="124,226 206,271 124,324 206,369" stroke="#F5D0FE" stroke-width="11"/>
   </g>
 
   <!-- 3. Crisp White-Hot Neon Core Filaments -->
   <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <polyline points="124,226 206,271 124,324 206,369" stroke="#FFFFFF" stroke-width="3"/>
-    <polyline points="78,148 256,246 434,148" stroke="#FAE8FF" stroke-width="2.5" opacity="0.9"/>
+    <polyline points="124,226 206,271 124,324 206,369" stroke="#FFFFFF" stroke-width="4.5"/>
+    <polyline points="78,148 256,246 434,148" stroke="#FAE8FF" stroke-width="3.5" opacity="0.9"/>
   </g>
 
   </svg>

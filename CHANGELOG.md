@@ -47,6 +47,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The recent-items "Clear" button now asks for confirmation before clearing the recent items list; the files themselves are never touched
 - Payload tree folders start collapsed — only the top-level `/` opens by default (filtered views still expand to show their matches)
 - Read-only values in the Payload inspector render as plain grey fixed-width text with hover tooltips instead of field wells; wells stay reserved for editable fields when builder mode lands
+- The app icon's cube neon strokes are thicker so the cube's vertices stay legible at small Dock sizes; the .zimpkg document icon and welcome logo regenerate from the same artwork
 
 ### Fixed
 - The settings window no longer pops back up on relaunch when it was open at quit
