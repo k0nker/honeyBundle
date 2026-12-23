@@ -2,6 +2,60 @@
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
     <channel>
         <item>
+            <title>Version 1.1.3</title>
+            <link>https://github.com/k0nker/zimzip/releases/tag/v1.1.3</link>
+            <sparkle:version>24</sparkle:version>
+            <sparkle:shortVersionString>1.1.3</sparkle:shortVersionString>
+
+            <description><![CDATA[
+        <h2>What's New in v1.1.3</h2>
+        <h3>Added</h3>
+        <ul>
+            <li>Distribution packages get a product-level General & Metadata pane: an identity card (title, organization, format, minimum macOS, architectures, customization, authorization), a components breakdown listing each component's identifier, version, and authorization — with an orange HIDDEN badge on components the distribution hides from the customize panel — plus product-wide totals and per-component files/install-size/scripts stats</li>
+            <li>Every pane in the package explorer gets a Status & Notices card: signature and notarization state (green when signed and stapled, orange when not), distribution-declared facts, hidden components, script and requirement notices — component-scoped panes show only their component's facts</li>
+            <li>A Provenance & History card on General & Metadata: where the file came from and how it got there (downloaded-by and quarantine date), install receipts for the package's identifiers, creation and modification dates</li>
+            <li>An Entitlements pane (sidebar row appears only when something in the package requests entitlements): distribution-level shows a per-component breakdown, component-level shows that component's own, and flat packages list every entitled executable with each requested entitlement key — read from each executable's code signature via codesign</li>
+            <li>Executables that request entitlements are flagged with an orange key glyph in the Payload & BOM tree, with a native hover tooltip</li>
+            <li>A Packages settings tab (after Archives) with the default package window size, a default signing certificate picker populated from the keychain, and a default identifier domain — build-time preferences for future package work</li>
+            <li>Every settings pane gets a "Reset to Defaults" button pinned to the bottom-right corner that resets the options surfaced in that pane</li>
+            <li>The Tools pane gains a Version column showing each chosen tool's version (the tool's full version line rides along in a hover tooltip), gathered fresh on every re-scan</li>
+            <li>Version probes for The Unarchiver, CABextract, and Brotli, and the probe now scans probe output for the line that actually carries a version number — tools that print a copyright line before the version (Info-ZIP zip) resolve correctly, and usage text from tools without a version flag is never mistaken for one</li>
+            <li>Hover tooltips carry the full text when the package explorer's identity-card name or a Tools-pane binary path is truncated</li>
+            <li>The welcome window's recent-items filter gains a .pkg pill — the row reads All / Archive / zimPkg / .pkg, so .pkg recents no longer hide under "All"</li>
+            <li>The Payload inspector gains a Details section: Modified date, bundle version and build, the minimum macOS version the item or its enclosing bundle requires (from the bundle's plist, falling back to vtool for bare executables), and the entitlement keys the file requests — long values reveal their full text on hover</li>
+            <li>Payload tree rows gain Kind, Size, and Date Modified columns beside Mode/Owner, and a Finder-style path bar at the bottom of the hierarchy card shows the current selection</li>
+        </ul>
+        <h3>Changed</h3>
+        <ul>
+            <li>Opening a distribution .pkg now lands on the product-level General & Metadata pane instead of Distribution & UI (reverses the 1.1.1 default — General & Metadata is now the first pane for both flat and distribution packages)</li>
+            <li>Flat packages' General & Metadata gains the same Status & Notices and Provenance & History cards as distributions</li>
+            <li>Builds now strip the x86_64 slices from Sparkle.framework's binaries (the app is Apple silicon-only), which silences macOS 28's "includes a component that will not open" notice about ending Rosetta support</li>
+            <li>The Behavior settings tab is now Archives, and the archive window size setting moved from General into it</li>
+            <li>The settings window is redone to match the app's unified design: titlebar-less left sidebar navigation with a brand card, frosted sidebar, and a per-pane header with a faint accent rule; ⌘, still opens it</li>
+            <li>Explore and package windows both open at 1200×800 by default (adjustable in Settings); already-remembered window sizes still win until you reset them</li>
+            <li>The package explorer's sidebar search field placeholder is a plain "Search…" — it used to name the pane you were on, which read as a restriction rather than a hint</li>
+            <li>Light mode gets a faint purple gradient on the welcome window background, matching dark mode's tinted look</li>
+            <li>Welcome, archive explore, and package explore windows now share one window backdrop — canvas gradient, light-mode purple wash, and the purple corner glow — so they read as one family</li>
+            <li>Sidebars (welcome, archive explore, package explore) are frosted glass: the palette tint now sits over a translucent material, letting the window backdrop blur through</li>
+            <li>The welcome window is wider: the extra room goes entirely to the recent-items column, giving the row of filter pills and the recents list more space</li>
+            <li>The recent-items "Clear" button now asks for confirmation before clearing the recent items list; the files themselves are never touched</li>
+            <li>Payload tree folders start collapsed — only the top-level `/` opens by default (filtered views still expand to show their matches)</li>
+            <li>Read-only values in the Payload inspector render as plain grey fixed-width text with hover tooltips instead of field wells; wells stay reserved for editable fields when builder mode lands</li>
+            <li>The app icon's cube neon strokes are thicker so the cube's vertices stay legible at small Dock sizes; the .zimpkg document icon and welcome logo regenerate from the same artwork</li>
+        </ul>
+        <h3>Fixed</h3>
+        <ul>
+            <li>The settings window no longer pops back up on relaunch when it was open at quit</li>
+            <li>The Packages pane's signing-certificate picker no longer stretches past the settings window when a long certificate name is selected; the open menu still shows full names</li>
+            <li>A component's General & Metadata pane no longer shows distribution-wide signing, notices, or receipt data — totals, notices, and receipts are scoped to the selected component</li>
+            <li>Mach-O slice detection no longer confuses endianness: thin Apple Silicon binaries were misread as "Other" because the swapped-magic branches were reversed, so architecture lists (and anything keyed off them) resolve correctly again</li>
+            <li>The Distribution & UI sidebar row no longer appears for flat packages, which have no distribution layer to describe; it remains available for `.zimpkg` projects</li>
+        </ul>
+    ]]></description>
+            <pubDate>Wed, 23 Dec 2026 05:22:36 +0000</pubDate>
+            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v1.1.3/zimZip-1.1.3.dmg" sparkle:version="24" sparkle:shortVersionString="1.1.3" sparkle:edSignature="vvmKqWc2tRT7Yx2PdT9i4ch+ST1J0Wkma1hjNeHfECOxeI8uBuHCp6U6DOYW22RUuVSuMNrfHj0d/GQMk+NkCQ==" length="4310016" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 1.1.2</title>
             <link>https://github.com/k0nker/zimzip/releases/tag/v1.1.2</link>
             <sparkle:version>23</sparkle:version>
