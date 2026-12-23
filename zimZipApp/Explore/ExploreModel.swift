@@ -243,7 +243,12 @@ final class ExploreModel {
     /// folder's contents rarely change mid-session, so repeated mutations
     /// don't re-walk the disk for the same source.
     private var sourceScanCache: [String: (entries: [ArchiveEntry],
-                                          symlinks: [PreviewedSymlink])] = [:]
+                                          symlinks: [PreviewedSymlink],
+                                          fileCount: Int,
+                                          rootModified: Date)] = [:]
+    /// Scan keys with a detached preview walk currently in flight, so a
+    /// cache miss kicks one task per source+target, not one per access.
+    private var previewScanInFlight: Set<String> = []
 
     private func invalidateTreeCache() {
         cachedRootNode = nil
@@ -307,136 +312,87 @@ final class ExploreModel {
                 // Keyed by source *and* target: the scan bakes the target
                 // path into every entry it produces.
                 let scanKey = sourceURL.path + "|" + target
-                let scanned: (entries: [ArchiveEntry], symlinks: [PreviewedSymlink])
-                if let cached = sourceScanCache[scanKey] {
-                    scanned = cached
-                } else {
-                    scanned = Self.previewEntries(forDropped: sourceURL,
-                                                  targetPath: target)
-                    sourceScanCache[scanKey] = scanned
+                // A cached scan is only fresh while the source root's
+                // mtime matches; a changed root re-walks below.
+                var cachedScan = sourceScanCache[scanKey]
+                if let cached = cachedScan,
+                   let rootValues = try? sourceURL.resourceValues(
+                       forKeys: [.contentModificationDateKey]),
+                   rootValues.contentModificationDate != cached.rootModified {
+                    cachedScan = nil
+                    sourceScanCache.removeValue(forKey: scanKey)
                 }
-                entries.append(contentsOf: scanned.entries)
-                cachedPreviewedSymlinks.append(contentsOf: scanned.symlinks)
+                if let cached = cachedScan {
+                    entries.append(contentsOf: cached.entries)
+                    cachedPreviewedSymlinks.append(contentsOf: cached.symlinks)
+                } else {
+                    // Walk the source folder off the main actor: a large
+                    // drop must not freeze the window. Until the scan
+                    // lands, show a single placeholder for the target;
+                    // completion stores the result and invalidates the
+                    // cache so the next access renders the full tree.
+                    if previewScanInFlight.insert(scanKey).inserted {
+                        Task.detached(priority: .userInitiated) { [weak self] in
+                            let scanned = Self.previewEntries(
+                                forDropped: sourceURL, targetPath: target)
+                            await MainActor.run { [weak self] in
+                                guard let self else { return }
+                                self.previewScanInFlight.remove(scanKey)
+                                self.sourceScanCache[scanKey] = scanned
+                                self.invalidateTreeCache()
+                            }
+                        }
+                    }
+                    entries.append(ArchiveEntry(path: target,
+                                                uncompressedSize: -1,
+                                                compressedSize: -1,
+                                                modified: Date(),
+                                                isDirectory: true))
+                }
             }
         }
         cachedDisplayEntries = entries
         return entries
     }
 
-    /// Tree-preview entries for a file or folder about to be added. Folder
-    /// children are walked locally so the preview mirrors what `7z a` will
-    /// store. Symlinks found along the way are reported separately so the
-    /// toolbar can badge them; they preview as plain file entries (the
-    /// create-time scan is the source of truth for their fate).
-    private static func previewEntries(
+    /// Tree-preview entries for a file or folder about to be added. One
+    /// unified `scanSingle` walk produces the entries, the symlinks, and
+    /// the file count; the preview mirrors what `7z a` will store, and
+    /// symlinks preview as plain file entries (the save-time scan, which
+    /// reads this same cache, is the source of truth for their fate).
+    nonisolated private static func previewEntries(
         forDropped sourceURL: URL,
         targetPath: String
-    ) -> (entries: [ArchiveEntry], symlinks: [PreviewedSymlink]) {
-        let fileManager = FileManager.default
-        var isDirectory: ObjCBool = false
-        guard fileManager.fileExists(atPath: sourceURL.path,
-                                     isDirectory: &isDirectory) else {
-            return ([], [])
-        }
-        let values = try? sourceURL.resourceValues(
-            forKeys: [.fileSizeKey, .contentModificationDateKey,
-                      .isSymbolicLinkKey])
-        let modified = values?.contentModificationDate ?? Date()
-
-        // The dropped item itself is a link.
-        if values?.isSymbolicLink ?? false {
-            let link = Self.discoveredLink(at: sourceURL)
-            let symlinks = link.map { [PreviewedSymlink(archivePath: targetPath,
-                                                        link: $0)] } ?? []
-            return ([ArchiveEntry(path: targetPath,
-                                  uncompressedSize: -1,
-                                  compressedSize: -1,
-                                  modified: modified)], symlinks)
-        }
-
-        guard isDirectory.boolValue else {
-            return ([ArchiveEntry(path: targetPath,
-                                  uncompressedSize: Int64(values?.fileSize ?? -1),
-                                  compressedSize: -1,
-                                  modified: modified)], [])
-        }
-
+    ) -> (entries: [ArchiveEntry], symlinks: [PreviewedSymlink],
+          fileCount: Int, rootModified: Date) {
+        guard let scan = try? SymlinkScanner.scanSingle(source: sourceURL)
+        else { return ([], [], 0, Date()) }
         var entries: [ArchiveEntry] = []
+        entries.reserveCapacity(scan.entries.count)
+        for entry in scan.entries {
+            let path = entry.relativePath.isEmpty ? targetPath
+                : (targetPath.isEmpty ? entry.relativePath
+                      : targetPath + "/" + entry.relativePath)
+            entries.append(ArchiveEntry(
+                path: path,
+                uncompressedSize: entry.isDirectory ? -1 : entry.size,
+                compressedSize: -1,
+                modified: entry.modified,
+                isDirectory: entry.isDirectory))
+        }
+        let prefix = sourceURL.path + "/"
         var symlinks: [PreviewedSymlink] = []
-        let folderPath = targetPath
-        let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey,
-                                      .contentModificationDateKey,
-                                      .isSymbolicLinkKey]
-        if let enumerator = fileManager.enumerator(
-            at: sourceURL,
-            includingPropertiesForKeys: keys,
-            options: []) {
-            for case let childURL as URL in enumerator {
-                let relative = childURL.path
-                    .replacingOccurrences(of: sourceURL.path + "/", with: "")
-                guard !relative.isEmpty else { continue }
-                let path = folderPath.isEmpty ? relative
-                    : folderPath + "/" + relative
-                let childValues = try? childURL.resourceValues(forKeys: Set(keys))
-                if childValues?.isSymbolicLink ?? false {
-                    // Preview a link as a plain entry; a link to a folder
-                    // is not expanded inline.
-                    if let link = Self.discoveredLink(at: childURL) {
-                        symlinks.append(PreviewedSymlink(archivePath: path,
-                                                         link: link))
-                    }
-                    entries.append(ArchiveEntry(path: path,
-                                                uncompressedSize: -1,
-                                                compressedSize: -1,
-                                                modified: modified))
-                    continue
-                }
-                let childIsDir = childValues?.isDirectory ?? false
-                if childIsDir {
-                    entries.append(ArchiveEntry(path: path,
-                                                uncompressedSize: -1,
-                                                compressedSize: -1,
-                                                modified: modified,
-                                                isDirectory: true))
-                } else {
-                    entries.append(ArchiveEntry(
-                        path: path,
-                        uncompressedSize: Int64(childValues?.fileSize ?? -1),
-                        compressedSize: -1,
-                        modified: childValues?.contentModificationDate ?? modified))
-                }
-            }
+        for link in scan.symlinks {
+            let relative = link.path == sourceURL.path ? ""
+                : String(link.path.dropFirst(prefix.count))
+            let archivePath = relative.isEmpty ? targetPath
+                : (targetPath.isEmpty ? relative
+                      : targetPath + "/" + relative)
+            symlinks.append(PreviewedSymlink(archivePath: archivePath,
+                                             link: link))
         }
-        // The folder itself, when the archive shows an entry per folder.
-        entries.insert(ArchiveEntry(path: folderPath,
-                                    uncompressedSize: -1,
-                                    compressedSize: -1,
-                                    modified: modified,
-                                    isDirectory: true), at: 0)
-        return (entries, symlinks)
-    }
-
-    /// Builds a `DiscoveredSymlink` for one on-disk link, or nil when the
-    /// target cannot be read. Mirrors `SymlinkScanner`'s facts.
-    private static func discoveredLink(at url: URL) -> DiscoveredSymlink? {
-        let destination = (try? FileManager.default
-            .destinationOfSymbolicLink(atPath: url.path)) ?? ""
-        guard !destination.isEmpty else { return nil }
-        let targetURL: URL
-        if (destination as NSString).isAbsolutePath {
-            targetURL = URL(fileURLWithPath: destination)
-        } else {
-            targetURL = URL(fileURLWithPath: url.deletingLastPathComponent().path)
-                .appendingPathComponent(destination)
-        }
-        var targetIsDirectory: ObjCBool = false
-        let targetExists = FileManager.default.fileExists(
-            atPath: targetURL.path, isDirectory: &targetIsDirectory)
-        return DiscoveredSymlink(path: url.path,
-                                 destination: destination,
-                                 resolvesToDirectory: targetExists
-                                     && targetIsDirectory.boolValue,
-                                 isBroken: !targetExists)
+        let rootModified = scan.entries.first?.modified ?? Date()
+        return (entries, symlinks, scan.fileCount, rootModified)
     }
 
     /// Removes previewed symlinks at or under an archive path.
@@ -672,6 +628,7 @@ final class ExploreModel {
                 try lister.list(target, password: password)
             }.value
             listing = result
+            let sevenZipListOutput = result.sevenZipListOutput
             // Content-encrypted archive (e.g. 7z without header
             // encryption): the listing succeeds because only names are
             // exposed, but extraction and saving require the original
@@ -701,7 +658,7 @@ final class ExploreModel {
             baselineToolID = selectedToolID
             baselineOptions = OperationOptions()
             options = OperationOptions()
-            await refreshAppliedFacts()
+            await refreshAppliedFacts(rawSevenZipOutput: sevenZipListOutput)
         } catch {
             let listError = error as? ArchiveListError
             let missingTool = listError.map {
@@ -907,7 +864,11 @@ final class ExploreModel {
     /// Reads back the cheap settings facts about the loaded archive (D13).
     /// Only 7z/zip containers expose queryable settings via `7z l -slt`;
     /// other formats leave `appliedFacts` nil and the pane shows defaults.
-    func refreshAppliedFacts() async {
+    /// When `load()` already listed with `7z l -slt`, the raw output is
+    /// reused here so opening spawns one listing pass, not two. Other
+    /// formats' listings lack settings output, so their probes below are
+    /// the fallback single listing per format.
+    func refreshAppliedFacts(rawSevenZipOutput: String? = nil) async {
         appliedFacts = nil
         guard let format = listing?.format else { return }
         let registry = ToolRegistry()
@@ -915,6 +876,14 @@ final class ExploreModel {
         let password = archivePassword
 
         if format == .sevenZip || format == .zip {
+            if let rawSevenZipOutput {
+                let facts = ArchiveOptionCommand.parseAppliedFacts(
+                    listOutput: rawSevenZipOutput)
+                appliedFacts = facts
+                loadOptions(from: facts)
+                baselineOptions = options
+                return
+            }
             guard let sevenZip = registry.locate(ToolCatalog.sevenZip) else { return }
             var arguments = ["l", "-slt"]
             if let password, !password.isEmpty {
@@ -1219,7 +1188,6 @@ final class ExploreModel {
         guard !isReadOnly, hasChanges else { return nil }
         savePhase = .saving
         lastSaveWarning = nil
-        saveProgress.reset(total: 0)
         saveCancel.reset()  // clear any stale cancellation
         let mutations = pendingMutations
         let archiveURL = url
@@ -1255,19 +1223,58 @@ final class ExploreModel {
         // clean tree keeps the writer's no-staging fast path, and live
         // links get a per-link decision from the user.
         var symlinkPolicies: [String: SymlinkPolicy]?
-        let addSources = mutations.compactMap { mutation -> URL? in
-            if case .add(let sourceURL, _) = mutation { return sourceURL }
+        let addPairs = mutations.compactMap { mutation -> (URL, String)? in
+            if case .add(let sourceURL, let target) = mutation {
+                return (sourceURL, target)
+            }
             return nil
         }
         var scannedTotal = 0
-        if !addSources.isEmpty {
-            let scan = await Task.detached(priority: .userInitiated) {
-                try? SymlinkScanner.scan(sources: addSources)
-            }.value
-            if let scan {
-                // The scan counted every entry it walked — reuse that as
-                // the progress denominator when the tree is symlink-free.
+        var zipBrokenLinkWarning: String?
+        if !addPairs.isEmpty {
+            // Read the unified walk from the preview cache when fresh;
+            // otherwise run it detached. Every add is walked once — the
+            // preview and the save share the same `scanSingle` result.
+            var combinedSymlinks: [DiscoveredSymlink] = []
+            var combinedFileCount = 0
+            var sawAnyScan = false
+            for (sourceURL, target) in addPairs {
+                let scanKey = sourceURL.path + "|" + target
+                if let cached = sourceScanCache[scanKey],
+                   let rootValues = try? sourceURL.resourceValues(
+                       forKeys: [.contentModificationDateKey]),
+                   rootValues.contentModificationDate == cached.rootModified {
+                    sawAnyScan = true
+                    combinedFileCount += cached.fileCount
+                    combinedSymlinks.append(contentsOf: cached.symlinks.map(\.link))
+                } else {
+                    let cancelFlag = saveCancel
+                    let scan: SourceTreeScan? = await Task.detached(
+                        priority: .userInitiated) {
+                        try? SymlinkScanner.scanSingle(
+                            source: sourceURL,
+                            shouldCancel: { cancelFlag.isCancelled })
+                    }.value
+                    if let scan {
+                        sawAnyScan = true
+                        combinedFileCount += scan.fileCount
+                        combinedSymlinks.append(contentsOf: scan.symlinks)
+                    }
+                }
+            }
+            if sawAnyScan {
+                let scan = SymlinkScanResult(symlinks: combinedSymlinks,
+                                             fileCount: combinedFileCount)
                 scannedTotal = scan.fileCount
+                // F3: Info-ZIP zip drops broken links silently (exit 0,
+                // nothing in stderr). Surface it as a save warning so
+                // the loss is visible.
+                if rebuildPlan?.tool.id == "zip",
+                   scan.symlinks.contains(where: { $0.isBroken }) {
+                    zipBrokenLinkWarning = "Some broken links were "
+                        + "omitted from the archive — Info-ZIP zip "
+                        + "skips links whose target no longer exists."
+                }
                 if !scan.liveSymlinks.isEmpty {
                     guard let policies = await promptForSymlinkDecisions(scan) else {
                         // The user cancelled the review — abandon the save.
@@ -1275,6 +1282,10 @@ final class ExploreModel {
                         return nil
                     }
                     symlinkPolicies = policies
+                } else if !scan.symlinks.isEmpty {
+                    // Only broken links: keep the staging path so the
+                    // writer drops them instead of the plain fast path.
+                    symlinkPolicies = [:]
                 }
             }
         }
@@ -1293,12 +1304,12 @@ final class ExploreModel {
         }
         // Seed the denominator from the scan when we have one; otherwise
         // the sheet falls back to its centered indeterminate layout.
+        // Seeded once here — retries re-apply the same denominator.
         progress.reset(total: scannedTotal)
         saveStartedAt = Date()
 
         while true {
             let attemptPassword = sourcePassword
-            saveStartedAt = Date()
             let result = await Task.detached(priority: .userInitiated) {
                 Result {
                     try ArchiveWriter(stripMacOSFiles: ZimZipSettings().stripMacOSFiles)
@@ -1321,7 +1332,7 @@ final class ExploreModel {
                 pendingMutations = []
                 savePhase = .idle
                 saveStartedAt = nil
-                if let warning = warnings.all.first {
+                if let warning = zipBrokenLinkWarning ?? warnings.all.first {
                     lastSaveWarning = warning
                 }
                 // The file exists now — later saves edit it like any archive.

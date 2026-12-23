@@ -17,6 +17,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- A single-pass source walk (`SymlinkScanner.scanSingle`) that produces a folder's entries, symlinks, and file count in one `opendir`/`readdir` pass, replacing the separate preview walk and save-time scan; the explore preview and the save-time scan now read the same cached result, keyed on source path, target, and the source root's modification date
+- A mutation-amplification cap in explore saves: more than 8 mutating entries (remove, rename, create folder) on an archive larger than 200 MB now switches from sequential 7-Zip edits to a single extract → stage → re-create pass instead of re-opening the archive per edit
+- Batched 7-Zip mutation runs in explore saves: consecutive removes collapse into one `7z d` invocation, and add-only saves skip the pre-edit listing snapshot that existed only for rename verification
+
+### Changed
+- Exporting a single file or folder from the explore window now drops the archive's parent folders: picking `folder1/folder2/file.jpg` and choosing a destination lands `file.jpg` directly in that folder, and exporting `folder1/folder2` lands `folder2` itself there. Names that would collide (multi-export or re-export) get a Finder-style `name 2.ext` suffix instead of overwriting
+- The dropped-folder preview in the explore window walks the source off the main actor, so dropping a large folder no longer freezes the window; a placeholder stands in until the scan lands, and a stale cached scan is discarded when the source root's modification date changes
+- The extraction precheck that estimates uncompressed size now skips the full listing for archives over 500 MB compressed and relies on the engine surfacing write failures as it runs
+- Archive Options now only offers values the binaries actually accept, verified against both the macOS-built and Homebrew-built toolchains: 7-Zip Update/Freshen/Synchronize use the `u` command instead of `a -u*` flags (which never refreshed members); the tar format menu uses `gnutar`; WIM algorithms are `none`/`xpress`/`lzx`/`lzms` only and its chunk-size menu stops at 2 MiB; SquashFS compressors are `gzip`/`lzo`/`lz4`/`xz`/`zstd`/`lzma`; cpio formats are `newc`/`odc`/`cpio` with `lzo` compression dropped (no `lzop` on the system); Brotli's window-size slider caps at 24 and `large_window` now emits `--large_window=<value>`; zstd ultra mode pairs with the selected level above 19; xorriso's zisofs emits `level=6` and boot-image `bin_path`/`emul_type` are sent as separate `-boot_image` calls; `ar` uses `-rcS` so non-Mach-O members survive; tar creates no longer emit the duplicate `-n` (beside `--numeric-owner`) or the extract-only `--safe-writes`/`-k`/`--keep-newer-files`
+- Creating archives defaults `--xattrs` on, and tar extraction always passes `-p`, so permissions, ACLs, owner, file flags, and xattrs survive extraction with either the macOS or the Homebrew bsdtar build
+- The 7-Zip listing is parsed once per open: `ArchiveListing` carries the raw `7z l -slt` output through to the applied-facts refresh instead of listing a second time
+- The "Disable fragment blocks" SquashFS toggle is labelled as what it does (it disables fragment block storage) rather than "Fragment blocks"
+
+### Removed
+- Dead Archive Options toggles that had no effect on any emitted flag: "Require strict ACLs" (WIM, superseded by the live `Preserve ACLs` → `--strict-acls`), "Detect sparse files" (SquashFS has no such flag), and ditto's "Preserve macOS metadata" and "Preserve symbolic links" (ditto preserves both by design)
+- The `-mem=` encryption-method flag in 7-Zip commands — 7zz 26.06 rejects it outright, and the method stays implicit in the format
+
+### Fixed
+- Symlink loops no longer walk forever: the preview scan, the create-time scan, and the staging copy now remember each resolved directory once per run instead of once per link, so a directory reached through several links is descended once and looped links terminate
+- Explore saves stage through `StagingCopy` (honoring the user's symlink policies) for tar rebuilds and 7-Zip adds, not just for the extract path, and a scan with only broken links still stages (with empty policies) so broken links are skipped instead of hitting the archive
+- Cancelling a save during the source scan now actually stops the scan; it previously ran to completion in the detached task with no cancellation check
+- A pending rename no longer breaks the RAR export's produced-file check, which looked for the display name while extracting the on-disk name
+- cpio creates now honor the block-size, `--numeric-owner`, and `-m` (preserve modification times) options they previously ignored
+- 7-Zip creates gain the `deflate` method token, which previously fell back to `lzma2`
+- The applied-facts refresh no longer re-lists an archive it already listed on open, and `tar` extraction in `ExtractEngine` uses the same `-p`-based arguments as the explore path
+
+### Notes
+- The option menus were re-verified against a 168-check menu audit run against both the macOS-built and Homebrew-built binary sets (137/136 PASS, 20 FAIL, 16/17 INFO); the remaining failures are exactly the corrected menus above, and the two sets agree everywhere except xattr restoration on plain extraction
+- `swift test` passes all 203 tests, and the app builds clean
+
 ## [1.1.4-beta.01] - 2026-12-23
 
 ### Added

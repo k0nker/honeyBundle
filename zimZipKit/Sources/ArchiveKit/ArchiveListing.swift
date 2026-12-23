@@ -54,17 +54,23 @@ public struct ArchiveListing: Sendable, Equatable {
     /// compressed total for formats whose tools report no per-entry packed
     /// size (tarballs, RAR via lsar, standalone compression streams).
     public let archiveSizeOnDisk: Int64
+    /// Raw `7z l -slt` output when the listing came from 7-Zip, so the
+    /// caller can parse settings facts from the same pass instead of
+    /// listing again. Nil for every other backend.
+    public let sevenZipListOutput: String?
 
     public init(format: ArchiveFormat,
                 entries: [ArchiveEntry],
                 hasEncryptedContent: Bool = false,
                 toolPath: String,
-                archiveSizeOnDisk: Int64 = -1) {
+                archiveSizeOnDisk: Int64 = -1,
+                sevenZipListOutput: String? = nil) {
         self.format = format
         self.entries = entries
         self.hasEncryptedContent = hasEncryptedContent
         self.toolPath = toolPath
         self.archiveSizeOnDisk = archiveSizeOnDisk
+        self.sevenZipListOutput = sevenZipListOutput
     }
 
     public var totalUncompressedSize: Int64 {

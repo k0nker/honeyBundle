@@ -286,8 +286,10 @@ public struct ExtractEngine: Sendable {
             args.append("--keep-old-files")
         }
         // -v prints one line per extracted entry (bsdtar is otherwise
-        // silent), which feeds the progress counter.
-        args.append(contentsOf: ["-x", "-v", "-f", archive, "-C", destination])
+        // silent), which feeds the progress counter. -p restores
+        // permissions, ACLs, owner, file flags and xattrs — Homebrew's
+        // bsdtar drops xattrs without it (G12).
+        args.append(contentsOf: ["-x", "-p", "-v", "-f", archive, "-C", destination])
         return args
     }
 

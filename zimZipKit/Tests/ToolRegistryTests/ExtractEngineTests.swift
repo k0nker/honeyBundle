@@ -40,9 +40,9 @@ struct ExtractEngineCommandTests {
     }
 
     @Test func tarArgsModes() {
-        #expect(Self.tar(.ask) == ["-x", "-v", "-f", "/tmp/a.tar", "-C", "/tmp/out"])
+        #expect(Self.tar(.ask) == ["-x", "-p", "-v", "-f", "/tmp/a.tar", "-C", "/tmp/out"])
         #expect(Self.tar(.skip)
-                == ["--keep-old-files", "-x", "-v", "-f", "/tmp/a.tar", "-C", "/tmp/out"])
+                == ["--keep-old-files", "-x", "-p", "-v", "-f", "/tmp/a.tar", "-C", "/tmp/out"])
     }
 
     @Test func decompressArgsOnlyForStreams() {

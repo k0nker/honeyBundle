@@ -52,9 +52,12 @@ struct ArchiveItemDrag: Transferable {
 /// (unsaved) rename means the entry's on-disk name differs from its display
 /// name; extraction uses the on-disk path and the result is relabeled.
 enum EntryExporter {
-    /// Extracts (or copies) one entry into `destination`, preserving the
-    /// entry's path structure relative to the archive root. Returns the URL
-    /// of the produced file or folder.
+    /// Extracts (or copies) one entry directly into `destination` under
+    /// its display name — archive parent folders are dropped, so
+    /// exporting `folder1/folder2/file.jpg` to a chosen folder lands
+    /// `file.jpg` in that folder, and exporting `folder1/folder2`
+    /// lands `folder2` itself there. Returns the URL of the produced
+    /// file or folder.
     static func export(entryPath: String,
                        onDiskEntryPath: String?,
                        unsavedSourceURL: URL?,
@@ -81,18 +84,20 @@ enum EntryExporter {
                            archivePath: String,
                            password: String?,
                            to destination: URL) throws -> URL {
-        let finalURL = destination.appendingPathComponent(entryPath)
+        // Flat: only the display name lands in `destination` — the
+        // archive's parent folders for this entry are dropped.
+        let displayName = (entryPath as NSString).lastPathComponent
+        var finalURL = destination.appendingPathComponent(displayName)
 
         // Entries that exist only as pending mutations are not on disk in the
         // archive yet; serve them from their source instead of extracting.
         if let unsaved = unsavedSourceURL {
-            try FileManager.default.createDirectory(
-                at: finalURL.deletingLastPathComponent(),
-                withIntermediateDirectories: true)
+            finalURL = Self.uniquified(finalURL)
             try FileManager.default.copyItem(at: unsaved, to: finalURL)
             return finalURL
         }
         if stagesEmptyFolder {
+            finalURL = Self.uniquified(finalURL)
             try FileManager.default.createDirectory(at: finalURL,
                                                     withIntermediateDirectories: true)
             return finalURL
@@ -120,12 +125,9 @@ enum EntryExporter {
                     "Could not export '\(entryPath)': "
                     + Self.errorSummary(result))
             }
-            let produced = destination.appendingPathComponent(entryPath)
-            guard FileManager.default.fileExists(atPath: produced.path) else {
-                throw ArchiveWriteError.failed(
-                    "Could not export '\(entryPath)': entry not found.")
-            }
-            return produced
+            return try Self.flatten(
+                producedAt: destination.appendingPathComponent(sourcePath),
+                to: finalURL, root: destination, entryPath: entryPath)
         }
 
         let result: ProcessResult
@@ -175,20 +177,65 @@ enum EntryExporter {
             throw ArchiveWriteError.failed(
                 "Could not export '\(entryPath)': " + Self.errorSummary(result))
         }
-        // Extraction by the on-disk path produces that path's structure;
-        // relabel it so the display entry path is what lands on disk.
-        let produced = destination.appendingPathComponent(sourcePath)
+        // Extraction preserves the on-disk path's structure; move the
+        // result up to `destination` under its display name and prune
+        // the now-empty parent folders.
+        return try Self.flatten(
+            producedAt: destination.appendingPathComponent(sourcePath),
+            to: finalURL, root: destination, entryPath: entryPath)
+    }
+
+    /// Moves an extraction product (nested under archive parent folders
+    /// by the backend) up to `final` — directly in `root` — and removes
+    /// the intermediate folders the extraction left behind. `final` is
+    /// uniquified when a previous export already occupies the name.
+    private static func flatten(producedAt produced: URL, to final: URL,
+                                root: URL, entryPath: String) throws -> URL {
         guard FileManager.default.fileExists(atPath: produced.path) else {
             throw ArchiveWriteError.failed(
                 "Could not export '\(entryPath)': entry not found.")
         }
-        if sourcePath != entryPath {
-            try FileManager.default.createDirectory(
-                at: finalURL.deletingLastPathComponent(),
-                withIntermediateDirectories: true)
-            try FileManager.default.moveItem(at: produced, to: finalURL)
+        guard produced != final else { return final }
+        let target = Self.uniquified(final)
+        try FileManager.default.moveItem(at: produced, to: target)
+        Self.pruneEmptyParents(of: produced, within: root)
+        return target
+    }
+
+    /// First free variant of `url`: the URL itself, or `name 2.ext`,
+    /// `name 3.ext`, … when a previous export already uses the name.
+    private static func uniquified(_ url: URL) -> URL {
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return url
         }
-        return finalURL
+        let name = url.lastPathComponent
+        let base = (name as NSString).deletingPathExtension
+        let ext = (name as NSString).pathExtension
+        var n = 2
+        while true {
+            let candidate = url.deletingLastPathComponent()
+                .appendingPathComponent(
+                    ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)")
+            if !FileManager.default.fileExists(atPath: candidate.path) {
+                return candidate
+            }
+            n += 1
+        }
+    }
+
+    /// Removes empty folders above `url` up to (but not including)
+    /// `root`, stopping at the first non-empty parent.
+    private static func pruneEmptyParents(of url: URL, within root: URL) {
+        var parent = url.deletingLastPathComponent()
+        while parent.path != root.path,
+              parent.path.hasPrefix(root.path + "/") {
+            do {
+                try FileManager.default.removeItem(at: parent)
+            } catch {
+                break
+            }
+            parent = parent.deletingLastPathComponent()
+        }
     }
 
     /// 7-Zip single-entry extract arguments. The password (when present) is

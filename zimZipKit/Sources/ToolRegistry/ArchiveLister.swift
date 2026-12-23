@@ -199,7 +199,8 @@ public struct ArchiveLister: Sendable {
                               entries: parsed.entries,
                               hasEncryptedContent: parsed.encryptedHeader,
                               toolPath: toolPath,
-                              archiveSizeOnDisk: archiveSizeOnDisk)
+                              archiveSizeOnDisk: archiveSizeOnDisk,
+                              sevenZipListOutput: output)
     }
 
     /// Size of a file on disk in bytes; -1 when it cannot be determined.

@@ -22,6 +22,115 @@ struct SymlinkHandlingTests {
         return candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) })
     }
 
+    // MARK: - Unified single-source walk
+
+    @Test func scanSingleReturnsRelativeEntriesAndSymlinks() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fm = FileManager.default
+        try "real".write(to: dir.appendingPathComponent("real.txt"),
+                         atomically: true, encoding: .utf8)
+        try fm.createDirectory(at: dir.appendingPathComponent("realdir"),
+                               withIntermediateDirectories: true)
+        try "nested".write(
+            to: dir.appendingPathComponent("realdir/nested.txt"),
+            atomically: true, encoding: .utf8)
+        try fm.createSymbolicLink(at: dir.appendingPathComponent("filelink"),
+                                  withDestinationURL: dir.appendingPathComponent("real.txt"))
+        try fm.createSymbolicLink(at: dir.appendingPathComponent("dirlink"),
+                                  withDestinationURL: dir.appendingPathComponent("realdir"))
+        try fm.createSymbolicLink(at: dir.appendingPathComponent("broken"),
+                                  withDestinationURL: dir.appendingPathComponent("missing.txt"))
+
+        SymlinkScanner.resetWalkCount()
+        let result = try SymlinkScanner.scanSingle(source: dir)
+        #expect(SymlinkScanner.walkCount == 1)
+
+        let byRelative = Dictionary(uniqueKeysWithValues:
+            result.entries.map { ($0.relativePath, $0) })
+        // Root, both real entries, and the three links as plain entries.
+        #expect(byRelative[""]?.isDirectory == true)
+        #expect(byRelative["real.txt"]?.size == Int64("real".utf8.count))
+        #expect(byRelative["realdir"]?.isDirectory == true)
+        #expect(byRelative["realdir/nested.txt"]?.size == Int64("nested".utf8.count))
+        #expect(byRelative["filelink"]?.size == -1)
+        #expect(byRelative["dirlink"]?.size == -1)
+        #expect(byRelative["broken"]?.size == -1)
+        // Descend-only: no entries under the dirlink itself.
+        #expect(!byRelative.keys.contains("dirlink/nested.txt"))
+        #expect(Set(result.symlinks.map(\.displayName))
+                == ["filelink", "dirlink", "broken"])
+        #expect(result.liveSymlinks.map(\.displayName).sorted()
+                == ["dirlink", "filelink"])
+        // real.txt, nested.txt, three links.
+        #expect(result.fileCount == 5)
+    }
+
+    @Test func scanSingleTerminatesOnLoopFixtures() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fm = FileManager.default
+        let one = dir.appendingPathComponent("one")
+        let two = dir.appendingPathComponent("two")
+        try fm.createDirectory(at: one, withIntermediateDirectories: true)
+        try fm.createDirectory(at: two, withIntermediateDirectories: true)
+        try "one".write(to: one.appendingPathComponent("one.txt"),
+                        atomically: true, encoding: .utf8)
+        try "two".write(to: two.appendingPathComponent("two.txt"),
+                        atomically: true, encoding: .utf8)
+        try fm.createSymbolicLink(at: one.appendingPathComponent("self"),
+                                  withDestinationURL: one)
+        try fm.createSymbolicLink(at: one.appendingPathComponent("to-two"),
+                                  withDestinationURL: two)
+        try fm.createSymbolicLink(at: two.appendingPathComponent("to-one"),
+                                  withDestinationURL: one)
+
+        let result = try SymlinkScanner.scanSingle(source: dir)
+        #expect(Set(result.symlinks.map(\.displayName))
+                == ["self", "to-two", "to-one"])
+        #expect(result.liveSymlinks.count == 3)
+        let relatives = Set(result.entries.map(\.relativePath))
+        #expect(relatives.contains("one/one.txt"))
+        #expect(relatives.contains("two/two.txt"))
+        #expect(relatives.contains("one/self"))
+        #expect(relatives.contains("one/to-two"))
+        #expect(relatives.contains("two/to-one"))
+        // No descended entries under any link.
+        #expect(!relatives.contains("one/self/one.txt"))
+        #expect(!relatives.contains("one/to-two/two.txt"))
+        #expect(!relatives.contains("two/to-one/one.txt"))
+    }
+
+    @Test func scanSingleHandlesFileSymlinkAndMissingSources() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fm = FileManager.default
+        try "payload".write(to: dir.appendingPathComponent("payload.txt"),
+                            atomically: true, encoding: .utf8)
+        try fm.createSymbolicLink(at: dir.appendingPathComponent("alink"),
+                                  withDestinationURL: dir.appendingPathComponent("payload.txt"))
+
+        let fileScan = try SymlinkScanner.scanSingle(
+            source: dir.appendingPathComponent("payload.txt"))
+        #expect(fileScan.entries.count == 1)
+        #expect(fileScan.entries.first?.relativePath == "")
+        #expect(fileScan.entries.first?.size == Int64("payload".utf8.count))
+        #expect(fileScan.fileCount == 1)
+
+        let linkScan = try SymlinkScanner.scanSingle(
+            source: dir.appendingPathComponent("alink"))
+        #expect(linkScan.entries.count == 1)
+        #expect(linkScan.symlinks.count == 1)
+        #expect(linkScan.symlinks.first?.isBroken == false)
+        #expect(linkScan.fileCount == 1)
+
+        let missingScan = try SymlinkScanner.scanSingle(
+            source: dir.appendingPathComponent("nope"))
+        #expect(missingScan.entries.isEmpty)
+        #expect(missingScan.symlinks.isEmpty)
+        #expect(missingScan.fileCount == 0)
+    }
+
     // MARK: - Scanner
 
     @Test func scannerFindsLiveBrokenAndNestedLinks() throws {
@@ -65,11 +174,10 @@ struct SymlinkHandlingTests {
         let fileLink = result.symlinks.first { $0.displayName == "filelink" }
         #expect(fileLink?.resolvesToDirectory == false)
 
-        // Every entry counts once per walk path that reaches it:
-        // plain, real.txt, nested.txt (×2 walks of realdir), two nestedlink
-        // discoveries, filelink, dirlink, broken — nine in total.
-        #expect(result.fileCount == 9)
-        #expect(result.liveSymlinks.count == 4)
+        // The per-run visited set descends realdir once: plain, real.txt,
+        // nested.txt, nestedlink, filelink, dirlink, broken — seven total.
+        #expect(result.fileCount == 7)
+        #expect(result.liveSymlinks.count == 3)
     }
 
     @Test func scannerDoesNotLoopOnAncestorLinks() throws {
@@ -83,6 +191,105 @@ struct SymlinkHandlingTests {
         let result = try SymlinkScanner.scan(sources: [dir])
         #expect(result.symlinks.count == 1)
         #expect(result.fileCount == 2)
+    }
+
+    /// H3 fixtures: self-link, sibling mutual loop, link-to-grandparent.
+    /// The scan must terminate, discover each link once, and count each
+    /// real file once.
+    @Test func scannerHandlesLoopFixtures() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fm = FileManager.default
+
+        let one = dir.appendingPathComponent("one")
+        let two = dir.appendingPathComponent("two")
+        try fm.createDirectory(at: one, withIntermediateDirectories: true)
+        try fm.createDirectory(at: two, withIntermediateDirectories: true)
+        try "one".write(to: one.appendingPathComponent("one.txt"),
+                        atomically: true, encoding: .utf8)
+        try "two".write(to: two.appendingPathComponent("two.txt"),
+                        atomically: true, encoding: .utf8)
+        // Self-link: a directory linked to itself.
+        try fm.createSymbolicLink(at: one.appendingPathComponent("self"),
+                                  withDestinationURL: one)
+        // Sibling mutual loop: one <-> two.
+        try fm.createSymbolicLink(at: one.appendingPathComponent("to-two"),
+                                  withDestinationURL: two)
+        try fm.createSymbolicLink(at: two.appendingPathComponent("to-one"),
+                                  withDestinationURL: one)
+        // Link-to-grandparent: nested deep inside, pointing at the root.
+        let sub = dir.appendingPathComponent("sub")
+        let subsub = sub.appendingPathComponent("subsub")
+        try fm.createDirectory(at: subsub, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: subsub.appendingPathComponent("grandparent"),
+                                  withDestinationURL: dir)
+
+        let result = try SymlinkScanner.scan(sources: [dir])
+        let names = Set(result.symlinks.map(\.displayName))
+        #expect(names == ["self", "to-two", "to-one", "grandparent"])
+        #expect(result.liveSymlinks.count == 4)
+        // one.txt and two.txt counted once each, plus the four links.
+        #expect(result.fileCount == 6)
+    }
+
+    /// H3 for the stager: a `.pullIn` self-loop and a `.pullIn` mutual
+    /// loop terminate, and each pulled-in directory lands exactly once.
+    @Test func stagingCopyTerminatesOnLoopFixtures() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fm = FileManager.default
+
+        let one = dir.appendingPathComponent("one")
+        let two = dir.appendingPathComponent("two")
+        try fm.createDirectory(at: one, withIntermediateDirectories: true)
+        try fm.createDirectory(at: two, withIntermediateDirectories: true)
+        try "one".write(to: one.appendingPathComponent("one.txt"),
+                        atomically: true, encoding: .utf8)
+        try "two".write(to: two.appendingPathComponent("two.txt"),
+                        atomically: true, encoding: .utf8)
+        try fm.createSymbolicLink(at: one.appendingPathComponent("self"),
+                                  withDestinationURL: one)
+        try fm.createSymbolicLink(at: one.appendingPathComponent("to-two"),
+                                  withDestinationURL: two)
+        try fm.createSymbolicLink(at: two.appendingPathComponent("to-one"),
+                                  withDestinationURL: one)
+
+        let staging = dir.deletingLastPathComponent()
+            .appendingPathComponent("zimzip-symlinks-staging-\(UUID().uuidString)")
+        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: staging) }
+        var visited = Set<String>()
+        try StagingCopy.copy(source: dir,
+                             destination: staging,
+                             policies: [
+                                 one.appendingPathComponent("self").path: .pullIn,
+                                 one.appendingPathComponent("to-two").path: .pullIn,
+                                 two.appendingPathComponent("to-one").path: .pullIn,
+                             ],
+                             visited: &visited)
+
+        // The real trees land intact under their own names.
+        #expect(try String(contentsOf: staging.appendingPathComponent("one/one.txt"),
+                           encoding: .utf8) == "one")
+        #expect(try String(contentsOf: staging.appendingPathComponent("two/two.txt"),
+                           encoding: .utf8) == "two")
+        // Each pull-in lands exactly once, on its first descent: the
+        // self-link wins the race, so `one` and `two` are both pulled in
+        // under `one/self/`, and the outer `to-two` / `to-one` links are
+        // deduped by the visited set instead of recursing forever.
+        #expect(try String(contentsOf:
+            staging.appendingPathComponent("one/self/one.txt"), encoding: .utf8) == "one")
+        #expect(try String(contentsOf:
+            staging.appendingPathComponent("one/self/to-two/two.txt"),
+            encoding: .utf8) == "two")
+        #expect(!fm.fileExists(
+            atPath: staging.appendingPathComponent("one/self/self").path))
+        #expect(!fm.fileExists(
+            atPath: staging.appendingPathComponent("one/self/to-two/to-one").path))
+        #expect(!fm.fileExists(
+            atPath: staging.appendingPathComponent("one/to-two").path))
+        #expect(!fm.fileExists(
+            atPath: staging.appendingPathComponent("two/to-one").path))
     }
 
     // MARK: - Staging copy
@@ -116,7 +323,7 @@ struct SymlinkHandlingTests {
             .appendingPathComponent("zimzip-symlinks-staging-\(UUID().uuidString)")
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: staging) }
-        var cycleGuard = Set<String>()
+        var visited = Set<String>()
         try StagingCopy.copy(source: dir,
                              destination: staging,
                              policies: [
@@ -125,7 +332,7 @@ struct SymlinkHandlingTests {
                                  dir.appendingPathComponent("pullfile").path: .pullIn,
                                  dir.appendingPathComponent("pulldir").path: .pullIn,
                              ],
-                             cycleGuard: &cycleGuard)
+                             visited: &visited)
 
         let names = try fm.contentsOfDirectory(atPath: staging.path).sorted()
         // Broken link skipped, "drop" removed, "keep" became a placeholder.

@@ -211,6 +211,11 @@ public struct ProcessRunner: Sendable {
     /// When `streamStderr` is true, stderr lines are also split and passed
     /// to `onText` (interleaved with stdout lines) — `tar -v`, for example,
     /// reports extracted entries on stderr while stdout stays empty.
+    ///
+    /// Deliberate: stdout is buffered in a single read loop rather than
+    /// streamed per-chunk. `-bb3` output volumes are bounded (one line
+    /// per stored file), so buffering is cheap and keeps line splitting
+    /// and cancellation checks in one place.
     public func runStreaming(executable: String,
                              arguments: [String] = [],
                              currentDirectory: String? = nil,

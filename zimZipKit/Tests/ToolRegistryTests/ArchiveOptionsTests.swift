@@ -97,7 +97,7 @@ struct ArchiveOptionCommandTests {
             format: .sevenZip, output: "out.7z", inputs: ["a", "b"],
             options: opts)
             == ["a", "out.7z", "-mx7", "-ms=on", "-md16m",
-                "-psecret", "-mhe=on", "-mem=aes-256", "a", "b"])
+                "-psecret", "-mhe=on", "a", "b"])
     }
 
     @Test func sevenZipVolumesAndDefaultSolidOff() {
@@ -248,7 +248,7 @@ struct ArchiveOptionCommandTests {
     @Test func arSkipsSymbolTablePass() {
         #expect(ArchiveOptionCommand.arArguments(
             output: "out.a", inputs: ["a.o", "b.o"], options: OperationOptions())
-            == ["-rc", "out.a", "a.o", "b.o"])
+            == ["-rcS", "out.a", "a.o", "b.o"])
     }
 
     @Test func aaCapturesCwdWithOptionalAlgorithm() {
@@ -315,6 +315,10 @@ struct ArchiveOptionCommandTests {
         #expect(zipArgs.contains("--mac-metadata"))
         #expect(zipArgs.contains("--exclude-vcs"))
         #expect(zipArgs.last == "a")
+        // F5: the level option is emitted once, in the combined
+        // --options value — never as a second --options argument.
+        #expect(zipArgs.filter { $0 == "--options" }.count == 1)
+        #expect(zipArgs.contains("zip:compression-level=6"))
 
         let sevenArgs = ArchiveOptionCommand.libarchiveSevenZipArguments(
             output: "out.7z", inputs: ["a"], options: opts)!

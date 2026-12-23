@@ -293,12 +293,25 @@ final class ExtractSession: ObservableObject {
     /// — the purgeable-aware figure macOS itself uses, unlike the raw free
     /// space `df`/statfs report. Archives whose listing cannot be read
     /// (e.g. header-encrypted) contribute no estimate.
+    ///
+    /// The precheck is lazy: archives over 500 MB compressed skip the
+    /// full listing entirely and rely on the engine surfacing write
+    /// failures as the extraction runs. The eager listing only runs for
+    /// archives under the threshold, where it is cheap.
+    nonisolated static let tightSpaceListingThreshold: Int64 =
+        500 * 1024 * 1024
+
     nonisolated static func tightSpace(
             jobs: [(archive: URL, destination: URL, replaceExisting: Bool)],
             lister: ArchiveLister,
             reserveBytes: Int64) -> [(base: URL, needed: Int64, available: Int64)] {
         var neededByBase: [String: (url: URL, needed: Int64)] = [:]
         for job in jobs {
+            if let onDisk = try? job.archive.resourceValues(
+                    forKeys: [.fileSizeKey]).fileSize,
+               Int64(onDisk) > tightSpaceListingThreshold {
+                continue
+            }
             guard let size = try? lister.list(job.archive).totalUncompressedSize else { continue }
             let base = job.destination.deletingLastPathComponent().standardizedFileURL
             var entry = neededByBase[base.path] ?? (base, 0)

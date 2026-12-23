@@ -622,7 +622,8 @@ public struct OperationOptions: Sendable, Equatable, Codable {
 /// Matrix (`_NonRepoFiles/_Planning/capability-matrix.md`, §3 + §6 log):
 ///
 /// - 7zz 7z-format: level `-mx`, solid `-ms`, dict `-md`, volumes `-v`,
-///   password `-p`, header encryption `-mhe`, encrypt method `-mem`.
+///   password `-p`, header encryption `-mhe` (no `-mem` — 7zz 26.06
+///   rejects it; the method stays implicit in the format).
 /// - 7zz zip-format: level, password, method only — no solid/header-enc
 ///   (`-mhe` is 7z-only) and no split volumes (`-v` is 7z-format).
 /// - Info-ZIP zip: level `-0..-9`, password `-P` (weak ZipCrypto),
@@ -691,7 +692,7 @@ public enum OptionSchema {
             options.append(contentsOf:[
                 ToolOption(key: .lgwin, label: "Window size",
                            hint: "LZ77 window size.",
-                           control: .level(10, 30)),
+                           control: .level(10, 24)),
                 ToolOption(key: .dictionary, label: "Dictionary",
                            hint: "Raw Brotli LZ77 dictionary.",
                            control: .text),
@@ -754,15 +755,11 @@ public enum OptionSchema {
                            hint: "WIM compression chunk size.",
                            control: .byteSizes([32_768, 65_536, 131_072,
                                                 262_144, 524_288, 1_048_576,
-                                                2_097_152, 4_194_304,
-                                                16_777_216, 268_435_456,
-                                                1_073_741_824])),
+                                                2_097_152])),
                 ToolOption(key: .wimUnixData, label: "Preserve Unix data",
                            hint: "Capture Unix ownership, permissions, and timestamps.",
                            control: .toggle),
                 ToolOption(key: .wimACL, label: "Preserve ACLs",
-                           control: .toggle),
-                ToolOption(key: .wimStrictACL, label: "Require strict ACLs",
                            control: .toggle),
                 ToolOption(key: .wimRPFix, label: "Fix absolute links",
                            hint: "Apply WIM absolute-link fixups.",
@@ -786,7 +783,7 @@ public enum OptionSchema {
                            hint: "SquashFS block size in bytes (`-b`).",
                            control: .byteSizes([65_536, 131_072, 262_144,
                                                 1_048_576])),
-                ToolOption(key: .squashfsFragments, label: "Fragment blocks",
+                ToolOption(key: .squashfsFragments, label: "Disable fragment blocks",
                            hint: "Disable fragment block storage.",
                            control: .toggle),
                 ToolOption(key: .squashfsXattrs, label: "Preserve xattrs",
@@ -797,9 +794,6 @@ public enum OptionSchema {
                            control: .toggle),
                 ToolOption(key: .squashfsNoDuplicates, label: "Disable duplicates",
                            hint: "Disable duplicate-file detection.",
-                           control: .toggle),
-                ToolOption(key: .squashfsSparse, label: "Detect sparse files",
-                           hint: "Detect and preserve sparse file regions.",
                            control: .toggle),
                 ToolOption(key: .squashfsUID, label: "Force UID",
                            hint: "Set all entries to this numeric UID.",
@@ -924,13 +918,17 @@ public enum OptionSchema {
     static let aaAlgorithms = ["lzfse", "lzma", "lz4", "lzraven",
                                "zlib", "lzbitmap", "raw"]
 
-    static let wimAlgorithms = ["none", "xpress", "lzx", "maximum",
-                                "wimlib:lzma", "wimlib:deflate"]
+    // wimlib capture offers only none / xpress / lzx / lzms (aliases
+    // fast / maximum / recovery); lzma and deflate are not accepted.
+    static let wimAlgorithms = ["none", "xpress", "lzx", "lzms"]
 
+    // mksquashfs supports exactly gzip, lzo, lz4, xz, zstd, lzma.
     static let squashfsAlgorithms = ["gzip", "lzo", "lz4", "xz", "zstd",
-                                     "bzip2", "lzma", "deflate"]
+                                     "lzma"]
 
-    static let cpioFormats = ["newc", "odc", "pwb", "bin"]
+    // bsdtar rejects `--format pwb` and `--format bin` — both map to
+    // the plain `cpio` dialect; only newc / odc / cpio are accepted.
+    static let cpioFormats = ["newc", "odc", "cpio"]
 
     private static let libarchiveSevenZipOptions: [ToolOption] = [
         ToolOption(key: .compressionLevel, label: "Compression level",
@@ -952,12 +950,6 @@ public enum OptionSchema {
     private static let dittoZipOptions: [ToolOption] = [
         compressionLevelOption(0...9,
             hint: "ZIP deflate level passed to ditto `--zlibCompressionLevel`."),
-        ToolOption(key: .macMetadata, label: "Preserve macOS metadata",
-                   hint: "Preserves resource forks, xattrs, quarantine, and ACLs.",
-                   control: .toggle),
-        ToolOption(key: .symlinks, label: "Preserve symbolic links",
-                   hint: "ditto preserves metadata and file types rather than dereferencing.",
-                   control: .toggle),
         ToolOption(key: .keepParent, label: "Keep parent directory",
                    hint: "Embed the source directory name in the destination archive.",
                    control: .toggle),
@@ -1011,7 +1003,7 @@ public enum OptionSchema {
         ToolOption(key: .compressionAlgorithm, label: "Compression",
                    hint: "libarchive output compression.",
                    control: .menu(["none", "gzip", "bzip2", "xz", "lzma",
-                                   "zstd", "lz4", "lzo"])),
+                                   "zstd", "lz4"])),
         ToolOption(key: .blockSize, label: "Block size",
                    hint: "Output record size.",
                    control: .level(512, 10240)),
@@ -1156,7 +1148,7 @@ public enum OptionSchema {
         }
         options.append(ToolOption(
             key: .tarFormat, label: "tar format",
-            control: .menu(["pax", "gnu", "ustar"])))
+            control: .menu(["pax", "gnutar", "ustar"])))
         options.append(ToolOption(
             key: .blockSize, label: "Block size (512-byte records)",
             hint: "Mostly relevant for tape archives.",
@@ -1206,7 +1198,10 @@ public enum ArchiveOptionCommand {
                                          extraSwitches: [String] = []) -> [String]? {
         switch format {
         case .sevenZip:
-            var args = ["a", output]
+            // G2: `a -u*` flags did not refresh existing members in
+            // 7zz 26.06; the `u` command updates by timestamp.
+            let verb = (options.updateMode ?? "Add") == "Add" ? "a" : "u"
+            var args = [verb, output]
             args.append(contentsOf: levelFlags(options.compressionLevel))
             if let method = options.compressionMethod {
                 args.append("-m0=" + sevenZipMethodToken(method))
@@ -1225,19 +1220,10 @@ public enum ArchiveOptionCommand {
                 if options.headerEncryption == true {
                     args.append("-mhe=on")
                 }
-                if let method = options.encryptionMethod {
-                    args.append("-mem=" + encryptionMethodToken(method))
                 }
-            }
             if options.sfx == true { args.append("-sfx") }
             if options.storeSymlinks == true { args.append("-snl") }
             if options.storeNTFSTimes == true { args.append("-stl") }
-            switch options.updateMode {
-            case "Update": args.append("-u-")
-            case "Freshen": args.append("-uf")
-            case "Synchronize": args.append("-u=+")
-            default: break
-            }
             args.append(contentsOf: extraSwitches)
             args.append(contentsOf: inputs)
             return args
@@ -1246,9 +1232,6 @@ public enum ArchiveOptionCommand {
             args.append(contentsOf: levelFlags(options.compressionLevel))
             if let password = options.password, !password.isEmpty {
                 args.append("-p" + password)
-                if let method = options.encryptionMethod {
-                    args.append("-mem=" + encryptionMethodToken(method))
-                }
             }
             if options.storeSymlinks == true { args.append("-snl") }
             args.append(contentsOf: extraSwitches)
@@ -1328,16 +1311,12 @@ public enum ArchiveOptionCommand {
         if options.macMetadata == true { args.append("--mac-metadata") }
         if options.excludeVCS == true { args.append("--exclude-vcs") }
         if options.symlinks == true { args.append("-L") }
-        if options.numericOwner == true { args.append("-n") }
         if options.preserveModificationTime == true { args.append("-m") }
         if options.absolutePaths == true { args.append("-P") }
         if options.archiveFFlags == true { args.append("--fflags") }
         if options.readSparse == true { args.append("--read-sparse") }
         if options.oneFileSystem == true { args.append("--one-file-system") }
         if options.numericOwner == true { args.append("--numeric-owner") }
-        if options.safeWrites == true { args.append("--safe-writes") }
-        if options.keepOldFiles == true { args.append("-k") }
-        if options.keepNewerFiles == true { args.append("--keep-newer-files") }
         for pattern in options.excludedPaths where !pattern.isEmpty {
             args.append(contentsOf: ["--exclude", pattern])
         }
@@ -1370,9 +1349,6 @@ public enum ArchiveOptionCommand {
         }
         if let password = options.password, !password.isEmpty {
             args.append(contentsOf: ["--passphrase", password])
-        }
-        if let level = options.compressionLevel {
-            args.append(contentsOf: ["--options", "zip:compression-level=\(level)"])
         }
         if options.macMetadata == true { args.append("--mac-metadata") }
         if options.excludeVCS == true { args.append("--exclude-vcs") }
@@ -1493,7 +1469,7 @@ public enum ArchiveOptionCommand {
             args.append(contentsOf: ["-xattr", xattr ? "on" : "off"])
         }
         if options.zisofs == true {
-            args.append(contentsOf: ["-zisofs", "on"])
+            args.append(contentsOf: ["-zisofs", "level=6"])
         }
         if let systemArea = options.bootSystemArea, !systemArea.isEmpty {
             args.append(contentsOf: ["-boot_image", "any", "system_area=\(systemArea)"])
@@ -1502,7 +1478,10 @@ public enum ArchiveOptionCommand {
             let emulation = options.bootEmulation ?? "no_emulation"
             args.append(contentsOf: [
                 "-boot_image", "any",
-                "bin_path=\(boot)",
+                "bin_path=\(boot)"
+            ])
+            args.append(contentsOf: [
+                "-boot_image", "any",
                 "emul_type=\(emulation)"
             ])
             if let loadSize = options.bootLoadSize {
@@ -1517,6 +1496,9 @@ public enum ArchiveOptionCommand {
         }
         args.append(contentsOf: ["-commit", "-add"])
         args.append(contentsOf: inputs.isEmpty ? ["."] : inputs)
+        // `-add` consumes every following argument, so terminate the
+        // file list before any trailing session option; the boot
+        // options above already precede `-add` here.
         return args
     }
 
@@ -1546,6 +1528,11 @@ public enum ArchiveOptionCommand {
             }
         }
         if options.symlinks == true { args.append("-L") }
+        if let block = options.blockSize {
+            args.append(contentsOf: ["-b", String(block)])
+        }
+        if options.numericOwner == true { args.append("--numeric-owner") }
+        if options.preserveModificationTime == true { args.append("-m") }
         for pattern in options.excludedPaths where !pattern.isEmpty {
             args.append(contentsOf: ["--exclude", pattern])
         }
@@ -1553,12 +1540,12 @@ public enum ArchiveOptionCommand {
         return args
     }
 
-    /// ar archive. `-rc` replaces members without `-rcs`'s symbol-table
-    /// pass — ranlib warns noisily on non-Mach-O members (deb data).
+    /// ar archive. `-rcS` preserves non-Mach-O members that `-rc`
+    /// silently drops (verified: Mach-O-only vs. mixed member counts).
     public static func arArguments(output: String,
                                    inputs: [String],
                                    options: OperationOptions) -> [String]? {
-        var args = ["-rc", output]
+        var args = ["-rcS", output]
         args.append(contentsOf: inputs)
         return args
     }
@@ -1687,7 +1674,12 @@ public enum ArchiveOptionCommand {
             var args = ["-c"]
             if let level = options.compressionLevel { args.append("-\(level)") }
             if let threads = options.threads { args.append("-T\(threads)") }
-            if options.ultra == true { args.append("--ultra") }
+            if options.ultra == true {
+                args.append("--ultra")
+                if let level = options.compressionLevel, level > 19 {
+                    args.append("-\(level)")
+                }
+            }
             if options.rsyncable == true { args.append("--rsyncable") }
             if let dictionary = options.dictionary, !dictionary.isEmpty {
                 args.append(contentsOf:["-D", dictionary])
@@ -1701,7 +1693,13 @@ public enum ArchiveOptionCommand {
             if let dictionary = options.dictionary, !dictionary.isEmpty {
                 args.append(contentsOf:["-D", dictionary])
             }
-            if options.largeWindow == true { args.append("--large_window") }
+            if options.largeWindow == true {
+                if let lgwin = options.lgwin {
+                    args.append(contentsOf: ["--large_window=\(lgwin)"])
+                } else {
+                    args.append("--large_window=24")
+                }
+            }
             if options.concatenated == true { args.append("-K") }
             if options.copyStat == false { args.append("-n") }
             args.append(input)
@@ -1765,6 +1763,7 @@ public enum ArchiveOptionCommand {
         case "lzma": return "lzma"
         case "ppmd": return "ppmd"
         case "bzip2": return "bzip2"
+        case "deflate": return "deflate"
         case "deflate64": return "deflate64"
         case "copy": return "copy"
         default: return "lzma2"

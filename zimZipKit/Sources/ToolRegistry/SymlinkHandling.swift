@@ -77,6 +77,47 @@ public struct SymlinkScanResult: Sendable {
     }
 }
 
+/// One entry in a source tree, relative to the scanned root.
+/// `relativePath` is empty for the root itself.
+public struct SourceTreeEntry: Sendable {
+    public let relativePath: String
+    public let isDirectory: Bool
+    /// File size in bytes, or -1 for directories and symlinks.
+    public let size: Int64
+    public let modified: Date
+
+    public init(relativePath: String,
+                isDirectory: Bool,
+                size: Int64,
+                modified: Date) {
+        self.relativePath = relativePath
+        self.isDirectory = isDirectory
+        self.size = size
+        self.modified = modified
+    }
+}
+
+/// One unified pre-create walk of a single source tree: the preview
+/// entries a tree renderer needs, every symlink found, and the file
+/// count used as the progress denominator — all from one `opendir` pass.
+public struct SourceTreeScan: Sendable {
+    public let entries: [SourceTreeEntry]
+    public let symlinks: [DiscoveredSymlink]
+    public let fileCount: Int
+
+    public var liveSymlinks: [DiscoveredSymlink] {
+        symlinks.filter { !$0.isBroken }
+    }
+
+    public init(entries: [SourceTreeEntry],
+                symlinks: [DiscoveredSymlink],
+                fileCount: Int) {
+        self.entries = entries
+        self.symlinks = symlinks
+        self.fileCount = fileCount
+    }
+}
+
 fileprivate func isDirectoryURL(_ url: URL) -> Bool {
     (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
 }
@@ -94,12 +135,16 @@ public enum SymlinkScanner {
                             shouldCancel: (@Sendable () -> Bool)? = nil) throws -> SymlinkScanResult {
         var symlinks: [DiscoveredSymlink] = []
         var fileCount = 0
-        var walkStack: Set<String> = []
+        // Per-run visited set of resolved directory paths, so a directory
+        // reached through several links is descended once, not once per
+        // link. Real directories in the source tree are still walked
+        // normally — only symlink descents consult the set.
+        var visited: Set<String> = []
         for source in sources {
             try scanItem(url: source,
                          symlinks: &symlinks,
                          fileCount: &fileCount,
-                         walkStack: &walkStack,
+                         visited: &visited,
                          shouldCancel: shouldCancel)
         }
         return SymlinkScanResult(symlinks: symlinks, fileCount: fileCount)
@@ -112,7 +157,7 @@ public enum SymlinkScanner {
     private static func scanItem(url: URL,
                                  symlinks: inout [DiscoveredSymlink],
                                  fileCount: inout Int,
-                                 walkStack: inout Set<String>,
+                                 visited: inout Set<String>,
                                  shouldCancel: (@Sendable () -> Bool)?) throws {
         if shouldCancel?() == true { throw CancellationError() }
 
@@ -139,28 +184,26 @@ public enum SymlinkScanner {
             // Descend so nested links are discovered too.
             if isDirectory {
                 let real = resolvedPath(targetURL)
-                guard !walkStack.contains(real) else { return }
-                walkStack.insert(real)
+                guard !visited.contains(real) else { return }
+                visited.insert(real)
                 try scanDirectory(url: targetURL,
                                   symlinks: &symlinks,
                                   fileCount: &fileCount,
-                                  walkStack: &walkStack,
+                                  visited: &visited,
                                   shouldCancel: shouldCancel)
-                walkStack.remove(real)
             }
             return
         }
 
         if isDirectoryURL(url) {
             let real = resolvedPath(url)
-            guard !walkStack.contains(real) else { return }
-            walkStack.insert(real)
+            guard !visited.contains(real) else { return }
+            visited.insert(real)
             try scanDirectory(url: url,
                               symlinks: &symlinks,
                               fileCount: &fileCount,
-                              walkStack: &walkStack,
+                              visited: &visited,
                               shouldCancel: shouldCancel)
-            walkStack.remove(real)
         } else {
             fileCount += 1
         }
@@ -169,7 +212,7 @@ public enum SymlinkScanner {
     private static func scanDirectory(url: URL,
                                       symlinks: inout [DiscoveredSymlink],
                                       fileCount: inout Int,
-                                      walkStack: inout Set<String>,
+                                      visited: inout Set<String>,
                                       shouldCancel: (@Sendable () -> Bool)?) throws {
         guard let handle = opendir(url.path) else { return }
         defer { closedir(handle) }
@@ -184,8 +227,196 @@ public enum SymlinkScanner {
             try scanItem(url: child,
                          symlinks: &symlinks,
                          fileCount: &fileCount,
-                         walkStack: &walkStack,
+                         visited: &visited,
                          shouldCancel: shouldCancel)
+        }
+    }
+
+    /// Unified single-source walk: preview entries, symlink discovery, and
+    /// file count in one pass. Entries are recorded only for paths reached
+    /// through real directories — a symlink previews as one plain entry
+    /// and its target is descended for discovery only, so nested links
+    /// surface without expanding the link inline. The `visited` set guards
+    /// symlink descents against ancestor loops.
+    public static func scanSingle(source: URL,
+                                  shouldCancel: (@Sendable () -> Bool)? = nil)
+        throws -> SourceTreeScan {
+        walkCountLock.lock(); walkCount += 1; walkCountLock.unlock()
+        var entries: [SourceTreeEntry] = []
+        var symlinks: [DiscoveredSymlink] = []
+        var fileCount = 0
+        var visited: Set<String> = []
+        let fileManager = FileManager.default
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: source.path,
+                                     isDirectory: &isDirectory) else {
+            return SourceTreeScan(entries: entries, symlinks: symlinks,
+                                  fileCount: fileCount)
+        }
+        let values = try? source.resourceValues(
+            forKeys: [.fileSizeKey, .contentModificationDateKey,
+                      .isSymbolicLinkKey, .isDirectoryKey])
+        let modified = values?.contentModificationDate ?? Date()
+        if values?.isSymbolicLink ?? false {
+            entries.append(SourceTreeEntry(relativePath: "",
+                                           isDirectory: false,
+                                           size: -1, modified: modified))
+            if let link = discoveredSymlink(at: source) {
+                symlinks.append(link)
+                fileCount += 1
+                if link.resolvesToDirectory {
+                    let target = targetURL(of: link, from: source)
+                    let real = resolvedPath(target)
+                    guard !visited.contains(real) else { return SourceTreeScan(
+                        entries: entries, symlinks: symlinks,
+                        fileCount: fileCount) }
+                    visited.insert(real)
+                    try walkDirectory(url: target,
+                                      relativeBase: "",
+                                      descendOnly: true,
+                                      entries: &entries,
+                                      symlinks: &symlinks,
+                                      fileCount: &fileCount,
+                                      visited: &visited,
+                                      shouldCancel: shouldCancel)
+                }
+            }
+            return SourceTreeScan(entries: entries, symlinks: symlinks,
+                                  fileCount: fileCount)
+        }
+        if isDirectory.boolValue {
+            entries.append(SourceTreeEntry(relativePath: "",
+                                           isDirectory: true,
+                                           size: -1, modified: modified))
+            try walkDirectory(url: source,
+                              relativeBase: "",
+                              descendOnly: false,
+                              entries: &entries,
+                              symlinks: &symlinks,
+                              fileCount: &fileCount,
+                              visited: &visited,
+                              shouldCancel: shouldCancel)
+        } else {
+            entries.append(SourceTreeEntry(
+                relativePath: "", isDirectory: false,
+                size: Int64(values?.fileSize ?? -1), modified: modified))
+            fileCount += 1
+        }
+        return SourceTreeScan(entries: entries, symlinks: symlinks,
+                              fileCount: fileCount)
+    }
+
+    /// Number of `scanSingle` calls since the last reset — test
+    /// instrumentation for the "one walk per source" acceptance check.
+    nonisolated(unsafe) public static var walkCount: Int = 0
+    private static let walkCountLock = NSLock()
+    public static func resetWalkCount() {
+        walkCountLock.lock(); walkCount = 0; walkCountLock.unlock()
+    }
+
+    private static func discoveredSymlink(at url: URL) -> DiscoveredSymlink? {
+        let destination = (try? FileManager.default
+            .destinationOfSymbolicLink(atPath: url.path)) ?? ""
+        guard !destination.isEmpty else { return nil }
+        return DiscoveredSymlink(path: url.path,
+                                 destination: destination,
+                                 resolvesToDirectory: isDirectoryURL(
+                                     targetURL(ofDestination: destination,
+                                               from: url)),
+                                 isBroken: !FileManager.default.fileExists(
+                                     atPath: targetURL(ofDestination: destination,
+                                                       from: url).path))
+    }
+
+    private static func targetURL(ofDestination destination: String,
+                                  from url: URL) -> URL {
+        if (destination as NSString).isAbsolutePath {
+            return URL(fileURLWithPath: destination)
+        }
+        return URL(fileURLWithPath: url.deletingLastPathComponent().path)
+            .appendingPathComponent(destination)
+    }
+
+    private static func targetURL(of link: DiscoveredSymlink,
+                                  from url: URL) -> URL {
+        targetURL(ofDestination: link.destination, from: url)
+    }
+
+    private static func walkDirectory(url: URL,
+                                      relativeBase: String,
+                                      descendOnly: Bool,
+                                      entries: inout [SourceTreeEntry],
+                                      symlinks: inout [DiscoveredSymlink],
+                                      fileCount: inout Int,
+                                      visited: inout Set<String>,
+                                      shouldCancel: (@Sendable () -> Bool)?) throws {
+        guard let handle = opendir(url.path) else { return }
+        defer { closedir(handle) }
+        while let entry = readdir(handle) {
+            let name = withUnsafePointer(to: entry.pointee.d_name) {
+                $0.withMemoryRebound(to: CChar.self, capacity: 1024) {
+                    String(cString: $0)
+                }
+            }
+            if name == "." || name == ".." { continue }
+            if shouldCancel?() == true { throw CancellationError() }
+            let child = url.appendingPathComponent(name)
+            let relative = relativeBase.isEmpty ? name
+                : relativeBase + "/" + name
+            let values = try? child.resourceValues(forKeys: [
+                .isSymbolicLinkKey, .isDirectoryKey, .fileSizeKey,
+                .contentModificationDateKey])
+            let modified = values?.contentModificationDate ?? Date()
+            if values?.isSymbolicLink ?? false {
+                if let link = discoveredSymlink(at: child) {
+                    // A link reached through another link's descent is
+                    // discovered again; record each link path once.
+                    if !symlinks.contains(where: { $0.path == link.path }) {
+                        symlinks.append(link)
+                        fileCount += 1
+                    }
+                    if !descendOnly {
+                        entries.append(SourceTreeEntry(
+                            relativePath: relative, isDirectory: false,
+                            size: -1, modified: modified))
+                    }
+                    if link.resolvesToDirectory {
+                        let real = resolvedPath(targetURL(of: link, from: child))
+                        guard !visited.contains(real) else { continue }
+                        visited.insert(real)
+                        try walkDirectory(url: targetURL(of: link, from: child),
+                                          relativeBase: relative,
+                                          descendOnly: true,
+                                          entries: &entries,
+                                          symlinks: &symlinks,
+                                          fileCount: &fileCount,
+                                          visited: &visited,
+                                          shouldCancel: shouldCancel)
+                    }
+                }
+                continue
+            }
+            if values?.isDirectory ?? false {
+                if !descendOnly {
+                    entries.append(SourceTreeEntry(
+                        relativePath: relative, isDirectory: true,
+                        size: -1, modified: modified))
+                }
+                try walkDirectory(url: child,
+                                  relativeBase: relative,
+                                  descendOnly: descendOnly,
+                                  entries: &entries,
+                                  symlinks: &symlinks,
+                                  fileCount: &fileCount,
+                                  visited: &visited,
+                                  shouldCancel: shouldCancel)
+            } else if !descendOnly {
+                entries.append(SourceTreeEntry(
+                    relativePath: relative, isDirectory: false,
+                    size: Int64(values?.fileSize ?? -1),
+                    modified: modified))
+                fileCount += 1
+            }
         }
     }
 }
@@ -195,14 +426,16 @@ public enum SymlinkScanner {
 /// Copies a source tree into staging while honoring per-symlink policies:
 /// broken links are skipped, `.remove` links are left out, `.retainAsFile`
 /// links become empty `<name>_symlink` placeholder files, and `.pullIn`
-/// links are replaced by the real file or folder contents. A link whose
-/// target is an ancestor of the link itself (a cycle) is skipped.
+/// links are replaced by the real file or folder contents. A pulled-in
+/// directory is descended once per copy run; a link whose target was
+/// already pulled in (a cycle, or a second link into the same folder)
+/// is skipped.
 enum StagingCopy {
 
     static func copy(source: URL,
                      destination: URL,
                      policies: [String: SymlinkPolicy],
-                     cycleGuard: inout Set<String>) throws {
+                     visited: inout Set<String>) throws {
         let fileManager = FileManager.default
         let isSymlink = (try? source.resourceValues(forKeys: [.isSymbolicLinkKey])
             .isSymbolicLink) ?? false
@@ -210,7 +443,7 @@ enum StagingCopy {
             try copySymlink(source: source,
                             destination: destination,
                             policies: policies,
-                            cycleGuard: &cycleGuard)
+                            visited: &visited)
             return
         }
 
@@ -233,14 +466,14 @@ enum StagingCopy {
             try copy(source: source.appendingPathComponent(name),
                      destination: destination.appendingPathComponent(name),
                      policies: policies,
-                     cycleGuard: &cycleGuard)
+                     visited: &visited)
         }
     }
 
     private static func copySymlink(source: URL,
                                     destination: URL,
                                     policies: [String: SymlinkPolicy],
-                                    cycleGuard: inout Set<String>) throws {
+                                    visited: inout Set<String>) throws {
         let fileManager = FileManager.default
         let destinationString = (try? fileManager
             .destinationOfSymbolicLink(atPath: source.path)) ?? ""
@@ -275,13 +508,12 @@ enum StagingCopy {
             let isDirectory = isDirectoryURL(targetURL)
             if isDirectory {
                 let real = (targetURL as NSURL).resolvingSymlinksInPath?.path ?? targetURL.path
-                guard !cycleGuard.contains(real) else { return }
-                cycleGuard.insert(real)
+                guard !visited.contains(real) else { return }
+                visited.insert(real)
                 try copy(source: targetURL,
                          destination: destination,
                          policies: policies,
-                         cycleGuard: &cycleGuard)
-                cycleGuard.remove(real)
+                         visited: &visited)
             } else {
                 if fileManager.fileExists(atPath: destination.path) {
                     try fileManager.removeItem(at: destination)

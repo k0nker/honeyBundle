@@ -215,7 +215,7 @@ struct OptionControlsView: View {
                 case .rockRidge: return options.rockRidge ?? false
                 case .hfsPlus: return options.hfsPlus ?? false
                 case .acl: return options.acl ?? false
-                case .xattr: return options.xattr ?? false
+                case .xattr: return options.xattr ?? true
                 case .zisofs: return options.zisofs ?? false
                 case .bootInfoTable: return options.bootInfoTable ?? false
                 case .partitionTable: return options.partitionTable ?? false

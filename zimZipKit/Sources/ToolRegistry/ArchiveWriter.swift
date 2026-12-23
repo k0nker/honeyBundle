@@ -87,6 +87,36 @@ public struct ArchiveWriter: Sendable {
     public static let rebuildOnlyFormats: Set<ArchiveFormat> =
         [.iso, .aar, .wim, .squashfs, .cpio, .arDeb]
 
+    /// Mutation amplification cap: `7z rn` accepts exactly one old/new
+    /// pair and every edit re-opens the whole archive, so a save with
+    /// more than this many mutating entries on an archive larger than
+    /// `mutationAmplificationArchiveSize` switches to the rebuild path
+    /// (extract once, apply all mutations in staging, re-create once).
+    public static let mutationAmplificationThreshold = 8
+    public static let mutationAmplificationArchiveSize: Int64 =
+        200 * 1024 * 1024
+
+    /// True when the mutation set is big enough, on a big enough archive,
+    /// that sequential 7z edits cost more than one rebuild.
+    public static func exceedsAmplificationCap(_ mutations: [ArchiveMutation],
+                                               archiveURL: URL) -> Bool {
+        let mutating = mutations.filter { mutation in
+            switch mutation {
+            case .remove, .rename, .createFolder: return true
+            case .add: return false
+            }
+        }
+        guard mutating.count > mutationAmplificationThreshold else {
+            return false
+        }
+        guard let size = try? FileManager.default
+            .attributesOfItem(atPath: archiveURL.path)[.size] as? Int64,
+              size > mutationAmplificationArchiveSize else {
+            return false
+        }
+        return true
+    }
+
     /// Whether a format/tool pair supports direct modification of the
     /// existing archive instead of extracting and rebuilding it.
     public static func canModifyInPlace(format: ArchiveFormat,
@@ -254,6 +284,31 @@ public struct ArchiveWriter: Sendable {
                                    destinationURL: destinationURL)
         }
 
+        // Amplification cap: many mutating entries on a large archive
+        // cost more as sequential 7z edits than one extract → stage →
+        // re-create, so route through the rebuild path with a default
+        // 7z plan when no caller plan was supplied.
+        if Self.exceedsAmplificationCap(mutations, archiveURL: archiveURL),
+           let format = ArchiveFormat.format(
+               forFileName: archiveURL.lastPathComponent) {
+            let plan = ArchiveRebuildPlan(
+                targetFormat: format, tool: ToolCatalog.sevenZip,
+                options: OperationOptions(password: sourcePassword))
+            let rebuilt = try applyRebuild(mutations: mutations,
+                                           archiveURL: archiveURL,
+                                           destinationURL: destinationURL,
+                                           plan: plan,
+                                           workDir: workDir,
+                                           sourcePassword: sourcePassword,
+                                           symlinkPolicies: symlinkPolicies,
+                                           onProgress: onProgress,
+                                           onWarning: onWarning,
+                                           shouldCancel: shouldCancel)
+            return try placeResult(workingCopy: rebuilt,
+                                   originalURL: archiveURL,
+                                   destinationURL: destinationURL)
+        }
+
         // True in-place path: mutate the user's file directly, skipping
         // the working copy and the atomic swap. A "Save As" destination
         // always wins — inPlace only applies to replaces.
@@ -261,7 +316,8 @@ public struct ArchiveWriter: Sendable {
             return try applyInPlace(mutations: mutations,
                                     archiveURL: archiveURL,
                                     workDir: workDir,
-                                    sourcePassword: sourcePassword)
+                                    sourcePassword: sourcePassword,
+                                    symlinkPolicies: symlinkPolicies)
         }
 
         let workingCopy = workDir.appendingPathComponent(archiveURL.lastPathComponent)
@@ -284,7 +340,8 @@ public struct ArchiveWriter: Sendable {
                 archiveName: archiveURL.lastPathComponent,
                 mutations: mutations,
                 workDir: workDir,
-                workingCopy: workingCopy)
+                workingCopy: workingCopy,
+                symlinkPolicies: symlinkPolicies)
             do {
                 _ = try ArchiveLister().list(resultArchive)
             } catch {
@@ -300,7 +357,8 @@ public struct ArchiveWriter: Sendable {
                                    workDir: workDir,
                                    target: workingCopy,
                                    mutations: mutations,
-                                   password: sourcePassword)
+                                   password: sourcePassword,
+                                   symlinkPolicies: symlinkPolicies)
             resultArchive = workingCopy
         }
 
@@ -322,7 +380,8 @@ public struct ArchiveWriter: Sendable {
     private func applyInPlace(mutations: [ArchiveMutation],
                               archiveURL: URL,
                               workDir: URL,
-                              sourcePassword: String?) throws -> URL {
+                              sourcePassword: String?,
+                              symlinkPolicies: [String: SymlinkPolicy]? = nil) throws -> URL {
         let format = ArchiveFormat.format(forFileName: archiveURL.lastPathComponent)
         if let format, format.isTarVariant {
             // A tar.* is one compressed stream: 7z cannot see inside it,
@@ -340,7 +399,8 @@ public struct ArchiveWriter: Sendable {
                                workDir: workDir,
                                target: archiveURL,
                                mutations: mutations,
-                               password: sourcePassword)
+                               password: sourcePassword,
+                               symlinkPolicies: symlinkPolicies)
         // Best effort: a failed metadata restore must not fail a save
         // whose mutations already landed.
         if let originalCreation {
@@ -358,39 +418,70 @@ public struct ArchiveWriter: Sendable {
                                     workDir: URL,
                                     target: URL,
                                     mutations: [ArchiveMutation],
-                                    password: String?) throws {
+                                    password: String?,
+                                    symlinkPolicies: [String: SymlinkPolicy]? = nil) throws {
         if stripMacOSFiles {
             try stripJunkEntries(sevenZipPath: sevenZipPath,
                                  workDir: workDir,
                                  archive: target,
                                  password: password)
         }
-        let before = (try? ArchiveLister().list(target,
-                                                password: password).entries) ?? []
-        for mutation in mutations {
+        // The `before` snapshot exists only for rename verification;
+        // add-only saves have nothing to verify against, so skip it.
+        let before = mutations.contains { mutation in
+            if case .rename = mutation { return true }
+            return false
+        } ? (try? ArchiveLister().list(target,
+                                       password: password).entries) ?? [] : []
+        var index = 0
+        while index < mutations.count {
+            if case .remove(let first) = mutations[index] {
+                // Batch a run of consecutive removes into one `7z d`
+                // invocation — 7z accepts multiple targets and missing
+                // targets are tolerated, exit 0.
+                var targets = [first]
+                var next = index + 1
+                while next < mutations.count,
+                      case .remove(let target) = mutations[next] {
+                    targets.append(target)
+                    next += 1
+                }
+                try runSevenZip(sevenZipPath,
+                                ["d"] + Self.sevenZipPasswordArgs(password)
+                                    + [target.path] + targets,
+                                currentDirectory: workDir,
+                                action: "remove \(targets.count) entr"
+                                    + "ies")
+                index = next
+                continue
+            }
             try runMutation(sevenZipPath: sevenZipPath,
                             workDir: workDir,
                             archive: target,
-                            mutation: mutation,
-                            password: password)
+                            mutation: mutations[index],
+                            password: password,
+                            symlinkPolicies: symlinkPolicies)
+            index += 1
         }
         // Some containers accept `7z a/d/rn` with exit 0 yet leave the
         // archive untouched; verify each mutation actually landed.
-        try verifyMutations(mutations: mutations,
-                            before: before,
-                            archive: target,
-                            password: password)
-
-        // Verify the mutated archive still lists before it is placed.
-        let verify = try runner.run(executable: sevenZipPath,
-                                    arguments: ["l"]
-                                        + Self.sevenZipPasswordArgs(password)
-                                        + [target.path],
-                                    timeout: .seconds(120))
-        guard verify.succeeded else {
-            throw ArchiveWriteError.failed(
-                "The modified archive could not be read back: "
-                + verify.errorText.trimmedTail)
+        let after = try verifyMutations(mutations: mutations,
+                                        before: before,
+                                        archive: target,
+                                        password: password)
+        // Reuse the verify listing as the read-back check; only list
+        // again when the verify pass could not produce one.
+        if after.isEmpty {
+            let verify = try runner.run(executable: sevenZipPath,
+                                        arguments: ["l"]
+                                            + Self.sevenZipPasswordArgs(password)
+                                            + [target.path],
+                                        timeout: .seconds(120))
+            guard verify.succeeded else {
+                throw ArchiveWriteError.failed(
+                    "The modified archive could not be read back: "
+                    + verify.errorText.trimmedTail)
+            }
         }
     }
 
@@ -627,7 +718,7 @@ public struct ArchiveWriter: Sendable {
                 path: installed.path, arguments: arguments,
                 currentDirectory: stagingDir,
                 action: "re-create '\(outputName)'",
-                toleratedExitCodes: [1],
+                toleratedExitCodes: Self.sevenZipToleratedExits,
                 onTextLine: parser == nil
                     ? nil
                     : { line in parser?.consume(line) },
@@ -962,7 +1053,8 @@ public struct ArchiveWriter: Sendable {
                                    archiveName: String,
                                    mutations: [ArchiveMutation],
                                    workDir: URL,
-                                   workingCopy: URL) throws -> URL {
+                                   workingCopy: URL,
+                                   symlinkPolicies: [String: SymlinkPolicy]? = nil) throws -> URL {
         let fileManager = FileManager.default
         let stagingDir = workDir.appendingPathComponent("staging")
         try fileManager.createDirectory(at: stagingDir,
@@ -985,7 +1077,9 @@ public struct ArchiveWriter: Sendable {
         }
 
         for mutation in mutations {
-            try applyMutationToStaging(mutation, stagingDir: stagingDir)
+            try applyMutationToStaging(mutation,
+                                       stagingDir: stagingDir,
+                                       symlinkPolicies: symlinkPolicies)
         }
 
         try pruneMacOSMetadata(in: stagingDir)
@@ -1051,11 +1145,11 @@ public struct ArchiveWriter: Sendable {
             if let symlinkPolicies {
                 // Scanned sources: honor the per-link decisions while
                 // copying (broken links are skipped by the copy itself).
-                var cycleGuard = Set<String>()
+                var visited = Set<String>()
                 try StagingCopy.copy(source: sourceURL,
                                      destination: destination,
                                      policies: symlinkPolicies,
-                                     cycleGuard: &cycleGuard)
+                                     visited: &visited)
             } else {
                 try fileManager.copyItem(at: sourceURL, to: destination)
             }
@@ -1070,13 +1164,16 @@ public struct ArchiveWriter: Sendable {
 
     /// Confirms each mutation actually changed the listing. Guards against
     /// containers where 7z exits 0 but leaves the archive untouched.
+    /// Returns the post-mutation listing so the caller can reuse it as
+    /// the read-back check instead of spawning another `7z l`; empty
+    /// when the listing could not be produced.
     private func verifyMutations(mutations: [ArchiveMutation],
                                  before: [ArchiveEntry],
                                  archive: URL,
-                                 password: String?) throws {
+                                 password: String?) throws -> [ArchiveEntry] {
         guard let after = try? ArchiveLister().list(archive,
                                                     password: password).entries else {
-            return
+            return []
         }
         let afterPaths = after.map(\.path)
         func covers(_ path: String, _ target: String) -> Bool {
@@ -1113,6 +1210,7 @@ public struct ArchiveWriter: Sendable {
                 }
             }
         }
+        return after
     }
 
     /// Removes pre-existing macOS metadata entries from the archive
@@ -1123,6 +1221,9 @@ public struct ArchiveWriter: Sendable {
                                   workDir: URL,
                                   archive: URL,
                                   password: String?) throws {
+        // `7z d` tolerates missing targets (exit 0, "Everything is
+        // Ok") — a metadata pattern matching nothing can't fail, so
+        // junk names can be passed verbatim without a pre-check.
         let entries = (try? ArchiveLister().list(archive,
                                                  password: password).entries) ?? []
         let junk = entries.map(\.path).filter { path in
@@ -1144,7 +1245,8 @@ public struct ArchiveWriter: Sendable {
                              workDir: URL,
                              archive: URL,
                              mutation: ArchiveMutation,
-                             password: String?) throws {
+                             password: String?,
+                             symlinkPolicies: [String: SymlinkPolicy]? = nil) throws {
         // Always reference the archive by absolute path: mutations run
         // with varied working directories (e.g. the add stage root) and a
         // relative name would silently operate on a fresh empty archive.
@@ -1157,7 +1259,8 @@ public struct ArchiveWriter: Sendable {
                        archive: archivePath,
                        sourceURL: sourceURL,
                        targetPath: targetPath,
-                       password: password)
+                       password: password,
+                       symlinkPolicies: symlinkPolicies)
         case .remove(let targetPath):
             try runSevenZip(sevenZipPath,
                             ["d"] + pwd + [archivePath, targetPath],
@@ -1211,7 +1314,8 @@ public struct ArchiveWriter: Sendable {
                         archive: String,
                         sourceURL: URL,
                         targetPath: String,
-                        password: String?) throws {
+                        password: String?,
+                        symlinkPolicies: [String: SymlinkPolicy]? = nil) throws {
         let fileManager = FileManager.default
         let stageRoot = workDir.appendingPathComponent("stage-\(UUID().uuidString)")
         try fileManager.createDirectory(at: stageRoot,
@@ -1233,7 +1337,18 @@ public struct ArchiveWriter: Sendable {
         try fileManager.createDirectory(
             at: staged.deletingLastPathComponent(),
             withIntermediateDirectories: true)
-        try fileManager.copyItem(at: sourceURL, to: staged)
+        if let policies = symlinkPolicies {
+            // Route through the policy-aware copy so per-link decisions
+            // apply on this path too, and looped links terminate instead
+            // of being dereferenced by 7-Zip during the add.
+            var visited = Set<String>()
+            try StagingCopy.copy(source: sourceURL,
+                                 destination: staged,
+                                 policies: policies,
+                                 visited: &visited)
+        } else {
+            try fileManager.copyItem(at: sourceURL, to: staged)
+        }
         try pruneMacOSMetadata(in: staged)
 
         try runSevenZip(sevenZipPath,
@@ -1252,24 +1367,21 @@ public struct ArchiveWriter: Sendable {
         return []
     }
 
+    /// One 7-Zip exit-code convention for every call site: 0 is success,
+    /// 1 is a warning (the archive was still written) — the same rule
+    /// `recreateArchive` applies to creates, so in-place edits and
+    /// rebuilds never disagree about what "succeeded" means.
+    static let sevenZipToleratedExits: Set<Int> = [1]
+
     private func runSevenZip(_ path: String,
                              _ arguments: [String],
                              currentDirectory: URL,
                              action: String) throws {
-        let result: ProcessResult
-        do {
-            result = try runner.run(executable: path,
-                                    arguments: arguments,
-                                    currentDirectory: currentDirectory.path,
-                                    timeout: .seconds(600))
-        } catch {
-            throw ArchiveWriteError.failed("\(action): \(error.localizedDescription)")
-        }
-        guard result.succeeded else {
-            throw ArchiveWriteError.failed(
-                "\(action): 7z failed (exit \(result.exitCode)) "
-                + result.errorText.trimmedTail)
-        }
+        _ = try runTool(path: path,
+                        arguments: arguments,
+                        currentDirectory: currentDirectory,
+                        action: action,
+                        toleratedExitCodes: Self.sevenZipToleratedExits)
     }
 
     // MARK: - Placement
