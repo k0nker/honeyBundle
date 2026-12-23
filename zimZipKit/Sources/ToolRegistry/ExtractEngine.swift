@@ -32,7 +32,7 @@ public struct ExtractEngine: Sendable {
     /// stream has drained).
     public func extract(_ request: ExtractRequest,
                         progress: ((ExtractProgress) -> Void)? = nil,
-                        shouldCancel: @escaping () -> Bool = { false }) throws -> ExtractReport {
+                        shouldCancel: @escaping @Sendable () -> Bool = { false }) throws -> ExtractReport {
         let fm = FileManager.default
 
         // Multi-volume sets: operate on the first volume (tools find the
@@ -329,7 +329,7 @@ public struct ExtractEngine: Sendable {
                             request: ExtractRequest,
                             family: ToolFamily,
                             progress: ((ExtractProgress) -> Void)?,
-                            shouldCancel: @escaping () -> Bool) throws -> ExtractReport {
+                            shouldCancel: @escaping @Sendable () -> Bool) throws -> ExtractReport {
         var filesDone = 0
         var currentFile: String?
         var percent: Double?
@@ -375,7 +375,7 @@ public struct ExtractEngine: Sendable {
                                    format: ArchiveFormat,
                                    tool: InstalledTool,
                                    progress: ((ExtractProgress) -> Void)?,
-                                   shouldCancel: @escaping () -> Bool) throws -> ExtractReport {
+                                   shouldCancel: @escaping @Sendable () -> Bool) throws -> ExtractReport {
         let descriptor = tool.descriptor
         let args: [String]?
         if descriptor.id == ToolCatalog.bsdcat.id {

@@ -164,7 +164,7 @@ public struct ToolOption: Sendable, Hashable, Identifiable {
 /// Value semantics give free dirty-checking: the Options pane compares the
 /// live struct against the baseline (defaults for a new archive, or the
 /// queried/last-applied values for an existing one).
-public struct OperationOptions: Sendable, Equatable {
+public struct OperationOptions: Sendable, Equatable, Codable {
     public var compressionLevel: Int?
     public var compressionMethod: String?
     public var solid: Bool?
@@ -1196,11 +1196,14 @@ public enum OptionSchema {
 public enum ArchiveOptionCommand {
 
     /// `7z a` arguments creating `outputPath` from `inputPaths`.
+    /// `extraSwitches` are inserted after the option switches and before
+    /// the inputs (exclusion patterns, verbosity flags, …).
     /// Returns nil when the pair has no supported create path.
     public static func sevenZipArguments(format: ArchiveFormat,
                                          output: String,
                                          inputs: [String],
-                                         options: OperationOptions) -> [String]? {
+                                         options: OperationOptions,
+                                         extraSwitches: [String] = []) -> [String]? {
         switch format {
         case .sevenZip:
             var args = ["a", output]
@@ -1235,6 +1238,7 @@ public enum ArchiveOptionCommand {
             case "Synchronize": args.append("-u=+")
             default: break
             }
+            args.append(contentsOf: extraSwitches)
             args.append(contentsOf: inputs)
             return args
         case .zip:
@@ -1247,6 +1251,7 @@ public enum ArchiveOptionCommand {
                 }
             }
             if options.storeSymlinks == true { args.append("-snl") }
+            args.append(contentsOf: extraSwitches)
             args.append(contentsOf: inputs)
             return args
         default:

@@ -17,6 +17,7 @@ struct SettingsView: View {
     enum Pane: String, CaseIterable, Identifiable {
         case general
         case archives
+        case quickArchive
         case packages
         case tools
         case updates
@@ -27,6 +28,7 @@ struct SettingsView: View {
             switch self {
             case .general: "General"
             case .archives: "Archives"
+            case .quickArchive: "Quick Archive"
             case .packages: "Packages"
             case .tools: "Tools"
             case .updates: "Updates"
@@ -37,6 +39,7 @@ struct SettingsView: View {
             switch self {
             case .general: "gearshape"
             case .archives: "archivebox"
+            case .quickArchive: "bolt.fill"
             case .packages: "shippingbox"
             case .tools: "wrench.and.screwdriver"
             case .updates: "arrow.triangle.2.circlepath"
@@ -49,6 +52,7 @@ struct SettingsView: View {
             switch self {
             case .general: "Appearance and file associations"
             case .archives: "Double-click, extraction, and window size"
+            case .quickArchive: "Defaults for zimZip: Quick Create Archive"
             case .packages: "Signing identity and build defaults"
             case .tools: "External tools and format helpers"
             case .updates: "How zimZip checks for updates"
@@ -60,6 +64,7 @@ struct SettingsView: View {
             switch self {
             case .general: return ZimBrand.start
             case .archives: return .blue
+            case .quickArchive: return .pink
             case .packages: return .indigo
             case .tools: return .orange
             case .updates: return .teal
@@ -72,6 +77,7 @@ struct SettingsView: View {
             switch self {
             case .general: GeneralSettingsPane()
             case .archives: ArchivesSettingsPane()
+            case .quickArchive: QuickArchiveSettingsPane()
             case .packages: PackagesSettingsPane()
             case .tools: ToolsSettingsPane()
             case .updates: UpdatesSettingsPane()
@@ -327,6 +333,26 @@ final class SettingsModel: ObservableObject {
     @Published var preferredTools: [String: String] {
         didSet { settings.preferredTools = preferredTools }
     }
+    /// Quick Create defaults: the ArchiveFormat rawValue the
+    /// "zimZip: Quick Create Archive" service builds with.
+    @Published var quickArchiveFormatRaw: String {
+        didSet { settings.quickArchiveFormat = quickArchiveFormatRaw }
+    }
+    /// Quick Create tool id; empty means "best installed tool", resolved
+    /// at run time in the FormatToolSupport preference order.
+    @Published var quickArchiveTool: String {
+        didSet { settings.quickArchiveTool = quickArchiveTool }
+    }
+    /// Quick Create options blob. The password never participates —
+    /// QuickArchiveDefaults strips it on both write and read.
+    @Published var quickArchiveOptions: OperationOptions {
+        didSet { QuickArchiveDefaults.saveOptions(quickArchiveOptions) }
+    }
+    /// SymlinkPolicy rawValue Quick Create applies automatically when it
+    /// finds symlinks in a source tree.
+    @Published var quickArchiveSymlinkPolicy: String {
+        didSet { settings.quickArchiveSymlinkPolicy = quickArchiveSymlinkPolicy }
+    }
 
     private var settings = ZimZipSettings()
 
@@ -346,6 +372,10 @@ final class SettingsModel: ObservableObject {
         showExtractionDetails = settings.showExtractionDetails
         stripMacOSFiles = settings.stripMacOSFiles
         preferredTools = settings.preferredTools
+        quickArchiveFormatRaw = settings.quickArchiveFormat
+        quickArchiveTool = settings.quickArchiveTool
+        quickArchiveOptions = QuickArchiveDefaults.loadOptions()
+        quickArchiveSymlinkPolicy = settings.quickArchiveSymlinkPolicy
     }
 
     func saveExtractFolder(url: URL) -> Bool {
@@ -357,6 +387,28 @@ final class SettingsModel: ObservableObject {
     }
 
     var extractFolder: URL? { settings.extractFolder }
+
+    @discardableResult
+    func saveQuickArchiveFolder(url: URL) -> Bool {
+        settings.saveQuickArchiveFolder(url: url)
+    }
+
+    func clearQuickArchiveFolder() {
+        settings.clearQuickArchiveFolder()
+    }
+
+    var quickArchiveFolder: URL? { settings.quickArchiveFolder }
+
+    /// The options the Quick Archive pane offers for the current
+    /// format × resolved tool, minus the password (Quick Create never
+    /// stores or runs with one).
+    var quickArchiveOfferedOptions: [ToolOption] {
+        let format = QuickArchiveDefaults.formats
+            .first { $0.rawValue == quickArchiveFormatRaw } ?? .zip
+        let toolID = QuickArchiveDefaults.resolvedToolID(for: format) ?? ""
+        return OptionSchema.schemas(for: format, toolID: toolID)
+            .filter { $0.key != .password }
+    }
 }
 
 // MARK: - Settings layout helpers
@@ -712,6 +764,154 @@ struct ArchivesSettingsPane: View {
         if panel.runModal() == .OK, let url = panel.url {
             if model.saveExtractFolder(url: url) {
                 extractFolderName = url.path
+            }
+        }
+    }
+}
+
+// MARK: - Quick Archive pane (defaults for "zimZip: Quick Create Archive")
+
+struct QuickArchiveSettingsPane: View {
+    @StateObject private var model = SettingsModel()
+    @State private var quickFolderName: String?
+
+    private var format: ArchiveFormat {
+        QuickArchiveDefaults.formats
+            .first { $0.rawValue == model.quickArchiveFormatRaw } ?? .zip
+    }
+
+    /// Tools that can actually create the chosen format, in the
+    /// FormatToolSupport preference order.
+    private var toolChoices: [ToolDescriptor] {
+        FormatToolSupport.tools(for: format).filter {
+            ArchiveCapabilities.operations(for: format, toolID: $0.id)
+                .contains(.create)
+        }
+    }
+
+    var body: some View {
+        SettingsPaneScaffold(onReset: {
+            model.quickArchiveFormatRaw = ArchiveFormat.zip.rawValue
+            model.quickArchiveTool = ""
+            model.quickArchiveOptions = OperationOptions()
+            model.quickArchiveSymlinkPolicy = SymlinkPolicy.retainAsFile.rawValue
+            model.clearQuickArchiveFolder()
+            quickFolderName = nil
+        }) {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsGroup {
+                SettingsRow(label: "Format") {
+                    Picker("", selection: formatSelection) {
+                        ForEach(QuickArchiveDefaults.formats, id: \.rawValue) { format in
+                            Text(format.displayName).tag(format.rawValue)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+                }
+
+                SettingsRow(label: "Tool") {
+                    Picker("", selection: $model.quickArchiveTool) {
+                        Text("Best installed").tag("")
+                        ForEach(toolChoices, id: \.id) { tool in
+                            Text(tool.displayName).tag(tool.id)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+                }
+
+                SettingsDivider()
+
+                SettingsRow(label: "Create folder") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let name = quickFolderName {
+                            Text(name)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                            HStack(spacing: 8) {
+                                Button("Change…") { pickQuickFolder() }
+                                Button("Clear", role: .destructive) {
+                                    model.clearQuickArchiveFolder()
+                                    quickFolderName = nil
+                                }
+                            }
+                        } else {
+                            Button("Choose folder…") { pickQuickFolder() }
+                        }
+                    }
+                }
+
+                SettingsNote(text: "~/Documents is used when no folder is chosen.")
+
+                SettingsDivider()
+
+                SettingsRow(label: "Symlinks") {
+                    Picker("", selection: $model.quickArchiveSymlinkPolicy) {
+                        ForEach(SymlinkPolicy.allCases, id: \.rawValue) { policy in
+                            Text(policy.displayName).tag(policy.rawValue)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .fixedSize()
+                }
+
+                SettingsNote(text: "Quick Create applies this choice automatically, without asking. Broken symlinks are always skipped.")
+
+                SettingsDivider()
+
+                HStack(alignment: .top, spacing: SettingsLayout.spacing) {
+                    Text("Options:")
+                        .frame(width: SettingsLayout.labelWidth, alignment: .trailing)
+                    if model.quickArchiveOfferedOptions.isEmpty {
+                        Text("\(format.displayName) with the resolved tool offers no configurable options.")
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        OptionControlsView(options: $model.quickArchiveOptions,
+                                           offeredOptions: model.quickArchiveOfferedOptions)
+                    }
+                }
+
+                SettingsNote(text: "Passwords are not part of Quick Archive — the service never runs with one.")
+            }
+        }
+        .padding(20)
+        }
+        .onAppear { quickFolderName = model.quickArchiveFolder?.path }
+    }
+
+    /// Changing the format snaps a stale tool choice back to "Best
+    /// installed" when the picked tool cannot create the new format.
+    private var formatSelection: Binding<String> {
+        Binding(
+            get: { model.quickArchiveFormatRaw },
+            set: { raw in
+                model.quickArchiveFormatRaw = raw
+                let newFormat = QuickArchiveDefaults.formats
+                    .first { $0.rawValue == raw } ?? .zip
+                let stillOffered = FormatToolSupport.tools(for: newFormat)
+                    .contains { $0.id == model.quickArchiveTool }
+                if !model.quickArchiveTool.isEmpty, !stillOffered {
+                    model.quickArchiveTool = ""
+                }
+            })
+    }
+
+    private func pickQuickFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Choose"
+        panel.message = "Choose where zimZip: Quick Create Archive saves new archives."
+        if panel.runModal() == .OK, let url = panel.url {
+            if model.saveQuickArchiveFolder(url: url) {
+                quickFolderName = url.path
             }
         }
     }

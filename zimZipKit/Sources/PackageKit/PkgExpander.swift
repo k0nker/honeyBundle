@@ -19,7 +19,7 @@ public struct PkgExpander {
                                                 destinationDirectory.path],
                                     currentDirectory: nil,
                                     environment: nil,
-                                    timeout: .seconds(600), standardInput: nil)
+                                    timeout: .seconds(600), standardInput: nil, shouldCancel: { false })
         guard result.succeeded else {
             throw PkgError.expandFailed(
                 result.errorText.isEmpty

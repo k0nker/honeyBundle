@@ -5,7 +5,9 @@ import ArchiveKit
 public protocol ProcessRunning: Sendable {
     func run(executable: String, arguments: [String],
              currentDirectory: String?, environment: [String: String]?,
-             timeout: Duration, standardInput: Data?) throws -> ProcessResult
+             timeout: Duration?, standardInput: Data?,
+             shouldCancel: @escaping @Sendable () -> Bool
+    ) throws -> ProcessResult
 }
 
 extension ProcessRunner: ProcessRunning {}
@@ -98,7 +100,8 @@ public enum BomReader {
                                            currentDirectory: nil,
                                            environment: nil,
                                            timeout: .seconds(120),
-                                           standardInput: nil),
+                                           standardInput: nil,
+                                           shouldCancel: { false }),
               result.succeeded else {
             return [:]
         }
@@ -121,7 +124,7 @@ public enum BomReader {
                                     arguments: [bomURL.path],
                                     currentDirectory: nil,
                                     environment: nil,
-                                    timeout: .seconds(120), standardInput: nil)
+                                    timeout: .seconds(120), standardInput: nil, shouldCancel: { false })
         guard result.succeeded else {
             throw PkgError.bomFailed(
                 "lsbom exited with code \(result.exitCode): \(result.errorText)")

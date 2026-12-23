@@ -31,7 +31,7 @@ final class ExtractSession: ObservableObject {
     /// prompted. Cleared when the run restarts.
     @Published var passwordHint: String?
     @Published private(set) var progress = ExtractProgress()
-    @Published private(set) var logLines: [String] = []
+    @Published private(set) var startDate: Date?
     @Published private(set) var resultSummary: String?
 
     /// Named-folder extraction from Finder-initiated flows (double-click,
@@ -130,8 +130,8 @@ final class ExtractSession: ObservableObject {
 
         phase = .running
         cancelFlag.reset()
-        logLines = []
         progress = ExtractProgress()
+        startDate = Date()
         passwordHint = nil
 
         let engine = self.engine
@@ -500,12 +500,6 @@ final class ExtractSession: ObservableObject {
 
     private func record(_ update: ExtractProgress) {
         progress = update
-        guard !update.logLine.isEmpty else { return }
-        logLines.append(update.logLine)
-        // Bound the log so huge archives cannot grow it without limit.
-        if logLines.count > 500 {
-            logLines.removeFirst(logLines.count - 500)
-        }
     }
 
     /// True when any archive in the job is encrypted — or the lister failed

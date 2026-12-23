@@ -201,6 +201,11 @@ final class ExploreTableNSView: NSTableView,
         case "name":
             return nameCell(for: row)
         case "Kind":
+            if row.node.isSymbolicLink {
+                return textCell(tableView, identifier: identifier,
+                                value: "SYMLINK", row: row,
+                                tint: .systemOrange)
+            }
             return textCell(tableView, identifier: identifier,
                             value: Self.kindDescription(for: row.node), row: row)
         case "Size":
@@ -265,7 +270,8 @@ final class ExploreTableNSView: NSTableView,
     }
 
     private func textCell(_ tableView: NSTableView, identifier: String,
-                          value: String, row: ExploreModel.DetailRow) -> NSView {
+                          value: String, row: ExploreModel.DetailRow,
+                          tint: NSColor? = nil) -> NSView {
         let cell: NSTableCellView
         if let reused = makeView(withIdentifier: NSUserInterfaceItemIdentifier(identifier),
                                  owner: self) as? NSTableCellView {
@@ -288,7 +294,10 @@ final class ExploreTableNSView: NSTableView,
             ])
             addSubview(cell)
         }
-        (cell.textField ?? cell.subviews.first as? NSTextField)?.stringValue = value
+        if let field = cell.textField ?? cell.subviews.first as? NSTextField {
+            field.stringValue = value
+            field.textColor = tint ?? .secondaryLabelColor
+        }
         return cell
     }
 

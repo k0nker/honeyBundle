@@ -358,6 +358,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         runService(pasteboard, error: error, kind: .addToArchive, transient: false)
     }
 
+    /// "zimZip: Quick Create Archive" — builds with the Settings → Quick
+    /// Archive defaults; transient per §1.7 (auto-quit only when the
+    /// service cold-launched zimZip to perform it).
+    @objc
+    func zimZipQuickCreateArchive(_ pasteboard: NSPasteboard, userData: String?,
+                                  error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        runService(pasteboard, error: error, kind: .quickCreateArchive, transient: true)
+    }
+
     /// "zimZip: Explore Archive" — opens the explorer window.
     @objc
     func zimZipExploreArchive(_ pasteboard: NSPasteboard, userData: String?,

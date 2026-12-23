@@ -21,7 +21,10 @@ struct ExtractDialogView: View {
             }
         }
         .padding(20)
-        .frame(width: 480, height: 460)
+        .frame(width: 480, height: Self.windowHeight(for: session.phase))
+        .onChange(of: session.phase) { _, phase in
+            resizeWindow(toHeight: Self.windowHeight(for: phase))
+        }
         .onChange(of: session.phase) { _, phase in
             // With "Show extraction details" off (the default), a finished
             // extraction closes its window instead of parking on the
@@ -126,57 +129,39 @@ struct ExtractDialogView: View {
     // MARK: - Progress
 
     private var progressBody: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Extracting…")
-                .font(.headline)
-            if let percent = session.progress.percent, (0...100).contains(percent) {
-                ProgressView(value: percent, total: 100)
-            } else {
-                ProgressView()
-            }
-            if let file = session.progress.currentFile, !file.isEmpty {
-                Text(file)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .foregroundStyle(.secondary)
-                    .font(.callout)
-            }
-            logView
-            HStack {
-                if session.progress.filesDone > 0 {
-                    Text("\(session.progress.filesDone) done")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("Cancel") { session.cancel() }
-                    .keyboardShortcut(.cancelAction)
-            }
+        OperationProgressView(
+            title: "Extracting…",
+            percent: session.progress.percent,
+            currentFile: session.progress.currentFile,
+            filesDone: session.progress.filesDone,
+            startedAt: session.startDate) {
+            session.cancel()
         }
     }
 
-    private var logView: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(session.logLines.enumerated()), id: \.offset) { index, line in
-                        Text(line)
-                            .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .id(index)
-                    }
-                }
-                .padding(6)
-            }
-            .background(Color.primary.opacity(0.04),
-                        in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .frame(maxHeight: .infinity)
-            .onChange(of: session.logLines.count) {
-                if let last = session.logLines.indices.last {
-                    proxy.scrollTo(last)
-                }
-            }
+    /// Window height per phase: the config form needs room; progress and
+    /// the result summary are compact.
+    private static func windowHeight(for phase: ExtractSession.Phase) -> CGFloat {
+        switch phase {
+        case .configuring: return 460
+        case .running: return 190
+        case .finished, .failed: return 300
+        }
+    }
+
+    private func resizeWindow(toHeight height: CGFloat) {
+        guard let window = NSApp.windows.first(where: {
+            $0.identifier?.rawValue == "zimzip.extract"
+        }) else { return }
+        var frame = window.frame
+        let delta = height - frame.size.height
+        guard abs(delta) > 1 else { return }
+        // Grow from the top edge so the window's title bar stays put.
+        frame.origin.y += delta
+        frame.size.height = height
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.25
+            window.animator().setFrame(frame, display: true)
         }
     }
 

@@ -160,6 +160,9 @@ final class QuickActionJobRouter {
         case .clonePackage:
             clonePackage(files: job.files)
             return
+        case .quickCreateArchive:
+            quickCreateArchive(files: job.files)
+            return
         }
     }
 
@@ -357,6 +360,135 @@ final class QuickActionJobRouter {
         }
         NSApp.activate(ignoringOtherApps: true)
         WelcomeModel.shared.stageFilesForCreate(files)
+    }
+
+    // "zimZip: Quick Create Archive": build directly from the Settings →
+    // Quick Archive defaults — no save panel, no options window. Runs off
+    // the main thread behind a small progress panel (the Archive Utility
+    // school: one bar, elapsed time, cancel), then reveals the finished
+    // archive in Finder. Transient per §1.7: a cold launch claimed by this
+    // job quits once it finishes, unless the user has windows of their own.
+    private func quickCreateArchive(files: [URL]) {
+        guard !files.isEmpty else {
+            present(title: "Quick Create Archive",
+                    message: "No items were selected to compress.")
+            return
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        // Latch synchronously while the job is still within the cold window.
+        if wasColdLaunched { ownsQuickLaunch = true }
+
+        let format = QuickArchiveDefaults.resolvedFormat()
+        guard let toolID = QuickArchiveDefaults.resolvedToolID(for: format),
+              let tool = ToolCatalog.all.first(where: { $0.id == toolID }) else {
+            present(title: "Quick Create Archive",
+                    message: "No installed tool can create \(format.displayName) archives. Install one from the Tools pane, or pick another format in Settings → Quick Archive.")
+            return
+        }
+
+        let mutations: [ArchiveMutation] = files
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+            .map { .add(sourceURL: $0, targetPath: $0.lastPathComponent) }
+        guard !mutations.isEmpty else {
+            present(title: "Quick Create Archive",
+                    message: "There is nothing to compress.")
+            return
+        }
+
+        let folder = QuickArchiveDefaults.resolvedFolder()
+        let destination = QuickArchiveDefaults.destinationURL(for: files,
+                                                              format: format,
+                                                              in: folder)
+        // Quick Archive deliberately offers no password option; restrict
+        // the stored blob to what this format×tool pair actually offers.
+        let options = QuickArchiveDefaults.loadOptions()
+            .restricted(to: OptionSchema.schemas(for: format,
+                                                 toolID: toolID).map(\.key))
+
+        let cancel = CancelFlag()
+        let stripMacOSFiles = ZimZipSettings().stripMacOSFiles
+        hasActiveSession = true
+        let progress = CreateProgressModel()
+        QuickCreateWindowManager.shared.open(cancel: cancel,
+                                             progress: progress,
+                                             startedAt: Date())
+
+        Task { @MainActor [weak self] in
+            // Pre-create scan: symlinks get the settings' automatic policy
+            // (Quick Create never prompts), and the file count becomes the
+            // progress bar's denominator.
+            let sources = mutations.compactMap { mutation -> URL? in
+                if case .add(let sourceURL, _) = mutation { return sourceURL }
+                return nil
+            }
+            let scan = await Task.detached(priority: .userInitiated) {
+                try? SymlinkScanner.scan(sources: sources,
+                                         shouldCancel: { cancel.isCancelled })
+            }.value
+            guard let self else { return }
+            if cancel.isCancelled {
+                self.hasActiveSession = false
+                QuickCreateWindowManager.shared.close()
+                return
+            }
+            progress.reset(total: scan?.fileCount ?? 0)
+
+            var symlinkPolicies: [String: SymlinkPolicy]?
+            if let scan, !scan.liveSymlinks.isEmpty {
+                let autoPolicy = SymlinkPolicy(
+                    rawValue: ZimZipSettings().quickArchiveSymlinkPolicy)
+                    ?? .retainAsFile
+                var stamped: [String: SymlinkPolicy] = [:]
+                for link in scan.liveSymlinks {
+                    stamped[link.path] = autoPolicy
+                }
+                symlinkPolicies = stamped
+            }
+
+            let warnings = WarningBox()
+            let throttler = ProgressThrottler { event in
+                Task { @MainActor in progress.update(event) }
+            }
+            let result = await Task.detached(priority: .userInitiated) {
+                Result {
+                    try ArchiveWriter(stripMacOSFiles: stripMacOSFiles)
+                        .apply(mutations: mutations,
+                               to: destination,
+                               rebuildPlan: ArchiveRebuildPlan(
+                                   targetFormat: format,
+                                   tool: tool,
+                                   options: options),
+                               symlinkPolicies: symlinkPolicies,
+                               onProgress: throttler.emit,
+                               onWarning: warnings.add,
+                               shouldCancel: { cancel.isCancelled })
+                }
+            }.value
+            self.hasActiveSession = false
+            QuickCreateWindowManager.shared.close()
+            switch result {
+            case .success(let url):
+                if let warning = warnings.all.first {
+                    self.present(title: "Quick Create Archive",
+                                 message: "Archive created with a warning: \(warning)")
+                }
+                // The `open -R` completion signal: Finder brings the
+                // finished archive to the front, selected.
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            case .failure(let error):
+                if case ArchiveWriteError.cancelled = error {
+                    // Cancelling is a deliberate outcome — no alert.
+                } else {
+                    self.present(title: "Quick Create Archive",
+                                 message: error.localizedDescription)
+                }
+            }
+            // §1.7 lifecycle: same rules as the transient extract flows —
+            // deferred so the Finder reveal lands before the quit.
+            if self.ownsQuickLaunch && !self.hasBlockingWindows {
+                self.terminateSoon()
+            }
+        }
     }
 
     // §1.9: cloning always asks where the .zimpkg project folder is stored,

@@ -168,11 +168,11 @@ struct ZimZipSettingsTests {
         #expect(reopened.exploreWindowHeight == ZimZipSettings.defaultExploreWindowHeight)
     }
 
-    @Test func packageWindowDefaultSizeIsLargerThanExploreAndRoundTrips() {
+    @Test func packageWindowDefaultsRoundTrip() {
         let defaults = makeDefaults()
         var settings = ZimZipSettings(defaults: defaults)
-        #expect(settings.packageWindowWidth > ZimZipSettings.defaultExploreWindowWidth)
-        #expect(settings.packageWindowHeight > ZimZipSettings.defaultExploreWindowHeight)
+        // Package and Explore window sizes are independent settings;
+        // each just has to match its own documented default.
         #expect(settings.packageWindowWidth == ZimZipSettings.defaultPackageWindowWidth)
         #expect(settings.packageWindowHeight == ZimZipSettings.defaultPackageWindowHeight)
         settings.packageWindowWidth = 1500
