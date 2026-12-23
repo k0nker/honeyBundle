@@ -9,18 +9,69 @@ struct PayloadPane: View {
 
     /// Toolbar filter (plan §5.3): all entries, entries with any execute
     /// bit, or entries whose expanded file is missing on disk.
+    @State private var filter: FileFilter = .all
+
+    /// Folders the user has opened. Starts empty (collapsed); the root `/`
+    /// folder is seeded open the first time the tree appears.
+    @State private var expandedFolders: Set<PkgNodeID> = []
+    @State private var expansionSeededFor: Int? = nil
+
+    /// Per-selection inspector extras that can't come from the Bom record.
+    private struct DetailFacts {
+        var version: String? = nil
+        var requires: String? = nil
+        var entitlementKeys: [String] = []
+    }
+
+    @State private var detailFacts = DetailFacts()
+
+    private static let rowDateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "MMM d, y"
+        return f
+    }()
+
+    private static let detailDateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateStyle = .medium
+        f.timeStyle = .medium
+        return f
+    }()
+
+    private static let inspectorWidth: CGFloat = 300
+
+    private func isExpanded(_ node: PkgNode) -> Bool {
+        filter != .all || expandedFolders.contains(node.id)
+    }
+
+    private func seedExpansion() {
+        let scope = model.componentScope ?? 0
+        guard expansionSeededFor != scope else { return }
+        expandedFolders.insert(.payloadFolder(componentIndex: scope, path: ""))
+        expansionSeededFor = scope
+    }
+
+    /// "1.2.3 (45)", "1.2.3", or nil — version of the bundle the entry belongs to.
+    private nonisolated static func versionString(for url: URL) -> String? {
+        guard let facts = PkgInspector.bundleFacts(for: url) else { return nil }
+        if let build = facts.buildVersion {
+            return "\(facts.shortVersion ?? build) (\(build))"
+        }
+        return facts.shortVersion
+    }
+
+    /// The minimum OS version the file or its bundle requires (e.g. "10.14"), or nil.
+    private nonisolated static func requiresString(for url: URL) -> String? {
+        PkgInspector.bundleFacts(for: url)?.minimumSystem
+            ?? PkgInspector.minimumOSVersion(of: url)
+    }
+
     private enum FileFilter: String, CaseIterable, Identifiable {
         case all = "All Files"
         case executables = "Executables"
         case issues = "Issues"
         var id: String { rawValue }
     }
-
-    @State private var filter: FileFilter = .all
-    /// Folders start expanded; this tracks the ones the user collapsed.
-    @State private var collapsedFolders: Set<PkgNodeID> = []
-
-    private static let inspectorWidth: CGFloat = 300
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,6 +89,7 @@ struct PayloadPane: View {
             .padding(.bottom, 16)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: model.componentScope) { seedExpansion() }
     }
 
     // MARK: Filter row
@@ -67,8 +119,18 @@ struct PayloadPane: View {
                 Text("Destination Hierarchy")
                     .zimMicroLabelStyle()
                 Spacer()
+                Text("KIND")
+                    .zimMicroLabelStyle()
+                    .frame(width: 54, alignment: .trailing)
+                Text("SIZE")
+                    .zimMicroLabelStyle()
+                    .frame(width: 62, alignment: .trailing)
+                Text("MODIFIED")
+                    .zimMicroLabelStyle()
+                    .frame(width: 84, alignment: .trailing)
                 Text("MODE / OWNER")
                     .zimMicroLabelStyle()
+                    .frame(width: 124, alignment: .trailing)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -88,6 +150,27 @@ struct PayloadPane: View {
             } else {
                 emptyState
             }
+
+            // Finder-style path bar: sits outside the scroll view so rows
+            // can never cover it.
+            Divider()
+
+            HStack(spacing: 6) {
+                Image(systemName: "folder")
+                    .font(.system(size: 10))
+                    .foregroundStyle(ZimPalette.textSecondary)
+                Text(model.payloadSelection ?? "No selection")
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(model.payloadSelection == nil
+                                     ? ZimPalette.textSecondary
+                                     : ZimPalette.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(ZimPalette.cardFill.opacity(0.6))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .zimCard()
@@ -144,8 +227,7 @@ struct PayloadPane: View {
     private func flattenedTree(_ node: PkgNode, depth: Int = 0) -> [(PkgNode, Int)] {
         var rows: [(PkgNode, Int)] = [(node, depth)]
         if let children = node.childrenOptional, !children.isEmpty {
-            let isExpanded = filter != .all || !collapsedFolders.contains(node.id)
-            if isExpanded {
+            if isExpanded(node) {
                 for child in children {
                     rows.append(contentsOf: flattenedTree(child, depth: depth + 1))
                 }
@@ -172,13 +254,13 @@ struct PayloadPane: View {
         HStack(spacing: 7) {
             if let children = node.childrenOptional, !children.isEmpty {
                 Button {
-                    if collapsedFolders.contains(node.id) {
-                        collapsedFolders.remove(node.id)
+                    if expandedFolders.contains(node.id) {
+                        expandedFolders.remove(node.id)
                     } else {
-                        collapsedFolders.insert(node.id)
+                        expandedFolders.insert(node.id)
                     }
                 } label: {
-                    Image(systemName: (filter != .all || !collapsedFolders.contains(node.id))
+                    Image(systemName: isExpanded(node)
                           ? "chevron.down" : "chevron.right")
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(ZimPalette.textSecondary)
@@ -211,10 +293,24 @@ struct PayloadPane: View {
                     .help("This executable requests entitlements")
             }
             Spacer(minLength: 12)
+            Text(kindLabel(entry))
+                .font(.system(size: 10.5))
+                .foregroundStyle(isSelected ? ZimBrand.start : ZimPalette.textSecondary)
+                .frame(width: 54, alignment: .trailing)
+            Text(sizeLabel(entry))
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundStyle(isSelected ? ZimBrand.start : ZimPalette.textSecondary)
+                .frame(width: 62, alignment: .trailing)
+            Text(modifiedLabel(entry))
+                .font(.system(size: 10.5))
+                .foregroundStyle(isSelected ? ZimBrand.start : ZimPalette.textSecondary)
+                .frame(width: 84, alignment: .trailing)
             if let entry {
                 Text("\(octalMode(entry)) \(ownerName(entry.uid)):\(groupName(entry.gid))")
                     .font(.system(size: 10.5, design: .monospaced))
                     .foregroundStyle(isSelected ? ZimBrand.start : ZimPalette.textSecondary)
+                    .lineLimit(1)
+                    .frame(width: 124, alignment: .trailing)
             }
         }
         .padding(.horizontal, 8)
@@ -305,7 +401,7 @@ struct PayloadPane: View {
                 }
 
                 if let target = entry.symlinkTarget {
-                    ZimFieldRow("Link Target", value: target, mono: true, showsDivider: false)
+                    ZimFieldRow("Link Target", value: target, showsDivider: false, plain: true)
                 }
 
                 // Ownership & POSIX mode (read-only in explore)
@@ -316,21 +412,18 @@ struct PayloadPane: View {
 
                     VStack(spacing: 0) {
                         ZimFieldRow("Owner", value: "\(ownerName(entry.uid)) (\(entry.uid))",
-                                   mono: true)
+                                   plain: true)
                         ZimFieldRow("Group", value: "\(groupName(entry.gid)) (\(entry.gid))",
-                                   mono: true)
+                                   plain: true)
                         ZimFieldRow("Mode", value: "\(entry.permissionString) (\(octalMode(entry)))",
-                                   mono: true, showsDivider: false)
-                            .padding(.vertical, 2)
+                                   showsDivider: false, plain: true)
 
                         Divider().opacity(0.5)
 
                         permissionMatrix(entry)
                             .padding(.vertical, 8)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 4)
-                    .zimWell()
+                    .padding(.horizontal, 2)
                 }
 
                 Button {
@@ -344,8 +437,84 @@ struct PayloadPane: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(ZimBrand.start)
                 .disabled(!exists)
+
+                // Details: version / minimum OS / entitlements, surfaced
+                // the way package inspector does for the selected item.
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("Details")
+                        .zimMicroLabelStyle()
+                        .padding(.leading, 2)
+
+                    VStack(spacing: 0) {
+                        ZimFieldRow("Modified",
+                                   value: entry.modifiedAt.map { Self.detailDateFormatter.string(from: $0) } ?? "—",
+                                   plain: true)
+                        ZimFieldRow("Version", value: detailFacts.version ?? "—", plain: true)
+                        ZimFieldRow("Requires", value: detailFacts.requires ?? "—", plain: true)
+
+                        entitlementsRow
+                    }
+                    .padding(.horizontal, 2)
+                }
             }
             .padding(14)
+        }
+        .task(id: entry.path) {
+            loadDetailFacts(for: entry)
+        }
+    }
+
+    /// Entitlement keys are one-per-line; a single truncated row would
+    /// hide them, so this gets its own row.
+    private var entitlementsRow: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text("Entitlements")
+                .font(.callout)
+                .foregroundStyle(ZimPalette.textSecondary)
+                .padding(.top, 7)
+            Spacer(minLength: 12)
+            if detailFacts.entitlementKeys.isEmpty {
+                Text("—")
+                    .font(.system(.callout, design: .monospaced))
+                    .foregroundStyle(ZimPalette.textSecondary)
+            } else {
+                VStack(alignment: .trailing, spacing: 2) {
+                    ForEach(detailFacts.entitlementKeys, id: \.self) { key in
+                        Text(key)
+                            .font(.system(.callout, design: .monospaced))
+                            .foregroundStyle(ZimPalette.textSecondary)
+                            .textSelection(.enabled)
+                            .help(key)
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 7)
+    }
+
+    /// Resolves on-disk facts for the selected payload entry. The Bom side
+    /// (entitlement scan, disk URL) is main-actor; Info.plist and vtool
+    /// probing hop off the main actor.
+    private func loadDetailFacts(for entry: BomEntry) {
+        let path = entry.path
+        let keys = model.entitledFiles(componentIndex: model.componentScope ?? 0)
+            .first { $0.path == path }?.keys ?? []
+        let url = model.payloadFileURL(path: path)
+        detailFacts = DetailFacts(entitlementKeys: keys)
+        guard let url else { return }
+
+        Task.detached(priority: .utility) { [path] in
+            let facts = DetailFacts(
+                version: Self.versionString(for: url),
+                requires: Self.requiresString(for: url),
+                entitlementKeys: keys)
+            guard !Task.isCancelled else { return }
+            // Ignore late results if the selection moved on.
+            await MainActor.run {
+                if model.payloadSelection == path {
+                    detailFacts = facts
+                }
+            }
         }
     }
 
@@ -407,6 +576,24 @@ struct PayloadPane: View {
     }
 
     // MARK: Formatting
+
+    private func kindLabel(_ entry: BomEntry?) -> String {
+        guard let entry else { return "Folder" }
+        if entry.isDirectory { return "Folder" }
+        if entry.isSymlink { return "Symlink" }
+        if entry.isRegularFile { return "File" }
+        return "Other"
+    }
+
+    private func sizeLabel(_ entry: BomEntry?) -> String {
+        guard let entry, entry.isRegularFile else { return "—" }
+        return GeneralPane.formatBytes(entry.size)
+    }
+
+    private func modifiedLabel(_ entry: BomEntry?) -> String {
+        guard let entry, let date = entry.modifiedAt else { return "—" }
+        return Self.rowDateFormatter.string(from: date)
+    }
 
     private func octalMode(_ entry: BomEntry) -> String {
         String(format: "%04o", entry.mode & 0o7777)

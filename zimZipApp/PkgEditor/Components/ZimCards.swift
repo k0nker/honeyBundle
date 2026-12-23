@@ -39,16 +39,20 @@ struct ZimFieldRow: View {
     let value: String
     var mono: Bool = false
     var showsDivider: Bool = true
+    /// Read-only styling: the value renders as plain grey fixed-width text
+    /// instead of a well (for details that are never edited in place).
+    var plain: Bool = false
     /// Optional trailing control rendered after the well (buttons, pills).
     var trailing: AnyView? = nil
 
     init(_ label: String, value: String, mono: Bool = false,
-         showsDivider: Bool = true,
+         showsDivider: Bool = true, plain: Bool = false,
          @ViewBuilder trailing: () -> some View = { EmptyView() }) {
         self.label = label
         self.value = value
         self.mono = mono
         self.showsDivider = showsDivider
+        self.plain = plain
         self.trailing = AnyView(trailing())
     }
 
@@ -58,14 +62,24 @@ struct ZimFieldRow: View {
                 Text(label)
                     .foregroundStyle(ZimPalette.textSecondary)
                 Spacer(minLength: 12)
-                Text(value)
-                    .font(mono ? .system(.callout, design: .monospaced) : .callout)
-                    .textSelection(.enabled)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .zimWell()
+                if plain {
+                    Text(value)
+                        .font(.system(.callout, design: .monospaced))
+                        .foregroundStyle(ZimPalette.textSecondary)
+                        .textSelection(.enabled)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(value)
+                } else {
+                    Text(value)
+                        .font(mono ? .system(.callout, design: .monospaced) : .callout)
+                        .textSelection(.enabled)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .zimWell()
+                }
                 if let trailing {
                     trailing
                 }

@@ -24,6 +24,9 @@ public struct BomEntry: Identifiable, Hashable, Sendable {
     public let size: Int64
     /// For symlinks, the link target; nil otherwise.
     public let symlinkTarget: String?
+    /// Modification time recorded in the Bom when the package was built.
+    /// Optional: legacy listings and some containers do not carry one.
+    public var modifiedAt: Date?
 
     public var id: String { path }
 
@@ -72,7 +75,43 @@ public enum BomReader {
             return try parseCpio(data)
         }
         // BOMStore and any other unknown container: let Apple's lsbom do it.
-        return try parseLsbomOutput(lsbomText(for: bomURL, runner: runner))
+        let listing = try parseLsbomOutput(lsbomText(for: bomURL, runner: runner))
+        // The default listing carries no dates; one `-p ft` pass adds them
+        // (best-effort — a failed probe simply leaves modifiedAt nil).
+        let modTimes = lsbomModTimes(for: bomURL, runner: runner)
+        return listing.map { entry in
+            var entry = entry
+            if entry.modifiedAt == nil {
+                entry.modifiedAt = modTimes[BomEntry.normalize(entry.path)]
+            }
+            return entry
+        }
+    }
+
+    /// Runs `lsbom -p ft` (tab-separated path + epoch mtime) and returns
+    /// the path → modification-time map. Directories have no recorded mtime
+    /// and are absent from the map.
+    static func lsbomModTimes(for bomURL: URL,
+                              runner: any ProcessRunning) -> [String: Date] {
+        guard let result = try? runner.run(executable: "/usr/bin/lsbom",
+                                           arguments: ["-p", "ft", bomURL.path],
+                                           currentDirectory: nil,
+                                           environment: nil,
+                                           timeout: .seconds(120),
+                                           standardInput: nil),
+              result.succeeded else {
+            return [:]
+        }
+        var times: [String: Date] = [:]
+        for line in result.outputText.split(whereSeparator: \.isNewline)
+        where !line.isEmpty {
+            let columns = line.split(separator: "\t", omittingEmptySubsequences: false)
+            guard columns.count >= 2 else { continue }
+            let path = BomEntry.normalize(String(columns[0]))
+            guard !path.isEmpty, let epoch = TimeInterval(columns[1]) else { continue }
+            times[path] = Date(timeIntervalSince1970: epoch)
+        }
+        return times
     }
 
     /// Runs `/usr/bin/lsbom` and returns its default listing.
@@ -162,12 +201,17 @@ public enum BomReader {
             // Pad the entry so the next header starts on an even offset.
             if (index - data.startIndex) % 2 == 1 { index += 1 }
 
+            // Field 5 is the mtime (epoch seconds); 0 means "not recorded".
+            let mtime = UInt64(clamping: fields[5])
             entries.append(BomEntry(path: BomEntry.normalize(path),
                                     mode: UInt32(clamping: fields[1]),
                                     uid: Int(fields[2]),
                                     gid: Int(fields[3]),
                                     size: Int64(clamping: fields[6]),
-                                    symlinkTarget: target))
+                                    symlinkTarget: target,
+                                    modifiedAt: mtime > 0
+                                        ? Date(timeIntervalSince1970: TimeInterval(mtime))
+                                        : nil))
         }
         return entries
     }
