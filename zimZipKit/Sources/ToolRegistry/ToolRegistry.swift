@@ -133,21 +133,23 @@ public enum ToolCatalog {
         candidateNames: ["lsar", "unar"],
         brewFormula: "unar",
         macportsPort: "unar",
-        versionProbeArgs: [], isCritical: false)
+        // Both binaries print just the version (e.g. "v1.10.7") for -v
+        // when invoked without arguments.
+        versionProbeArgs: ["-v"], isCritical: false)
 
     public static let cabextract = ToolDescriptor(
         id: "cabextract", displayName: "CABextract",
         candidateNames: ["cabextract"],
         brewFormula: "cabextract",
         macportsPort: "cabextract",
-        versionProbeArgs: [], isCritical: false)
+        versionProbeArgs: ["--version"], isCritical: false)
 
     public static let brotli = ToolDescriptor(
         id: "brotli", displayName: "Brotli",
         candidateNames: ["brotli"],
         brewFormula: "brotli",
         macportsPort: "brotli",
-        versionProbeArgs: [], isCritical: false)
+        versionProbeArgs: ["--version"], isCritical: false)
 
     public static let xorriso = ToolDescriptor(
         id: "xorriso", displayName: "xorriso",
@@ -357,11 +359,21 @@ public struct ToolRegistry: Sendable {
                                            timeout: .seconds(10)) else {
             return nil
         }
-        // Version info sometimes lands on stdout, sometimes stderr.
-        let text = result.succeeded ? result.outputText : result.errorText
-        let line = text.split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .first { !$0.isEmpty }
-        return line.map { String($0) }
+        // Version info sometimes lands on stdout, sometimes stderr. Scan
+        // both streams for the first line that actually carries a version
+        // number: probes like `zip -v` print a copyright line first and
+        // the version second, and failed probes (Apple `ar`) print usage
+        // text that must not masquerade as a version.
+        for text in [result.outputText, result.errorText] {
+            for raw in text.split(whereSeparator: \.isNewline) {
+                let line = raw.trimmingCharacters(in: .whitespaces)
+                guard !line.isEmpty else { continue }
+                if line.range(of: #"\d+(?:\.\w+)+"#,
+                              options: .regularExpression) != nil {
+                    return line
+                }
+            }
+        }
+        return nil
     }
 }

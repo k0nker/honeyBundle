@@ -43,7 +43,7 @@ struct PkgSidebar: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 11))
                 .foregroundStyle(ZimPalette.textSecondary)
-            TextField("Search \(model.destination.title.lowercased())…", text: $searchText)
+            TextField("Search…", text: $searchText)
                 .textFieldStyle(.plain)
                 .font(.callout)
         }
@@ -71,6 +71,9 @@ struct PkgSidebar: View {
                     .font(.callout.weight(.semibold))
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    // Names are often truncated in the narrow card; the
+                    // tooltip carries the full name on hover.
+                    .help(model.displayName)
                 Text(model.identitySubtitle)
                     .font(.system(size: 11))
                     .foregroundStyle(ZimPalette.textSecondary)

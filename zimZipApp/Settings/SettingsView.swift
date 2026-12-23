@@ -5,12 +5,13 @@ import ToolRegistry
 
 // MARK: - Settings window
 //
-// Built entirely with SwiftUI's native settings API: the `Settings` scene
-// renders a `TabView` whose `.tabItem` labels become the preferences-style
-// top toolbar (icon + label), per the Apple HIG for settings windows. The
-// window title mirrors the active pane, the window resizes to fit each
-// pane, and the last-viewed pane is restored when the window reopens.
-// Settings take effect immediately; there is no Apply button.
+// Left-side navigation settings window: a frosted sidebar lists the panes
+// (icon + label rows with tonal active pills, same vocabulary as the
+// explore-window sidebars) beside a fixed-size content pane. The window
+// keeps one size for every pane — panes taller than the window scroll —
+// and the last-viewed pane is restored when the window reopens. The window
+// title mirrors the active pane. Settings take effect immediately; there
+// is no Apply button.
 
 struct SettingsView: View {
     enum Pane: String, CaseIterable, Identifiable {
@@ -42,17 +43,28 @@ struct SettingsView: View {
             }
         }
 
-        /// Width the settings window keeps for every pane (Safari-style:
-        /// one fixed width, so the tab strip never shifts under the mouse).
-        static let windowWidth: CGFloat = 800
+        /// One-line description shown under the pane title in the header,
+        /// same vocabulary as the package window's pane headers.
+        var subtitle: String {
+            switch self {
+            case .general: "Appearance and file associations"
+            case .archives: "Double-click, extraction, and window size"
+            case .packages: "Signing identity and build defaults"
+            case .tools: "External tools and format helpers"
+            case .updates: "How zimZip checks for updates"
+            }
+        }
 
-        /// Panes size themselves to their natural content height (the
-        /// window adopts whatever fits), so adding rows to a pane never
-        /// requires updating a height table. A pane never shrinks below
-        /// this, and a uniform bottom padding keeps content from hugging
-        /// the window edge.
-        static let minContentHeight: CGFloat = 240
-        static let bottomPadding: CGFloat = 16
+        /// Accent for the sidebar row's glyph and tonal active pill.
+        var hue: Color {
+            switch self {
+            case .general: return ZimBrand.start
+            case .archives: return .blue
+            case .packages: return .indigo
+            case .tools: return .orange
+            case .updates: return .teal
+            }
+        }
 
         @MainActor
         @ViewBuilder
@@ -69,86 +81,154 @@ struct SettingsView: View {
 
     // Restore the last-viewed pane when the window reopens (HIG).
     @AppStorage("settings.selectedPane") private var selectedPaneRaw: String = Pane.general.rawValue
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Duration of the window's glide between pane heights.
-    private static let resizeDuration = 0.25
+    private static let sidebarWidth: CGFloat = 200
+    /// Wide enough for the Tools pane's five columns (format, tool,
+    /// installed, version, capability) without truncation.
+    private static let contentWidth: CGFloat = 730
+    private static let windowHeight: CGFloat = 660
 
-    /// While false, pane content is hidden so it never appears to slide
-    /// around behind the title bar mid-resize; it fades in once the
-    /// window has settled at the new pane's final size (Safari-style).
-    @State private var contentVisible = true
-
-    /// The pending fade-in for the current pane switch. Each new switch
-    /// cancels the previous one: a leftover delayed transaction firing
-    /// mid-flight overlaps the next pane's window-resize animation and
-    /// can glitch the layout for a frame when tabs are clicked quickly.
-    @State private var fadeTask: Task<Void, Never>?
-
-    private var selection: Binding<Pane> {
-        Binding(
-            get: { Pane(rawValue: selectedPaneRaw) ?? .general },
-            set: { newValue in
-                guard newValue.rawValue != selectedPaneRaw else { return }
-                // Hide the content instantly, let the window glide to the
-                // new pane's height (macOS 26 animates content-driven
-                // resizes), then fade the content in at its settled
-                // position. Opacity doesn't affect layout, so the window
-                // still sizes from the new pane's natural frame.
-                // Both writes must share one animation transaction — an
-                // un-animated write batched into the same update kills the
-                // window's resize animation and the window snaps.
-                withAnimation(.easeInOut(duration: Self.resizeDuration)) {
-                    contentVisible = false
-                    selectedPaneRaw = newValue.rawValue
-                }
-                // Cancellable delayed fade instead of withAnimation(
-                // .delay(...)): a delayed transaction can't be cancelled,
-                // so rapid clicks would fire a stale fade-in on top of the
-                // next pane's in-flight resize animation.
-                fadeTask?.cancel()
-                fadeTask = Task { @MainActor in
-                    try? await Task.sleep(
-                        for: .seconds(Self.resizeDuration + 0.05)
-                    )
-                    guard !Task.isCancelled else { return }
-                    withAnimation(.easeIn(duration: 0.2)) {
-                        contentVisible = true
-                    }
-                }
-            }
-        )
+    private var selectedPane: Pane {
+        Pane(rawValue: selectedPaneRaw) ?? .general
     }
 
     var body: some View {
-        TabView(selection: selection) {
-            ForEach(Pane.allCases) { pane in
-                ZStack(alignment: .top) {
-                    pane.content
-                    // Min-height floor via a hidden sizer instead of
-                    // .frame(minHeight:): a minHeight frame latches onto the
-                    // concrete height TabView proposes (the window's current
-                    // content height), so the pane's natural height never
-                    // propagates and the window sticks at the floor. The
-                    // ZStack reports the max of the content's natural height
-                    // and the sizer's, which TabView then passes to the
-                    // window — the glide between pane heights keeps working.
-                    Color.clear
-                        .frame(width: 1, height: Pane.minContentHeight)
-                        .fixedSize()
-                        .allowsHitTesting(false)
+        HStack(spacing: 0) {
+            sidebar
+            Divider()
+            contentPane
+        }
+        // Minimum frame like the welcome window: the children stretch to
+        // fill whatever frame the window ends up with, so the backdrop
+        // never leaves a strip below the content, while the window still
+        // opens at one fixed size across panes.
+        .frame(minWidth: Self.sidebarWidth + Self.contentWidth + 1,
+               minHeight: Self.windowHeight)
+        .zimWindowBackground()
+        // Titlebar-less window: content runs to the true top edge so the
+        // sidebar and its divider reach the top. The scene applies
+        // `.windowStyle(.hiddenTitleBar)`; ZimChrome.makeTitlebarLess
+        // finishes the job on the NSWindow (background dragging, title
+        // visibility) exactly like the welcome window.
+        .ignoresSafeArea(.container, edges: .top)
+        .background(WindowAccessor { window in
+            ZimChrome.makeTitlebarLess(window)
+            // Never restore the settings window across launches: a closed
+            // settings window must stay closed when the app reopens.
+            window.isRestorable = false
+        })
+    }
+
+    // MARK: Sidebar
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+                .padding(.horizontal, 12)
+                // Clear the floating traffic lights (ZimChrome.makeTitlebarLess).
+                .padding(.top, 34)
+                .padding(.bottom, 10)
+
+            VStack(spacing: 2) {
+                ForEach(Pane.allCases) { pane in
+                    navRow(pane)
                 }
-                .frame(width: Pane.windowWidth)
-                .padding(.bottom, Pane.bottomPadding)
-                .opacity(contentVisible ? 1 : 0)
-                    .tabItem {
-                        Label(pane.title, systemImage: pane.systemImage)
-                    }
-                    .tag(pane)
+            }
+            .padding(.horizontal, 8)
+
+            Spacer(minLength: 0)
+        }
+        .frame(width: Self.sidebarWidth)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .zimSidebarBackground()
+    }
+
+    /// Brand-tile header, echoing the package window's identity card.
+    private var header: some View {
+        HStack(spacing: 9) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(ZimBrand.gradient)
+                Image(systemName: "gearshape")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            .frame(width: 30, height: 30)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("zimZip")
+                    .font(.callout.weight(.semibold))
+                Text("Settings")
+                    .font(.system(size: 11))
+                    .foregroundStyle(ZimPalette.textSecondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .zimCard(cornerRadius: 12)
+    }
+
+    private func navRow(_ pane: Pane) -> some View {
+        let isActive = selectedPane == pane
+        return Button {
+            // Explicit transaction: @AppStorage writes otherwise land
+            // outside the implicit animation, so the tonal pill would
+            // snap instead of gliding like the explore sidebars'.
+            withAnimation(reduceMotion ? nil : ZimMotion.snappy.animation) {
+                selectedPaneRaw = pane.rawValue
+            }
+        } label: {
+            HStack(spacing: 9) {
+                Image(systemName: pane.systemImage)
+                    .font(.system(size: 12))
+                    .foregroundStyle(pane.hue)
+                    .frame(width: 17, alignment: .center)
+                Text(pane.title)
+                    .font(.callout.weight(isActive ? .semibold : .regular))
+                    .foregroundStyle(isActive ? Color.primary : Color.primary.opacity(0.85))
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 32)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .background(
+                isActive ? pane.hue.opacity(0.16) : Color.clear,
+                in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+            )
+            .overlay {
+                if isActive {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(pane.hue.opacity(0.5), lineWidth: 1)
+                }
             }
         }
-        // Anchor the resize at the top edge so the title bar never moves:
-        // the window grows downward / contracts from the bottom, Safari-style.
-        .windowResizeAnchor(.top)
+        .buttonStyle(.plain)
+        // Sidebar navigation is pointer-driven; keep the rows out of the
+        // keyboard-focus rotation so no focus ring outlines them.
+        .focusable(false)
+        .zimAnimated(.snappy, value: isActive)
+    }
+
+    // MARK: Content
+
+    private var contentPane: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Pane title, same header vocabulary as the package window.
+            ZimPaneHeader(title: selectedPane.title, subtitle: selectedPane.subtitle)
+                .padding(.horizontal, 24)
+                .padding(.top, 18)
+                .padding(.bottom, 6)
+
+            // Each pane brings its own SettingsPaneScaffold: scrolling
+            // content on top, "Reset to Defaults" pinned bottom-right.
+            selectedPane.content
+                .frame(width: Self.contentWidth)
+        }
+        .frame(width: Self.contentWidth)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -343,6 +423,31 @@ private struct SettingsGroup<Content: View>: View {
     }
 }
 
+/// Common pane frame: the option groups scroll on top while the
+/// pane-specific "Reset to Defaults" stays pinned to the bottom-right
+/// corner of the window.
+private struct SettingsPaneScaffold<Content: View>: View {
+    var onReset: () -> Void
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ScrollView {
+                content
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 12)
+            }
+
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                Button("Reset to Defaults", action: onReset)
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+        }
+    }
+}
+
 // MARK: - Settings help text
 //
 // Long option descriptions no longer render inline; they surface as hover
@@ -384,6 +489,7 @@ struct GeneralSettingsPane: View {
     }
 
     var body: some View {
+        SettingsPaneScaffold(onReset: { model.theme = .system }) {
         VStack(alignment: .leading, spacing: 0) {
             SettingsGroup {
                 SettingsRow(label: "Appearance") {
@@ -443,6 +549,7 @@ struct GeneralSettingsPane: View {
             }
         }
         .padding(20)
+        }
         .sheet(isPresented: $showDefaultHandlerHelp) {
             DefaultHandlerHelpSheet()
         }
@@ -467,6 +574,18 @@ struct ArchivesSettingsPane: View {
     @State private var extractFolderName: String?
 
     var body: some View {
+        SettingsPaneScaffold(onReset: {
+            model.hideWelcomeOnArchiveOpen = false
+            model.showExtractionDetails = false
+            model.doubleClickBehavior = .openInZimZip
+            model.extractLocationMode = .sameAsArchive
+            model.extractLayout = .namedFolder
+            model.stripMacOSFiles = true
+            model.exploreWindowWidth = Double(ZimZipSettings.defaultExploreWindowWidth)
+            model.exploreWindowHeight = Double(ZimZipSettings.defaultExploreWindowHeight)
+            model.clearExtractFolder()
+            extractFolderName = nil
+        }) {
         VStack(alignment: .leading, spacing: 0) {
             SettingsGroup {
                 SettingsRow(label: "Hide Welcome") {
@@ -572,13 +691,10 @@ struct ArchivesSettingsPane: View {
                     }
                     .fixedSize()
                 }
-
-                SettingsNote(text: """
-                Default archive window size, from \(Int(ZimZipSettings.minExploreWindowWidth))×\(Int(ZimZipSettings.minExploreWindowHeight)) up to \(Int(ZimZipSettings.maxExploreWindowWidth))×\(Int(ZimZipSettings.maxExploreWindowHeight)). Applies to windows opened from now on. Archives you have already opened keep the size zimZip last remembered for them.
-                """)
             }
         }
         .padding(20)
+        }
     }
 
     private func refreshExtractFolderName() {
@@ -639,7 +755,49 @@ struct PackagesSettingsPane: View {
     @State private var missingIdentity: CodeSigningIdentity?
 
     var body: some View {
+        SettingsPaneScaffold(onReset: {
+            model.packageWindowWidth = Double(ZimZipSettings.defaultPackageWindowWidth)
+            model.packageWindowHeight = Double(ZimZipSettings.defaultPackageWindowHeight)
+            model.packageSigningIdentityHash = ""
+            model.packageIdentifierDomain = ""
+        }) {
         VStack(alignment: .leading, spacing: 0) {
+            SettingsGroup {
+                SettingsRow(label: "Signing certificate") {
+                    Picker("", selection: $model.packageSigningIdentityHash) {
+                        Text("None").tag("")
+                        if let missingIdentity {
+                            Text(missingIdentity.name).tag(missingIdentity.hash)
+                        }
+                        ForEach(identities) { identity in
+                            Text(identity.name).tag(identity.hash)
+                        }
+                    }
+                    .labelsHidden()
+                    // Cap the collapsed picker so a long certificate name
+                    // never pushes past the pane; the open menu still
+                    // renders each cert at its full width.
+                    .frame(maxWidth: 300)
+                    .help(SettingsHelp.signingCertificate)
+                }
+
+                SettingsNote(text: """
+                Certificate offered by default when zimZip signs packages you build. The list refreshes from your keychains each time this pane opens.
+                """)
+
+                SettingsRow(label: "Identifier domain") {
+                    TextField("com.example", text: $model.packageIdentifierDomain)
+                        .frame(width: 240)
+                        .onSubmit { model.packageIdentifierDomain = model.packageIdentifierDomain }
+                }
+
+                SettingsNote(text: """
+                Reverse-DNS prefix suggested for new package identifiers, e.g. “com.example” yields identifiers like com.example.mypackage.
+                """)
+            }
+
+            SettingsDivider()
+
             SettingsGroup {
                 SettingsRow(label: "Window size") {
                     HStack(spacing: 8) {
@@ -665,42 +823,9 @@ struct PackagesSettingsPane: View {
                 Default package window size, from \(Int(ZimZipSettings.minExploreWindowWidth))×\(Int(ZimZipSettings.minExploreWindowHeight)) up to \(Int(ZimZipSettings.maxExploreWindowWidth))×\(Int(ZimZipSettings.maxExploreWindowHeight)). Applies to packages opened from now on.
                 """)
             }
-
-            SettingsDivider()
-
-            SettingsGroup {
-                SettingsRow(label: "Signing certificate") {
-                    Picker("", selection: $model.packageSigningIdentityHash) {
-                        Text("None").tag("")
-                        if let missingIdentity {
-                            Text(missingIdentity.name).tag(missingIdentity.hash)
-                        }
-                        ForEach(identities) { identity in
-                            Text(identity.name).tag(identity.hash)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(maxWidth: 460)
-                    .fixedSize()
-                    .help(SettingsHelp.signingCertificate)
-                }
-
-                SettingsNote(text: """
-                Certificate offered by default when zimZip signs packages you build. The list refreshes from your keychains each time this pane opens.
-                """)
-
-                SettingsRow(label: "Identifier domain") {
-                    TextField("com.example", text: $model.packageIdentifierDomain)
-                        .frame(width: 240)
-                        .onSubmit { model.packageIdentifierDomain = model.packageIdentifierDomain }
-                }
-
-                SettingsNote(text: """
-                Reverse-DNS prefix suggested for new package identifiers, e.g. “com.example” yields identifiers like com.example.mypackage.
-                """)
-            }
         }
         .padding(20)
+        }
         .task(refreshIdentities)
     }
 
@@ -760,13 +885,17 @@ struct ToolsSettingsPane: View {
     /// Width of the left "Archive Format" column.
     static let formatColumnWidth: CGFloat = 110
     /// Width of the middle "Tool" picker column.
-    static let toolColumnWidth: CGFloat = 160
+    static let toolColumnWidth: CGFloat = 134
     /// Width of the resolved-installation column.
-    static let installedColumnWidth: CGFloat = 170
+    static let installedColumnWidth: CGFloat = 144
+    /// Width of the version column (short version token; the tooltip
+    /// carries the tool's full version line).
+    static let versionColumnWidth: CGFloat = 120
     /// Width of the format/tool capability summary at the end.
-    static let capabilityColumnWidth: CGFloat = 150
+    static let capabilityColumnWidth: CGFloat = 116
     /// Keep the Tools tab compact even as the format catalog grows.
-    static let formatsPerPage = 12
+    /// 10 rows fit the pane without scrolling, so the footer stays put.
+    static let formatsPerPage = 10
 
     private var formatPages: [[ArchiveFormat]] {
         stride(from: 0,
@@ -782,6 +911,7 @@ struct ToolsSettingsPane: View {
     }
 
     var body: some View {
+        SettingsPaneScaffold(onReset: resetToolChoices) {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Button {
@@ -812,7 +942,7 @@ struct ToolsSettingsPane: View {
                 .accessibilityLabel("Next tools page")
             }
             .frame(height: 28)
-            .padding(.horizontal, 32)
+            .padding(.horizontal, 16)
             .padding(.bottom, 6)
 
             // Column headers.
@@ -823,11 +953,13 @@ struct ToolsSettingsPane: View {
                     .frame(width: Self.toolColumnWidth, alignment: .leading)
                 Text("Installed")
                     .frame(width: Self.installedColumnWidth, alignment: .leading)
+                Text("Version")
+                    .frame(width: Self.versionColumnWidth, alignment: .leading)
                 Text("Capability")
                     .frame(width: Self.capabilityColumnWidth, alignment: .leading)
             }
             .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 32)
+            .padding(.horizontal, 16)
             .padding(.bottom, 6)
 
             Divider()
@@ -844,7 +976,7 @@ struct ToolsSettingsPane: View {
             ForEach(Array(formatPages[safePageIndex].enumerated()), id: \.element.rawValue) { index, format in
                 if index > 0 {
                     Divider()
-                        .padding(.horizontal, 32)
+                        .padding(.horizontal, 16)
                 }
                 FormatToolRow(format: format,
                               installed: model.installed,
@@ -852,6 +984,7 @@ struct ToolsSettingsPane: View {
                               formatColumnWidth: Self.formatColumnWidth,
                               toolColumnWidth: Self.toolColumnWidth,
                               installedColumnWidth: Self.installedColumnWidth,
+                              versionColumnWidth: Self.versionColumnWidth,
                               capabilityColumnWidth: Self.capabilityColumnWidth) { toolID in
                     settingsModel.preferredTools[format.rawValue] = toolID
                 }
@@ -867,31 +1000,19 @@ struct ToolsSettingsPane: View {
 
                 Spacer()
 
-                Button("Reset to defaults") {
-                    var reset: [String: String] = [:]
-                    for format in ArchiveFormat.allCases {
-                        if let toolID = FormatToolSupport.detectedDefaultToolID(
-                            for: format, installed: model.installed) {
-                            reset[format.rawValue] = toolID
-                        }
-                    }
-                    settingsModel.preferredTools = reset
-                    currentPage = 0
-                }
-                .disabled(model.isScanning)
-
                 Button("Search paths…") { showSearchPathSheet = true }
             }
-            .padding(.horizontal, 32)
+            .padding(.horizontal, 16)
             .padding(.top, 8)
 
             Text("* Premier choice for this archive format")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .padding(.horizontal, 32)
+                .padding(.horizontal, 16)
                 .padding(.top, 6)
         }
         .padding(20)
+        }
         .onAppear {
             if model.installed.isEmpty {
                 model.rescan()
@@ -907,6 +1028,20 @@ struct ToolsSettingsPane: View {
                 settingsModel.toolSearchPath = updated
             }
         }
+    }
+
+    /// Footer "Reset to Defaults": every format goes back to the detected
+    /// premier tool for what is installed on this machine.
+    private func resetToolChoices() {
+        var reset: [String: String] = [:]
+        for format in ArchiveFormat.allCases {
+            if let toolID = FormatToolSupport.detectedDefaultToolID(
+                for: format, installed: model.installed) {
+                reset[format.rawValue] = toolID
+            }
+        }
+        settingsModel.preferredTools = reset
+        currentPage = 0
     }
 }
 
@@ -1113,6 +1248,7 @@ private struct FormatToolRow: View {
     let formatColumnWidth: CGFloat
     let toolColumnWidth: CGFloat
     let installedColumnWidth: CGFloat
+    let versionColumnWidth: CGFloat
     let capabilityColumnWidth: CGFloat
     let onToolChange: (String) -> Void
 
@@ -1170,12 +1306,15 @@ private struct FormatToolRow: View {
             statusCell
                 .frame(width: installedColumnWidth, alignment: .leading)
 
+            versionCell
+                .frame(width: versionColumnWidth, alignment: .leading)
+
             capabilityText
                 .frame(width: capabilityColumnWidth, alignment: .leading)
         }
         .padding(.horizontal, 0)
-        .padding(.leading, 32)
-        .padding(.trailing, 32)
+        .padding(.leading, 16)
+        .padding(.trailing, 16)
         .padding(.vertical, 6)
     }
 
@@ -1186,6 +1325,9 @@ private struct FormatToolRow: View {
             Text(tool.path)
                 .lineLimit(1)
                 .truncationMode(.middle)
+                // The path column is narrow and paths often truncate;
+                // the tooltip carries the full path on hover.
+                .help(tool.path)
         } else {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Not found")
@@ -1207,6 +1349,33 @@ private struct FormatToolRow: View {
                         .foregroundStyle(.secondary)
                 }
             }
+        }
+    }
+
+    /// First version-like token from a probe line ("7-Zip 24.08 (x64)…"
+    /// → "24.08"); falls back to the first word when no version pattern
+    /// is present.
+    private static func shortVersion(from line: String) -> String {
+        if let range = line.range(of: #"\d+(?:\.\w+)+"#, options: .regularExpression) {
+            return String(line[range])
+        }
+        return line.split(separator: " ").first.map(String.init) ?? line
+    }
+
+    @ViewBuilder
+    private var versionCell: some View {
+        if let descriptor = selectedDescriptor,
+           let tool = installed[descriptor],
+           let line = tool.versionLine, !line.isEmpty {
+            Text(Self.shortVersion(from: line))
+                .lineLimit(1)
+                .monospacedDigit()
+                // The full probe line (e.g. "7-Zip 24.08 (x64) : Copyright…")
+                // is far too long for the column; the tooltip carries it.
+                .help(line)
+        } else {
+            Text("—")
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -1233,6 +1402,10 @@ struct UpdatesSettingsPane: View {
     @ObservedObject private var updater = SparkleUpdaterViewModel.shared
 
     var body: some View {
+        SettingsPaneScaffold(onReset: {
+            updater.setAutomaticallyChecksForUpdates(true)
+            updater.setIncludeBetaUpdates(false)
+        }) {
         VStack(alignment: .leading, spacing: 0) {
             SettingsGroup {
                 SettingsRow(label: "Updates") {
@@ -1260,5 +1433,6 @@ struct UpdatesSettingsPane: View {
             }
         }
         .padding(20)
+        }
     }
 }

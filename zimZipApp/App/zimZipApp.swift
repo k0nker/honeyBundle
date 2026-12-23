@@ -40,11 +40,18 @@ struct zimZipApp: App {
         }
         .windowResizability(.contentSize)
 
-        Settings {
+        // A regular Window scene rather than the Settings scene: the
+        // Settings scene ignores `.windowStyle(.hiddenTitleBar)` and sizes
+        // the window frame as content + titlebar height, which leaves a
+        // dark strip below full-bleed content. A Window scene honors the
+        // hidden titlebar exactly like the welcome window does, and the
+        // ⌘, menu item is wired up in ZimMainMenuCommands.
+        Window("Settings", id: "settings") {
             SettingsView()
         }
-        // Content-driven sizing lets the window glide between pane heights
-        // (required for animated window resizes when shrinking, per Apple).
+        .windowStyle(.hiddenTitleBar)
+        // The settings view reports a fixed frame, so the window keeps one
+        // size across panes (content-driven sizing honors that frame).
         .windowResizability(.contentSize)
         .commands {
             ZimMainMenuCommands()
@@ -242,6 +249,15 @@ struct ZimMainMenuCommands: Commands {
             Button("Show Welcome Screen") {
                 WelcomeWindowManager.open()
             }
+        }
+
+        // The settings window is a regular Window scene (see zimZipApp),
+        // so the standard ⌘, item is re-wired here.
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") {
+                openWindow(id: "settings")
+            }
+            .keyboardShortcut(",", modifiers: .command)
         }
     }
 }

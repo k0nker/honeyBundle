@@ -122,8 +122,8 @@ public struct ZimZipSettings: @unchecked Sendable {
     // MARK: - Explore window default size
 
     /// Factory defaults for the explore window content size.
-    public static let defaultExploreWindowWidth: CGFloat = 1120
-    public static let defaultExploreWindowHeight: CGFloat = 700
+    public static let defaultExploreWindowWidth: CGFloat = 1200
+    public static let defaultExploreWindowHeight: CGFloat = 800
     /// Hard bounds accepted from the settings UI.
     public static let minExploreWindowWidth: CGFloat = 720
     public static let minExploreWindowHeight: CGFloat = 420
@@ -155,10 +155,9 @@ public struct ZimZipSettings: @unchecked Sendable {
     // MARK: - Package window default size
 
     /// Factory defaults for the package explorer window content size.
-    /// Package windows open larger than explore windows: the inspector,
-    /// component breakdowns, and payload trees need the room.
-    public static let defaultPackageWindowWidth: CGFloat = 1320
-    public static let defaultPackageWindowHeight: CGFloat = 860
+    /// Package windows open at the same default size as explore windows.
+    public static let defaultPackageWindowWidth: CGFloat = 1200
+    public static let defaultPackageWindowHeight: CGFloat = 800
 
     /// Default content width of package explorer windows. Raw stored
     /// value; callers that create windows should clamp between

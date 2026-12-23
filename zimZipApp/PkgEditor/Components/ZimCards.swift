@@ -110,19 +110,30 @@ struct ZimPaneHeader: View {
     var eyebrow: String? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            if let eyebrow {
-                Text(eyebrow)
+        VStack(alignment: .leading, spacing: 9) {
+            VStack(alignment: .leading, spacing: 3) {
+                if let eyebrow {
+                    Text(eyebrow)
+                        .font(.callout)
+                        .foregroundStyle(ZimPalette.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Text(title)
+                    .font(.title2.weight(.semibold))
+                Text(subtitle)
                     .font(.callout)
                     .foregroundStyle(ZimPalette.textSecondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
             }
-            Text(title)
-                .font(.title2.weight(.semibold))
-            Text(subtitle)
-                .font(.callout)
-                .foregroundStyle(ZimPalette.textSecondary)
+
+            // Faint accent rule: flush with the title text, fading out
+            // about a third of the way across the pane.
+            GeometryReader { geo in
+                LinearGradient(colors: [Color.primary.opacity(0.28), .clear],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(width: geo.size.width * 0.3, height: 1)
+            }
+            .frame(height: 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
