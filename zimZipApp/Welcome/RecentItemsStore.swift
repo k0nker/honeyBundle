@@ -12,9 +12,9 @@ enum RecentItemKind: String, Codable, CaseIterable, Sendable {
 
     var filterLabel: String {
         switch self {
-        case .archive: return "Archives"
+        case .archive: return "Archive"
         case .zimpkg: return "zimPkg"
-        case .pkg: return ".PKG"
+        case .pkg: return ".pkg"
         }
     }
 }

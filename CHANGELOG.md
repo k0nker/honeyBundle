@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The Tools pane gains a Version column showing each chosen tool's version (the tool's full version line rides along in a hover tooltip), gathered fresh on every re-scan
 - Version probes for The Unarchiver, CABextract, and Brotli, and the probe now scans probe output for the line that actually carries a version number — tools that print a copyright line before the version (Info-ZIP zip) resolve correctly, and usage text from tools without a version flag is never mistaken for one
 - Hover tooltips carry the full text when the package explorer's identity-card name or a Tools-pane binary path is truncated
+- The welcome window's recent-items filter gains a .pkg pill — the row reads All / Archive / zimPkg / .pkg, so .pkg recents no longer hide under "All"
 
 ### Changed
 - Opening a distribution .pkg now lands on the product-level General & Metadata pane instead of Distribution & UI (reverses the 1.1.1 default — General & Metadata is now the first pane for both flat and distribution packages)
@@ -40,6 +41,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Light mode gets a faint purple gradient on the welcome window background, matching dark mode's tinted look
 - Welcome, archive explore, and package explore windows now share one window backdrop — canvas gradient, light-mode purple wash, and the purple corner glow — so they read as one family
 - Sidebars (welcome, archive explore, package explore) are frosted glass: the palette tint now sits over a translucent material, letting the window backdrop blur through
+- The welcome window is wider: the extra room goes entirely to the recent-items column, giving the row of filter pills and the recents list more space
+- The recent-items "Clear" button now asks for confirmation before clearing the recent items list; the files themselves are never touched
 
 ### Fixed
 - The settings window no longer pops back up on relaunch when it was open at quit

@@ -18,8 +18,11 @@ struct WelcomeView: View {
     /// Recent Items filter; nil shows every kind ("All" chip).
     @State private var recentFilter: RecentItemKind?
 
-    /// Filter chips in mockup order; .pkg items appear under "All" only.
-    private static let kindChips: [RecentItemKind] = [.zimpkg, .archive]
+    /// Confirms the destructive "Clear" of the whole recent items list.
+    @State private var showClearRecentsPrompt = false
+
+    /// Filter chips after the "All" chip: archive, zimPkg, .pkg.
+    private static let kindChips: [RecentItemKind] = [.archive, .zimpkg, .pkg]
 
     /// Backing for the footer checkbox; written through to settings on change.
     @State private var showOnLaunch = ZimZipSettings().showWelcomeOnLaunch
@@ -61,13 +64,13 @@ struct WelcomeView: View {
                 .allowsHitTesting(false)
 
             recentColumn
-                .frame(width: 292)
+                .frame(width: 352)
         }
         .zimWindowBackground()
         // The traffic lights float over the hero panel; content starts below
         // them (SwiftUI-AppKit-UI-Architecture-Guide.md).
         .ignoresSafeArea(.container, edges: .top)
-        .frame(minWidth: 880, minHeight: 580)
+        .frame(minWidth: 940, minHeight: 580)
         .background(WindowAccessor())
         // Dropping archive files from Finder explores them (§1.1): the drop
         // replaces the welcome window with an explore window, so only the
@@ -333,14 +336,22 @@ struct WelcomeView: View {
                     .foregroundStyle(ZimPalette.textPrimary)
                 Spacer()
                 Button("Clear") {
-                    recents.clear()
+                    showClearRecentsPrompt = true
                 }
                 .buttonStyle(.plain)
                 .focusable(false)
                 .font(.system(size: 11))
                 .foregroundStyle(ZimPalette.textSecondary)
                 .disabled(recents.items.isEmpty)
-                .zimTooltip("Remove all recent items")
+                .zimTooltip("Clear the recent items list")
+                .alert("Clear Recent Items", isPresented: $showClearRecentsPrompt) {
+                    Button("Clear Recent Items", role: .destructive) {
+                        recents.clear()
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("This removes every item from the recent items list. The files themselves are not deleted.")
+                }
             }
             .padding(.top, 18)
 
