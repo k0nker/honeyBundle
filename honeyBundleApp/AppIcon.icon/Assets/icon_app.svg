@@ -58,11 +58,19 @@
     <circle cx="172.00" cy="256.00" r="112" fill="url(#amberCoreTint)"/>
   </g>
 
-  <!-- Amber Liquid in the Left Cell, filled just over halfway (surface at
-       y=242, ~57% of the cell height) -->
+  <!-- Amber Liquid in the Left Cell, filled just over halfway and sloshing:
+       a wavy surface that sits higher on the left than the right -->
   <g clip-path="url(#clipLeftEmpty)">
-    <rect x="40" y="242" width="264" height="130" fill="url(#amberLiquid)"/>
-    <rect x="40" y="242" width="264" height="5" fill="#FDE047" fill-opacity="0.85"/>
+    <path d="M 70 236
+             C 90 222, 110 218, 132 226
+             C 154 234, 168 250, 196 250
+             C 224 250, 252 246, 278 250
+             L 278 360 L 70 360 Z" fill="url(#amberLiquid)"/>
+    <path d="M 70 236
+             C 90 222, 110 218, 132 226
+             C 154 234, 168 250, 196 250
+             C 224 250, 252 246, 278 250"
+          fill="none" stroke="#FDE047" stroke-width="5" stroke-opacity="0.85" stroke-linecap="round"/>
   </g>
 
   <!-- 2. Crisp Interlocking Amber Outlines (Exact Shared Edges at (284, 256)) -->
