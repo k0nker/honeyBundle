@@ -431,8 +431,6 @@ final class QuickActionJobRouter {
                 QuickCreateWindowManager.shared.close()
                 return
             }
-            progress.reset(total: scan?.fileCount ?? 0)
-
             var symlinkPolicies: [String: SymlinkPolicy]?
             if let scan, !scan.liveSymlinks.isEmpty {
                 let autoPolicy = SymlinkPolicy(
@@ -443,6 +441,18 @@ final class QuickActionJobRouter {
                     stamped[link.path] = autoPolicy
                 }
                 symlinkPolicies = stamped
+                // Seed after stamping: pulled-in directory links count
+                // as their target's contents, broken links drop out.
+                progress.reset(total: scan.archivedFileCount(
+                    policies: stamped, defaultPolicy: autoPolicy))
+            } else if let scan, !scan.symlinks.isEmpty {
+                // Broken-only: staging drops them, so keep the
+                // policy path instead of the plain fast path.
+                symlinkPolicies = [:]
+                progress.reset(total: scan.archivedFileCount(
+                    policies: [:], defaultPolicy: .retainAsFile))
+            } else {
+                progress.reset(total: scan?.fileCount ?? 0)
             }
 
             let warnings = WarningBox()

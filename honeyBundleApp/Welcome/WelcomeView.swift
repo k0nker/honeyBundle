@@ -619,7 +619,7 @@ struct RecentFilterChip: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
-                .foregroundStyle(isSelected ? .white : HoneyPalette.textSecondary)
+                .foregroundStyle(isSelected ? HoneyPalette.textPrimary : HoneyPalette.textSecondary)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
                 .background(
@@ -774,6 +774,13 @@ final class WelcomeModel: ObservableObject {
     @Published var statusMessage: String?
     @Published var createFormats: [CreateFormatOption] = []
     @Published var selectedFormatID: CreateFormatOption.ID?
+    /// Installed tools from the last scan, keyed by descriptor — the
+    /// Tool picker shows the resolved binary, provenance, and version
+    /// for each candidate instead of a bare display name.
+    @Published var createTools: [ToolDescriptor: InstalledTool] = [:]
+    /// Tool id picked in the create sheet. Defaults to Quick Archive's
+    /// tool for the picked format; the picker may override it.
+    @Published var selectedToolID: String?
 
     /// Items pre-staged for the create sheet by the "honeyBundle: Create Archive"
     /// quick action; empty when the sheet is opened from the welcome window.
@@ -807,14 +814,78 @@ final class WelcomeModel: ObservableObject {
             registry.locateAll()
         }.value
 
-        createFormats = CreateFormatOption.allAvailable(in: found)
-        selectedFormatID = createFormats.first?.id
+        applyCreateScan(found, preserveExisting: false)
 
         // Reflect the latest scan in both directions: a rescan that now
         // finds 7z must clear a banner an earlier scan raised (unless the
         // user dismissed it — dismissal stays dismissed).
         let hasSevenZip = found.values.contains { $0.descriptor.id == "7z" }
         showSevenZipBanner = !hasSevenZip && !bannerDismissed
+    }
+
+    /// Stores a detection scan and (re)seeds the create sheet from Quick
+    /// Archive: format and tool only, never the stored options. With
+    /// `preserveExisting`, a still-valid user pick survives a rescan.
+    private func applyCreateScan(_ found: [ToolDescriptor: InstalledTool],
+                                 preserveExisting: Bool) {
+        createTools = found
+        createFormats = CreateFormatOption.allAvailable(in: found)
+        let quickFormat = QuickArchiveDefaults.resolvedFormat()
+        let quickFormatID = createFormats.first {
+            Self.archiveFormat(forCreateID: $0.id) == quickFormat
+        }?.id
+        if preserveExisting, let id = selectedFormatID,
+           createFormats.contains(where: { $0.id == id }) {
+            return
+        }
+        selectedFormatID = quickFormatID ?? createFormats.first?.id
+        guard let id = selectedFormatID,
+              let format = createFormats.first(where: { $0.id == id }),
+              let archiveFormat = Self.archiveFormat(forCreateID: format.id)
+        else {
+            selectedToolID = nil
+            return
+        }
+        selectedToolID = QuickArchiveDefaults.resolvedToolID(for: archiveFormat)
+            ?? firstInstalledToolID(for: archiveFormat, in: found)
+    }
+
+    /// First installed tool for `format` in FormatToolSupport order,
+    /// against an already-collected detection snapshot.
+    private func firstInstalledToolID(for format: ArchiveFormat,
+                                      in found: [ToolDescriptor: InstalledTool]) -> String? {
+        FormatToolSupport.tools(for: format).first { found[$0] != nil }?.id
+    }
+
+    /// Tool picker rows for the currently picked format: only installed
+    /// tools that can create it, labeled with the resolved binary,
+    /// provenance, version, and path so Apple vs Homebrew builds of the
+    /// same frontend are distinguishable.
+    var createToolOptions: [(id: String, label: String)] {
+        guard let format = createFormats.first(where: { $0.id == selectedFormatID }),
+              let archiveFormat = Self.archiveFormat(forCreateID: format.id)
+        else { return [] }
+        return FormatToolSupport.tools(for: archiveFormat).compactMap { descriptor in
+            guard let tool = createTools[descriptor] else { return nil }
+            let version = tool.shortVersion.map { " \($0)" } ?? ""
+            let label = "\(tool.binaryName)\(version) (\(tool.provenance.displayName)) — \(tool.path)"
+            return (id: descriptor.id, label: label)
+        }
+    }
+
+    /// Format picker change: retargets the tool pick to Quick Archive's
+    /// tool for the new format when it is still offered, otherwise the
+    /// first installed tool for the format.
+    func selectCreateFormat(_ id: CreateFormatOption.ID?) {
+        selectedFormatID = id
+        guard let format = createFormats.first(where: { $0.id == id }),
+              let archiveFormat = Self.archiveFormat(forCreateID: format.id)
+        else {
+            selectedToolID = nil
+            return
+        }
+        selectedToolID = QuickArchiveDefaults.resolvedToolID(for: archiveFormat)
+            ?? firstInstalledToolID(for: archiveFormat, in: createTools)
     }
 
     func dismissSevenZipBanner() {
@@ -864,12 +935,7 @@ final class WelcomeModel: ObservableObject {
     }
 
     func prepareCreate() {
-        let registry = ToolRegistry()
-        let found = registry.locateAll()
-        createFormats = CreateFormatOption.allAvailable(in: found)
-        if selectedFormatID == nil || !createFormats.contains(where: { $0.id == selectedFormatID }) {
-            selectedFormatID = createFormats.first?.id
-        }
+        applyCreateScan(ToolRegistry().locateAll(), preserveExisting: true)
     }
 
     /// Stages the given items and presents the create sheet — used by the
@@ -990,7 +1056,21 @@ final class WelcomeModel: ObservableObject {
             return
         }
 
-        let toolID = bestInstalledToolID(for: archiveFormat) ?? ""
+        // The picked tool wins; fall back to the first installed tool
+        // when the pick no longer resolves (e.g. tool uninstalled).
+        let toolID = selectedToolID ?? bestInstalledToolID(for: archiveFormat) ?? ""
+
+        // When the picked pair is exactly Quick Archive's, the builder
+        // starts with Quick Archive's options prefilled; any other pair
+        // starts from tool defaults and the user tunes in the explorer.
+        var initialOptions = OperationOptions()
+        if archiveFormat == QuickArchiveDefaults.resolvedFormat(),
+           toolID == QuickArchiveDefaults.resolvedToolID(for: archiveFormat) {
+            initialOptions = QuickArchiveDefaults.loadOptions()
+                .restricted(to: OptionSchema.schemas(for: archiveFormat,
+                                                     toolID: toolID)
+                    .map(\.key))
+        }
 
         showCreateSheet = false
         // Quick-action flows stage items to include; the welcome window's
@@ -1000,7 +1080,8 @@ final class WelcomeModel: ObservableObject {
         ExploreWindowManager.shared.openNewArchive(url: url,
                                                    format: archiveFormat,
                                                    toolID: toolID,
-                                                   initialFiles: initialFiles)
+                                                   initialFiles: initialFiles,
+                                                   initialOptions: initialOptions)
     }
 
     /// "Create" — build directly with the format's default options and the
@@ -1018,7 +1099,7 @@ final class WelcomeModel: ObservableObject {
         panel.message = "Choose where to create the \(format.displayName) archive containing \(stagedFiles.count) items."
         guard panel.runModal() == .OK, let destination = panel.url else { return }
 
-        guard let toolID = bestInstalledToolID(for: archiveFormat),
+        guard let toolID = selectedToolID ?? bestInstalledToolID(for: archiveFormat),
               let tool = ToolCatalog.all.first(where: { $0.id == toolID }) else {
             reportStatus("No tool is installed that can create \(format.displayName) archives.")
             return
@@ -1094,7 +1175,8 @@ final class WelcomeModel: ObservableObject {
     func continueSymlinkReview() {
         guard let review = symlinkReview else { return }
         let policies = review.resolvedPolicies()
-        let total = review.scan.fileCount
+        let total = review.scan.archivedFileCount(
+            policies: policies, defaultPolicy: .retainAsFile)
         symlinkReview = nil
         startCreateRun(policies: policies, totalFiles: total)
     }
@@ -1257,7 +1339,7 @@ struct CreateFormatOption: Identifiable, Hashable {
             ("tarzst", "Tar.zst", "tar.zst", "tar + zstd"),
         ]
         for (id, name, ext, provider) in tarBased
-        where has("tar") && providerComponentsAvailable(provider, tools: tools) {
+        where has("libarchive") && providerComponentsAvailable(provider, tools: tools) {
             options.append(CreateFormatOption(
                 id: id, displayName: name, fileExtension: ext,
                 provider: "via \(provider)", isAvailable: true))
@@ -1324,7 +1406,7 @@ struct CreateFormatOption: Identifiable, Hashable {
     private static func providerComponentsAvailable(_ provider: String,
                                                     tools: [ToolDescriptor: InstalledTool]) -> Bool {
         // Provider strings name their tools, e.g. "bsdtar" or "tar + gzip".
-        let mapping = ["bsdtar": "tar", "tar": "tar", "gzip": "gzip",
+        let mapping = ["bsdtar": "libarchive", "tar": "libarchive", "gzip": "gzip",
                        "bzip2": "bzip2", "xz": "xz", "zstd": "zstd"]
         let installedIDs = Set(tools.values.map { $0.descriptor.id })
         return provider.split(separator: "+").map { component in
@@ -1440,13 +1522,20 @@ struct CreateArchiveSheet: View {
                 Text("No archive formats can be created — no supported tools were detected. Install 7-Zip with `brew install sevenzip`.")
                     .foregroundStyle(.secondary)
             } else {
-                Picker("Format", selection: $model.selectedFormatID) {
+                Picker("Format", selection: Binding(
+                    get: { model.selectedFormatID },
+                    set: { model.selectCreateFormat($0) })) {
                     ForEach(model.createFormats) { format in
-                        Text("\(format.displayName) (.\(format.fileExtension)) — \(format.provider)")
+                        Text("\(format.displayName) (.\(format.fileExtension))")
                             .tag(Optional(format.id))
                     }
                 }
-                .labelsHidden()
+
+                Picker("Tool", selection: $model.selectedToolID) {
+                    ForEach(model.createToolOptions, id: \.id) { option in
+                        Text(option.label).tag(Optional(option.id))
+                    }
+                }
 
                 if case .failed(let message) = model.createRunPhase {
                     Label(message, systemImage: "exclamationmark.triangle")
@@ -1464,10 +1553,12 @@ struct CreateArchiveSheet: View {
                     }
                     .keyboardShortcut(.cancelAction)
                     Button("Explore") { model.createArchive() }
-                        .disabled(model.selectedFormatID == nil)
+                        .disabled(model.selectedFormatID == nil
+                                  || model.selectedToolID == nil)
                     Button("Create") { model.createArchiveNow() }
                         .keyboardShortcut(.defaultAction)
                         .disabled(model.selectedFormatID == nil
+                                  || model.selectedToolID == nil
                                   || model.stagedFiles.isEmpty)
                 }
             }

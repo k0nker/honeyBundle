@@ -103,6 +103,38 @@ struct ToolRegistryTests {
         #expect(ToolCatalog.libarchive.macportsPort == "libarchive")
     }
 
+    @Test func provenanceFromPathPrefixes() {
+        #expect(ToolProvenance.fromPath("/opt/homebrew/opt/libarchive/bin/bsdtar") == .homebrew)
+        #expect(ToolProvenance.fromPath("/usr/local/opt/libarchive/bin/bsdtar") == .homebrew)
+        #expect(ToolProvenance.fromPath("/usr/local/bin/zip") == .homebrew)
+        #expect(ToolProvenance.fromPath("/opt/local/libexec/libarchive/bin/bsdtar") == .macports)
+        #expect(ToolProvenance.fromPath("/opt/local/bin/bsdtar") == .macports)
+        #expect(ToolProvenance.fromPath("/usr/bin/bsdtar") == .apple)
+        #expect(ToolProvenance.fromPath("/bin/tar") == .apple)
+        #expect(ToolProvenance.fromPath("/custom/tools/bsdtar") == .custom)
+    }
+
+    @Test func installedToolBinaryNameProvenanceAndShortVersion() {
+        let homebrew = InstalledTool(descriptor: ToolCatalog.libarchive,
+                                    path: "/opt/homebrew/opt/libarchive/bin/bsdtar",
+                                    versionLine: "bsdtar 3.8.12 - libarchive 3.8.12 (zlib 1.2.12)")
+        #expect(homebrew.binaryName == "bsdtar")
+        #expect(homebrew.provenance == .homebrew)
+        #expect(homebrew.shortVersion == "3.8.12")
+
+        let apple = InstalledTool(descriptor: ToolCatalog.cpio,
+                                  path: "/usr/bin/cpio",
+                                  versionLine: "bsdcpio 3.5.3 - libarchive 3.7.4")
+        #expect(apple.binaryName == "cpio")
+        #expect(apple.provenance == .apple)
+        #expect(apple.shortVersion == "3.5.3")
+
+        let unprobed = InstalledTool(descriptor: ToolCatalog.ditto,
+                                     path: "/usr/bin/ditto")
+        #expect(unprobed.shortVersion == nil)
+        #expect(unprobed.provenance == .apple)
+    }
+
     @Test func libarchivePackageLocationsTakePrecedenceOverSystem() {
         let registry = ToolRegistry(extraDirectories: ["/usr/bin"])
         let libarchive = registry.locate(ToolCatalog.libarchive)

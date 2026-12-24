@@ -22,15 +22,25 @@ public struct ExtractRequest: Sendable {
     public var destinationURL: URL
     public var existingFileMode: FileExistsMode
     public var password: String?
+    /// bsdtar-only collision flags for tar-family extraction.
+    public var keepOldFiles: Bool
+    public var keepNewerFiles: Bool
+    public var safeWrites: Bool
 
     public init(archiveURL: URL,
                 destinationURL: URL,
                 existingFileMode: FileExistsMode = .ask,
-                password: String? = nil) {
+                password: String? = nil,
+                keepOldFiles: Bool = false,
+                keepNewerFiles: Bool = false,
+                safeWrites: Bool = false) {
         self.archiveURL = archiveURL
         self.destinationURL = destinationURL
         self.existingFileMode = existingFileMode
         self.password = password
+        self.keepOldFiles = keepOldFiles
+        self.keepNewerFiles = keepNewerFiles
+        self.safeWrites = safeWrites
     }
 }
 

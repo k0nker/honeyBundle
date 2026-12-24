@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import ArchiveKit
 import SharedSettings
+import ToolRegistry
 
 /// Owns the explore windows (§1.2), one per archive path. Opening an
 /// archive that already has a window focuses that window instead.
@@ -45,14 +46,16 @@ final class ExploreWindowManager {
     /// yet. The New Archive sheet picked the location; the user builds the
     /// contents up there and the first Save writes the archive.
     func openNewArchive(url: URL, format: ArchiveFormat, toolID: String,
-                        initialFiles: [URL] = []) {
+                        initialFiles: [URL] = [],
+                        initialOptions: OperationOptions = OperationOptions()) {
         activateAppAndMaybeCloseWelcome()
         presentWindow(key: url.resolvingSymlinksInPath().standardizedFileURL.path,
                       title: url.lastPathComponent,
                       view: ExploreView(newArchiveAt: url,
                                         format: format,
                                         toolID: toolID,
-                                        initialFiles: initialFiles))
+                                        initialFiles: initialFiles,
+                                        initialOptions: initialOptions))
     }
 
     private func activateAppAndMaybeCloseWelcome() {

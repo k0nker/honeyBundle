@@ -237,13 +237,11 @@ struct OptionControlsView: View {
                 case .preserveOwner: return options.preserveOwner ?? false
                 case .preserveModificationTime: return options.preserveModificationTime ?? false
                 case .wimACL: return options.wimACL ?? false
-                case .wimStrictACL: return options.wimStrictACL ?? false
                 case .wimRPFix: return options.wimRPFix ?? false
                 case .wimWIMBoot: return options.wimWIMBoot ?? false
                 case .wimDereference: return options.wimDereference ?? false
                 case .wimSnapshot: return options.wimSnapshot ?? false
                 case .squashfsNoDuplicates: return options.squashfsNoDuplicates ?? false
-                case .squashfsSparse: return options.squashfsSparse ?? false
                 case .aaDedup: return options.aaDedup ?? false
                 case .aaHoles: return options.aaHoles ?? false
                 case .aaIgnoreEPERM: return options.aaIgnoreEPERM ?? false
@@ -302,13 +300,11 @@ struct OptionControlsView: View {
                 case .preserveOwner: options.preserveOwner = newValue
                 case .preserveModificationTime: options.preserveModificationTime = newValue
                 case .wimACL: options.wimACL = newValue
-                case .wimStrictACL: options.wimStrictACL = newValue
                 case .wimRPFix: options.wimRPFix = newValue
                 case .wimWIMBoot: options.wimWIMBoot = newValue
                 case .wimDereference: options.wimDereference = newValue
                 case .wimSnapshot: options.wimSnapshot = newValue
                 case .squashfsNoDuplicates: options.squashfsNoDuplicates = newValue
-                case .squashfsSparse: options.squashfsSparse = newValue
                 case .aaDedup: options.aaDedup = newValue
                 case .aaHoles: options.aaHoles = newValue
                 case .aaIgnoreEPERM: options.aaIgnoreEPERM = newValue

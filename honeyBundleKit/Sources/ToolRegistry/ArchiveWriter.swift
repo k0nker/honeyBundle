@@ -517,15 +517,20 @@ public struct ArchiveWriter: Sendable {
         try fileManager.createDirectory(at: stagingDir,
                                         withIntermediateDirectories: true)
 
-        // Extraction always goes through 7z — it sees through the tar.*
-        // compression wrappers and every other supported read format.
-        // Two exceptions: ISO, where xorriso is the project's ISO
-        // manager, and Apple Archive, where 7zz cannot open .aar at all
-        // and Apple's own binary unpacks it. A missing original means a
+        // Extraction goes through 7z for most formats, but a tar variant
+        // is ONE compressed stream wrapping a single tar file: 7zz sees
+        // only the decompressed blob (e.g. `test.tar` inside
+        // `test.tar.bz2`) and never the entries inside it. bsdtar sees
+        // through gz/bz2/xz/zst, so tar variants unpack with `bsdtar xf`
+        // into staging, exactly as `rebuildTarArchive` does. Two other
+        // exceptions: ISO, where xorriso is the project's ISO manager,
+        // and Apple Archive, where 7zz cannot open .aar at all and
+        // Apple's own binary unpacks it. A missing original means a
         // brand-new archive: staging simply starts empty and the
         // mutations alone fill it.
         if fileManager.fileExists(atPath: archiveURL.path) {
-            let extractArguments: (executable: String, args: [String])
+            let extractArguments: (executable: String, args: [String],
+                                   currentDirectory: String?)
             if originalFormat == .aar {
                 guard let aa = registry.locate(ToolCatalog.aa) else {
                     throw ArchiveWriteError.failed(
@@ -533,12 +538,22 @@ public struct ArchiveWriter: Sendable {
                 }
                 extractArguments = (aa.path,
                                     ["extract", "-i", archiveURL.path,
-                                     "-d", stagingDir.path])
+                                     "-d", stagingDir.path],
+                                    nil)
+            } else if originalFormat?.isTarVariant == true {
+                guard let tar = registry.locate(ToolCatalog.tar) else {
+                    throw ArchiveWriteError.failed(
+                        "Editing tar archives requires the system tar tool.")
+                }
+                extractArguments = (tar.path,
+                                    ["xf", archiveURL.path],
+                                    stagingDir.path)
             } else if originalFormat == .iso,
                       let xorriso = registry.locate(ToolCatalog.xorriso) {
                 extractArguments = (xorriso.path,
                                     ["-osirrox", "on", "-indev", archiveURL.path,
-                                     "-extract", "/", stagingDir.path])
+                                     "-extract", "/", stagingDir.path],
+                                    nil)
             } else {
                 guard let sevenZip = registry.locate(ToolCatalog.sevenZip) else {
                     throw ArchiveWriteError.missingSevenZip
@@ -548,11 +563,13 @@ public struct ArchiveWriter: Sendable {
                 extractArguments = (sevenZip.path,
                                     ["x", "-y", "-o" + stagingDir.path]
                                         + Self.sevenZipPasswordArgs(sourcePassword)
-                                        + [archiveURL.path])
+                                        + [archiveURL.path],
+                                    nil)
             }
             do {
                 let extract = try runner.run(executable: extractArguments.executable,
                                              arguments: extractArguments.args,
+                                             currentDirectory: extractArguments.currentDirectory,
                                              timeout: .seconds(600),
                                              shouldCancel: shouldCancel)
                 guard extract.succeeded else {
@@ -576,7 +593,12 @@ public struct ArchiveWriter: Sendable {
         // source tree (symlinkPolicies != nil) always takes the staging
         // path: the policies may transform links, and 7-Zip would trip
         // over broken ones on its own.
+        // Tar variants never take the direct-inputs path: when the plan
+        // targets one with 7-Zip selected, `recreateArchive` delegates
+        // to bsdtar, which would store absolute inputs by their full
+        // path instead of their base name.
         let directInputs = symlinkPolicies == nil
+            && !plan.targetFormat.isTarVariant
             ? Self.directAddInputs(
                 mutations,
                 isNewArchive: !fileManager.fileExists(atPath: archiveURL.path),
@@ -679,6 +701,29 @@ public struct ArchiveWriter: Sendable {
                 "The archive is empty — there is nothing to rebuild.")
         }
         let output = workDir.appendingPathComponent("rebuilt-" + outputName)
+
+        // 7-Zip reads tar variants but cannot rebuild them: delegate to
+        // bsdtar, which writes the compression from the format. Handled
+        // before the `installed` guard so a missing 7-Zip does not block
+        // a tar rebuild the user asked for via the 7-Zip selection.
+        if plan.targetFormat.isTarVariant,
+           plan.tool.id == ToolCatalog.sevenZip.id {
+            guard let tar = registry.locate(ToolCatalog.tar),
+                  let arguments = ArchiveOptionCommand.tarArguments(
+                    format: plan.targetFormat,
+                    output: output.path,
+                    inputs: topLevelNames,
+                    options: plan.options) else {
+                throw ArchiveWriteError.failed(
+                    "bsdtar cannot create "
+                    + plan.targetFormat.displayName + " archives.")
+            }
+            try runTool(path: tar.path, arguments: arguments,
+                        currentDirectory: stagingDir,
+                        action: "re-create '\(outputName)'",
+                        shouldCancel: shouldCancel)
+            return output
+        }
 
         guard let installed = registry.locate(plan.tool) else {
             throw ArchiveWriteError.failed(

@@ -9,6 +9,8 @@ import ToolRegistry
 /// archive (D13) with explanatory text.
 struct ArchiveOptionsPane: View {
     let model: ExploreModel
+    /// Detection snapshot for Tool-picker labels; refreshed on appear.
+    @State private var installed: [ToolDescriptor: InstalledTool] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -49,6 +51,9 @@ struct ArchiveOptionsPane: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
         }
+        .onAppear {
+            installed = ToolRegistry().locateAll()
+        }
     }
 
     // MARK: - Format / tool pickers
@@ -60,8 +65,13 @@ struct ArchiveOptionsPane: View {
     }
 
     private var toolOptions: [(id: String, label: String)] {
-        FormatToolSupport.tools(for: model.selectedFormat).map {
-            (id: $0.id, label: $0.displayName)
+        FormatToolSupport.tools(for: model.selectedFormat).map { descriptor in
+            let detected = installed.first { $0.key.id == descriptor.id }?.value
+            if let detected {
+                return (id: descriptor.id,
+                        label: "\(detected.binaryName) \(detected.shortVersion ?? "") (\(detected.provenance.displayName)) — \(detected.path)")
+            }
+            return (id: descriptor.id, label: "\(descriptor.displayName) (not installed)")
         }
     }
 

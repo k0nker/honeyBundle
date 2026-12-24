@@ -75,6 +75,20 @@ public struct SymlinkScanResult: Sendable {
         self.symlinks = symlinks
         self.fileCount = fileCount
     }
+
+    /// `fileCount` adjusted for what the archive will actually hold
+    /// under `policies`: broken links and `.remove` links drop out,
+    /// `.retainAsFile` keeps one entry per link, and `.pullIn`
+    /// directory links expand to the target's contents. Pass the
+    /// policies handed to the writer; `nil` keeps the raw count.
+    public func archivedFileCount(policies: [String: SymlinkPolicy]?,
+                                  defaultPolicy: SymlinkPolicy = .retainAsFile)
+        -> Int {
+        SymlinkScanner.archivedFileCount(fileCount: fileCount,
+                                         symlinks: symlinks,
+                                         policies: policies,
+                                         defaultPolicy: defaultPolicy)
+    }
 }
 
 /// One entry in a source tree, relative to the scanned root.
@@ -116,6 +130,16 @@ public struct SourceTreeScan: Sendable {
         self.symlinks = symlinks
         self.fileCount = fileCount
     }
+
+    /// See `SymlinkScanResult.archivedFileCount(policies:defaultPolicy:)`.
+    public func archivedFileCount(policies: [String: SymlinkPolicy]?,
+                                  defaultPolicy: SymlinkPolicy = .retainAsFile)
+        -> Int {
+        SymlinkScanner.archivedFileCount(fileCount: fileCount,
+                                         symlinks: symlinks,
+                                         policies: policies,
+                                         defaultPolicy: defaultPolicy)
+    }
 }
 
 fileprivate func isDirectoryURL(_ url: URL) -> Bool {
@@ -135,16 +159,22 @@ public enum SymlinkScanner {
                             shouldCancel: (@Sendable () -> Bool)? = nil) throws -> SymlinkScanResult {
         var symlinks: [DiscoveredSymlink] = []
         var fileCount = 0
-        // Per-run visited set of resolved directory paths, so a directory
-        // reached through several links is descended once, not once per
-        // link. Real directories in the source tree are still walked
-        // normally — only symlink descents consult the set.
+        // Per-run visited sets of resolved directory paths. Link
+        // descents are guarded so a directory reached through several
+        // links is descended once; real directories get their own set
+        // so a link descent cannot pre-empt the real walk (which is
+        // the one that counts the directory's files). A separate set
+        // de-duplicates links discovered through more than one path.
         var visited: Set<String> = []
+        var realVisited: Set<String> = []
+        var seenLinks: Set<String> = []
         for source in sources {
             try scanItem(url: source,
                          symlinks: &symlinks,
                          fileCount: &fileCount,
                          visited: &visited,
+                         realVisited: &realVisited,
+                         seenLinks: &seenLinks,
                          shouldCancel: shouldCancel)
         }
         return SymlinkScanResult(symlinks: symlinks, fileCount: fileCount)
@@ -158,12 +188,23 @@ public enum SymlinkScanner {
                                  symlinks: inout [DiscoveredSymlink],
                                  fileCount: inout Int,
                                  visited: inout Set<String>,
-                                 shouldCancel: (@Sendable () -> Bool)?) throws {
+                                 realVisited: inout Set<String>,
+                                 seenLinks: inout Set<String>,
+                                 shouldCancel: (@Sendable () -> Bool)?,
+                                 descendOnly: Bool = false) throws {
         if shouldCancel?() == true { throw CancellationError() }
 
         let isSymlink = (try? url.resourceValues(forKeys: [.isSymbolicLinkKey])
             .isSymbolicLink) ?? false
         if isSymlink {
+            // The same link can be reached through a real directory
+            // and through a link descent; record it once. Key on the
+            // resolved parent plus the link's name, not the resolved
+            // target: two links can point at the same directory.
+            let key = resolvedPath(url.deletingLastPathComponent())
+                + "/" + url.lastPathComponent
+            guard !seenLinks.contains(key) else { return }
+            seenLinks.insert(key)
             let destination = (try? FileManager.default
                 .destinationOfSymbolicLink(atPath: url.path)) ?? ""
             let targetURL: URL
@@ -181,7 +222,10 @@ public enum SymlinkScanner {
                                               resolvesToDirectory: isDirectory,
                                               isBroken: !targetExists))
             fileCount += 1
-            // Descend so nested links are discovered too.
+            // Descend so nested links are discovered too. Contents
+            // reached through the link count only links: real files
+            // under a link are not what the archive tool will process
+            // unless the link is pulled in.
             if isDirectory {
                 let real = resolvedPath(targetURL)
                 guard !visited.contains(real) else { return }
@@ -190,21 +234,32 @@ public enum SymlinkScanner {
                                   symlinks: &symlinks,
                                   fileCount: &fileCount,
                                   visited: &visited,
-                                  shouldCancel: shouldCancel)
+                                  realVisited: &realVisited,
+                                  seenLinks: &seenLinks,
+                                  shouldCancel: shouldCancel,
+                                  descendOnly: true)
             }
             return
         }
 
         if isDirectoryURL(url) {
-            let real = resolvedPath(url)
-            guard !visited.contains(real) else { return }
-            visited.insert(real)
+            // Real directories are walked once even when reached
+            // through a link descent (which does not mark them), so
+            // the real walk still counts their files.
+            if !descendOnly {
+                let real = resolvedPath(url)
+                guard !realVisited.contains(real) else { return }
+                realVisited.insert(real)
+            }
             try scanDirectory(url: url,
                               symlinks: &symlinks,
                               fileCount: &fileCount,
                               visited: &visited,
-                              shouldCancel: shouldCancel)
-        } else {
+                              realVisited: &realVisited,
+                              seenLinks: &seenLinks,
+                              shouldCancel: shouldCancel,
+                              descendOnly: descendOnly)
+        } else if !descendOnly {
             fileCount += 1
         }
     }
@@ -213,7 +268,10 @@ public enum SymlinkScanner {
                                       symlinks: inout [DiscoveredSymlink],
                                       fileCount: inout Int,
                                       visited: inout Set<String>,
-                                      shouldCancel: (@Sendable () -> Bool)?) throws {
+                                      realVisited: inout Set<String>,
+                                      seenLinks: inout Set<String>,
+                                      shouldCancel: (@Sendable () -> Bool)?,
+                                      descendOnly: Bool = false) throws {
         guard let handle = opendir(url.path) else { return }
         defer { closedir(handle) }
         while let entry = readdir(handle) {
@@ -228,8 +286,118 @@ public enum SymlinkScanner {
                          symlinks: &symlinks,
                          fileCount: &fileCount,
                          visited: &visited,
-                         shouldCancel: shouldCancel)
+                         realVisited: &realVisited,
+                         seenLinks: &seenLinks,
+                         shouldCancel: shouldCancel,
+                         descendOnly: descendOnly)
         }
+    }
+
+    /// `fileCount` adjusted for what the archive will actually hold
+    /// under the given policies. Broken links drop out only when a
+    /// policy dictionary is present (staging drops them; the no-policy
+    /// fast path leaves the raw count alone). `.remove` subtracts one,
+    /// `.retainAsFile` keeps the link's single entry, and `.pullIn`
+    /// directory links replace their single entry with the target's
+    /// non-directory entries, counted once per distinct target.
+    public static func archivedFileCount(fileCount: Int,
+                                         symlinks: [DiscoveredSymlink],
+                                         policies: [String: SymlinkPolicy]?,
+                                         defaultPolicy: SymlinkPolicy = .retainAsFile)
+        -> Int {
+        var count = fileCount
+        var visited: Set<String> = []
+        for link in symlinks {
+            if link.isBroken {
+                if policies != nil { count -= 1 }
+                continue
+            }
+            let policy = policies?[link.path] ?? defaultPolicy
+            switch policy {
+            case .remove:
+                count -= 1
+            case .retainAsFile:
+                break
+            case .pullIn:
+                guard link.resolvesToDirectory else { break }
+                let target = targetURL(of: link,
+                                       from: URL(fileURLWithPath: link.path))
+                let real = resolvedPath(target)
+                guard !visited.contains(real) else {
+                    // Second pull-in of the same directory: staging
+                    // skips it, so the link contributes nothing.
+                    count -= 1
+                    continue
+                }
+                visited.insert(real)
+                count += countArchivedEntries(in: target,
+                                              policies: policies,
+                                              defaultPolicy: defaultPolicy,
+                                              visited: &visited) - 1
+            }
+        }
+        return max(0, count)
+    }
+
+    /// Non-directory entries in `url`'s tree, applying the same policy
+    /// rules as `archivedFileCount` to nested links. `visited` holds
+    /// resolved directory paths already counted, so a directory reached
+    /// through several links counts once.
+    private static func countArchivedEntries(in url: URL,
+                                             policies: [String: SymlinkPolicy]?,
+                                             defaultPolicy: SymlinkPolicy,
+                                             visited: inout Set<String>) -> Int {
+        guard let handle = opendir(url.path) else { return 0 }
+        defer { closedir(handle) }
+        var count = 0
+        while let entry = readdir(handle) {
+            let name = withUnsafePointer(to: entry.pointee.d_name) {
+                $0.withMemoryRebound(to: CChar.self, capacity: 1024) {
+                    String(cString: $0)
+                }
+            }
+            if name == "." || name == ".." { continue }
+            let child = url.appendingPathComponent(name)
+            let isSymlink = (try? child.resourceValues(
+                forKeys: [.isSymbolicLinkKey]).isSymbolicLink) ?? false
+            if isSymlink, let link = discoveredSymlink(at: child) {
+                if link.isBroken { continue }
+                let policy = policies?[child.path] ?? defaultPolicy
+                switch policy {
+                case .remove:
+                    break
+                case .retainAsFile:
+                    count += 1
+                case .pullIn:
+                    if link.resolvesToDirectory {
+                        let target = targetURL(of: link, from: child)
+                        let real = resolvedPath(target)
+                        if !visited.contains(real) {
+                            visited.insert(real)
+                            count += countArchivedEntries(
+                                in: target, policies: policies,
+                                defaultPolicy: defaultPolicy,
+                                visited: &visited)
+                        }
+                    } else {
+                        count += 1
+                    }
+                }
+                continue
+            }
+            if isDirectoryURL(child) {
+                let real = resolvedPath(child)
+                if !visited.contains(real) {
+                    visited.insert(real)
+                    count += countArchivedEntries(
+                        in: child, policies: policies,
+                        defaultPolicy: defaultPolicy, visited: &visited)
+                }
+            } else {
+                count += 1
+            }
+        }
+        return count
     }
 
     /// Unified single-source walk: preview entries, symlink discovery, and

@@ -32,6 +32,22 @@ struct ExtractEngineCommandTests {
         #expect(Self.unzip(.skip) == ["/tmp/a.zip", "-d", "/tmp/out", "-n"])
     }
 
+    @Test func tarArgsExtractOnlyFlags() {
+        #expect(ExtractEngine.tarArgs(archive: "/tmp/a.tar",
+                                      destination: "/tmp/out", mode: .ask,
+                                      keepOldFiles: true,
+                                      keepNewerFiles: true,
+                                      safeWrites: true)
+                == ["--keep-old-files", "--keep-newer-files", "--safe-writes",
+                    "-x", "-p", "-v", "-f", "/tmp/a.tar", "-C", "/tmp/out"])
+        // `.skip` implies keep-old-files without duplicating it.
+        #expect(ExtractEngine.tarArgs(archive: "/tmp/a.tar",
+                                      destination: "/tmp/out", mode: .skip,
+                                      keepOldFiles: true)
+                == ["--keep-old-files",
+                    "-x", "-p", "-v", "-f", "/tmp/a.tar", "-C", "/tmp/out"])
+    }
+
     @Test func xorrisoArgsEnablesImageToDiskAndExtractsRoot() {
         let args = ExtractEngine.xorrisoArgs(archive: "/tmp/a.iso",
                                              destination: "/tmp/out")

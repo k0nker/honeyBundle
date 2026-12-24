@@ -110,7 +110,10 @@ public struct ExtractEngine: Sendable {
                 arguments: Self.tarArgs(
                     archive: request.archiveURL.path,
                     destination: request.destinationURL.path,
-                    mode: request.existingFileMode),
+                    mode: request.existingFileMode,
+                    keepOldFiles: request.keepOldFiles,
+                    keepNewerFiles: request.keepNewerFiles,
+                    safeWrites: request.safeWrites),
                 request: request, family: .tar,
                 progress: progress, shouldCancel: shouldCancel)
         }
@@ -158,7 +161,10 @@ public struct ExtractEngine: Sendable {
                 arguments: Self.tarArgs(
                     archive: request.archiveURL.path,
                     destination: request.destinationURL.path,
-                    mode: request.existingFileMode),
+                    mode: request.existingFileMode,
+                    keepOldFiles: request.keepOldFiles,
+                    keepNewerFiles: request.keepNewerFiles,
+                    safeWrites: request.safeWrites),
                 request: request, family: .tar,
                 progress: progress, shouldCancel: shouldCancel)
         }
@@ -280,10 +286,19 @@ public struct ExtractEngine: Sendable {
     }
 
     static func tarArgs(archive: String, destination: String,
-                        mode: FileExistsMode) -> [String] {
+                        mode: FileExistsMode,
+                        keepOldFiles: Bool = false,
+                        keepNewerFiles: Bool = false,
+                        safeWrites: Bool = false) -> [String] {
         var args: [String] = []
-        if mode == .skip {
+        if mode == .skip || keepOldFiles {
             args.append("--keep-old-files")
+        }
+        if keepNewerFiles {
+            args.append("--keep-newer-files")
+        }
+        if safeWrites {
+            args.append("--safe-writes")
         }
         // -v prints one line per extracted entry (bsdtar is otherwise
         // silent), which feeds the progress counter. -p restores

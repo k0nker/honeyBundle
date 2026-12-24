@@ -160,6 +160,42 @@ struct ArchiveOptionCommandTests {
         #expect(optionsValue == "xz:compression-level=9,xz:threads=4")
     }
 
+    @Test func tarCreateOmitsExtractOnlyFlags() {
+        var opts = OperationOptions()
+        opts.preserveModificationTime = true
+        opts.keepOldFiles = true
+        opts.keepNewerFiles = true
+        opts.safeWrites = true
+        let args = ArchiveOptionCommand.tarArguments(
+            format: .tar, output: "o.tar", inputs: ["d"], options: opts)!
+        #expect(!args.contains("-m"))
+        #expect(!args.contains("--keep-old-files"))
+        #expect(!args.contains("--keep-newer-files"))
+        #expect(!args.contains("--safe-writes"))
+        // The libarchive create menu no longer offers the extract-only toggles.
+        let keys = Set(OptionSchema.schemas(for: .tar, toolID: "libarchive")
+            .map(\.key))
+        #expect(!keys.contains(.keepOldFiles))
+        #expect(!keys.contains(.keepNewerFiles))
+        #expect(!keys.contains(.safeWrites))
+    }
+
+    @Test func streamBrotliAndZstdFlags() {
+        var opts = OperationOptions()
+        opts.compressionLevel = 11
+        opts.concatenated = true
+        // `-K` is input-only for brotli decompression.
+        #expect(ArchiveOptionCommand.streamArguments(
+            format: .brotli, toolID: "brotli", input: "f", options: opts)
+            == ["-c", "-q", "11", "f"])
+        opts.compressionLevel = 22
+        opts.ultra = true
+        // `--ultra` alone carries levels above 19; no duplicate `-22`.
+        #expect(ArchiveOptionCommand.streamArguments(
+            format: .zstd, toolID: "zstd", input: "f", options: opts)
+            == ["-c", "-22", "--ultra", "f"])
+    }
+
     @Test func tarBz2HasNoLevelFlag() {
         var opts = OperationOptions()
         opts.compressionLevel = 9 // stale; bzip2 offers no level key
@@ -194,18 +230,23 @@ struct ArchiveOptionCommandTests {
         #expect(ArchiveOptionCommand.encryptionMethodToken("nonsense") == "aes-256")
     }
 
-    @Test func xorrisoPutsPathsLastWithCommitBeforeAdd() {
+    @Test func xorrisoAddsPathsThenBootBlocksThenCommit() {
         var opts = OperationOptions()
         opts.isoVolumeID = "HONEYBUNDLE"
         opts.joliet = true
-        #expect(ArchiveOptionCommand.xorrisoArguments(
-            format: .iso, output: "out.iso", inputs: ["a", "b"], options: opts)
-            == ["-outdev", "out.iso", "-volid", "HONEYBUNDLE", "-joliet", "on",
-                "-commit", "-add", "a", "b"])
-        // No inputs: capture the staging cwd itself, still last.
+        opts.bootImage = "/stage/boot/isolinux.bin"
+        let args = ArchiveOptionCommand.xorrisoArguments(
+            format: .iso, output: "out.iso", inputs: ["a", "b"], options: opts)!
+        // `-add` first (terminated by `--`), boot blocks after, `-commit` last.
+        #expect(args == ["-outdev", "out.iso", "-volid", "HONEYBUNDLE",
+                         "-joliet", "on", "-add", "a", "b", "--",
+                         "-boot_image", "any", "bin_path=/stage/boot/isolinux.bin",
+                         "-boot_image", "any", "emul_type=no_emulation",
+                         "-commit"])
+        // No inputs: capture the staging cwd itself.
         #expect(ArchiveOptionCommand.xorrisoArguments(
             format: .iso, output: "o.iso", inputs: [], options: OperationOptions())
-            == ["-outdev", "o.iso", "-commit", "-add", "."])
+            == ["-outdev", "o.iso", "-add", ".", "--", "-commit"])
     }
 
     @Test func xorrisoFullContainerMetadataAndBootArguments() {
@@ -230,7 +271,10 @@ struct ArchiveOptionCommandTests {
         #expect(args.contains("-compliance"))
         #expect(args.contains("-acl"))
         #expect(args.contains("boot_info_table=on"))
-        #expect(args.last == "a")
+        // Boot blocks follow `-add a --` and precede `-commit`.
+        #expect(args.firstIndex(of: "-add")! < args.firstIndex(of: "-boot_image")!)
+        #expect(args.firstIndex(of: "--")! < args.firstIndex(of: "-boot_image")!)
+        #expect(args.last == "-commit")
     }
 
     @Test func cpioMapsBinToLibarchiveDialect() {
@@ -243,6 +287,19 @@ struct ArchiveOptionCommandTests {
         #expect(ArchiveOptionCommand.cpioArguments(
             format: .cpio, output: "out.cpio", inputs: [], options: opts)
             == ["--format", "cpio", "-cf", "out.cpio"])
+        // Stale `pwb` stored options map to the same dialect.
+        opts.tarFormat = "pwb"
+        #expect(ArchiveOptionCommand.cpioArguments(
+            format: .cpio, output: "out.cpio", inputs: [], options: opts)
+            == ["--format", "cpio", "-cf", "out.cpio"])
+        // The libarchive menu offers only dialects bsdtar accepts.
+        let cpioMenu = OptionSchema.schemas(for: .cpio, toolID: "libarchive")
+            .first { $0.key == .tarFormat }
+        if case .menu(let values)? = cpioMenu?.control {
+            #expect(values == ["newc", "odc", "cpio", "pax", "ustar"])
+        } else {
+            Issue.record("expected a menu control for cpio tarFormat")
+        }
     }
 
     @Test func arSkipsSymbolTablePass() {

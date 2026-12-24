@@ -46,6 +46,41 @@ public struct ToolDescriptor: Sendable, Hashable, Identifiable {
     }
 }
 
+/// Where a resolved binary came from, derived from its path prefix.
+/// Homebrew and MacPorts ship identical libarchive frontends (`bsdtar`,
+/// `bsdcpio`) under different prefixes, so the path — not the version
+/// line — is the provenance signal; `/usr/bin` is Apple's build.
+public enum ToolProvenance: String, Sendable {
+    case homebrew
+    case macports
+    case apple
+    case custom
+
+    public var displayName: String {
+        switch self {
+        case .homebrew: return "Homebrew"
+        case .macports: return "MacPorts"
+        case .apple: return "Apple"
+        case .custom: return "Custom"
+        }
+    }
+
+    public static func fromPath(_ path: String) -> ToolProvenance {
+        if path.hasPrefix("/opt/homebrew/") || path.hasPrefix("/usr/local/opt/")
+            || path.hasPrefix("/usr/local/bin/") || path.hasPrefix("/usr/local/sbin/") {
+            return .homebrew
+        }
+        if path.hasPrefix("/opt/local/") {
+            return .macports
+        }
+        if path.hasPrefix("/usr/bin/") || path.hasPrefix("/bin/")
+            || path.hasPrefix("/usr/sbin/") || path.hasPrefix("/sbin/") {
+            return .apple
+        }
+        return .custom
+    }
+}
+
 /// A tool that was found on the system, with resolved path and version.
 public struct InstalledTool: Sendable, Hashable {
     public let descriptor: ToolDescriptor
@@ -56,6 +91,27 @@ public struct InstalledTool: Sendable, Hashable {
         self.descriptor = descriptor
         self.path = path
         self.versionLine = versionLine
+    }
+
+    /// The binary's own name (e.g. `bsdtar`), not the descriptor's
+    /// display name — the two diverge for aliases like `tar`/`libarchive`.
+    public var binaryName: String {
+        (path as NSString).lastPathComponent
+    }
+
+    public var provenance: ToolProvenance {
+        ToolProvenance.fromPath(path)
+    }
+
+    /// First version-like token from the probe line ("bsdtar 3.5.3 - …"
+    /// → "3.5.3"), or nil when the probe printed no version number.
+    public var shortVersion: String? {
+        guard let line = versionLine, !line.isEmpty else { return nil }
+        if let range = line.range(of: #"\d+(?:\.\w+)+"#,
+                                  options: .regularExpression) {
+            return String(line[range])
+        }
+        return nil
     }
 }
 

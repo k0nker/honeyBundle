@@ -193,6 +193,33 @@ struct SymlinkHandlingTests {
         #expect(result.fileCount == 2)
     }
 
+    /// B3: a directory link into an external tree counts only the link
+    /// itself in the raw scan (descend-only), but a `.pullIn` policy
+    /// expands it to the target's real contents.
+    @Test func archivedFileCountExpandsPullInDirectoryLinks() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let external = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: external) }
+        let fm = FileManager.default
+        try "real".write(to: dir.appendingPathComponent("real.txt"),
+                         atomically: true, encoding: .utf8)
+        for name in ["a.txt", "b.txt", "c.txt"] {
+            try "x".write(to: external.appendingPathComponent(name),
+                           atomically: true, encoding: .utf8)
+        }
+        try fm.createSymbolicLink(
+            at: dir.appendingPathComponent("dirlink"),
+            withDestinationURL: external)
+        let result = try SymlinkScanner.scan(sources: [dir])
+        #expect(result.symlinks.map(\.displayName) == ["dirlink"])
+        #expect(result.fileCount == 2)
+        let linkPath = dir.appendingPathComponent("dirlink").path
+        #expect(result.archivedFileCount(policies: [linkPath: .retainAsFile]) == 2)
+        #expect(result.archivedFileCount(policies: [linkPath: .pullIn]) == 4)
+        #expect(result.archivedFileCount(policies: [linkPath: .remove]) == 1)
+    }
+
     /// H3 fixtures: self-link, sibling mutual loop, link-to-grandparent.
     /// The scan must terminate, discover each link once, and count each
     /// real file once.

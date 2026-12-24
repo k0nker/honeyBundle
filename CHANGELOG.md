@@ -15,7 +15,33 @@ H3 Headings in order of appearance must be:
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [1.1.4-beta.02]
+## [Unreleased]
+
+### Added
+- The Create Archive dialog now asks for Format and Tool as two separate pickers instead of a single dropdown: the Tool picker shows the resolved binary, its probed version, and its provenance (Homebrew, MacPorts, or Apple) with the full path, so the macOS-built and Homebrew-built `bsdtar`/`bsdcpio` are distinguishable at a glance; the defaults seed from Quick Archive's format and tool only, and the explore window's Tool picker uses the same provenance labels
+- `ToolProvenance` detection in the tool registry: `InstalledTool` exposes the resolved `binaryName`, a `provenance` classified from the install path (`/opt/homebrew` and `/usr/local` → Homebrew, `/opt/local` → MacPorts, `/usr/bin` etc. → Apple), and a parsed `shortVersion` from the `--version` probe
+- `ExtractRequest` carries `keepOldFiles`, `keepNewerFiles`, and `safeWrites` through to the tar extraction arguments, emitting `--keep-old-files`, `--keep-newer-files`, and `--safe-writes` on extraction only
+
+### Changed
+- The Create Archive dialog's format list now includes the tar variants — the gate checked for a tool id (`tar`) that no descriptor uses (`libarchive`), so `.tar`, `.tar.gz`, `.tar.bz2`, `.tar.xz`, and `.tar.zst` never appeared; the provider-component check maps `bsdtar`/`tar` to the `libarchive` descriptor
+- Create Archive defaults to Quick Archive's format and tool, and when the picked format+tool pair matches Quick Archive exactly, the explore window's Archive options are prefilled from Quick Archive's stored options (restricted to what the pair offers) instead of tool defaults; changing either pick in the explorer re-applies the same rule
+- The create-time progress denominator now reflects what the archive will actually hold: pulled-in directory symlinks count their target's contents, removed and broken links drop out, and Quick Create seeds the progress bar after stamping policies (with a broken-only fast path that keeps the staging path instead of the plain fast path)
+- The source-walk scanner descends symlinked directories without counting their files as raw hits (contents are counted by the policy-adjusted denominator) and keeps separate visited sets for link descents, real directories, and links discovered through multiple paths, so a link descent can no longer pre-empt the real walk of the same directory
+
+### Removed
+- The remaining dead Archive Options toggles: `wimStrictACL` (WIM) and `squashfsSparse` (SquashFS), which had no effect on any emitted flag, along with their enum cases, model fields, and bindings
+
+### Fixed
+- Reopening a `.tar.bz2` (or `.tar.gz`, `.tar.xz`, `.tar.zst`) archive, adding files, and saving with "replace original" no longer produces an archive containing a nested `test.tar` blob alongside the new files: rebuilds now extract compressed tar variants with `bsdtar xf` instead of 7-Zip, which sees only the decompressed stream as a single blob, and a 7-Zip tool pick for a tar variant delegates creation to bsdtar so the rebuild still succeeds
+- xorriso boot images now build correctly: `-add` consumes the input paths first, followed by `--`, then one `-boot_image` call per `k=v` pair, then `-commit` last (previously the boot blocks were emitted before the inputs and the boot image was never added)
+- The cpio format menu offers `cpio` instead of the `pwb`/`bin` dialects that bsdtar rejects (plain files only; symlinks fail), and stale stored `pwb`/`bin` options map to `cpio` on emission
+- tar creates no longer emit `-m` (an extract-only flag) or the extract-only `--safe-writes`/`--keep-old-files`/`--keep-newer-files` toggles; brotli no longer emits the input-only `-K` on create; zstd ultra mode no longer emits a duplicate `-<level>` after `--ultra`
+
+### Notes
+- The 90-gap matrix harness now verifies WIM and SquashFS extractions flat (as the tools produce them) and stages `plain` alongside `syms` for the libarchive sections; boot-image tests use native xorriso mode with the boot blocks after `-add`. The suite runs 38 PASS / 7 FAIL / 9 INFO, all remaining failures being genuine binary limits (WIM `--snapshot`, chunk sizes ≥ 4 MiB, hyphenated libarchive zip encryption tokens)
+- All 213 tests in `honeyBundleKit` pass
+
+## [1.1.4-beta.02] - 2026-12-23
 
 ### Added
 - A single-pass source walk (`SymlinkScanner.scanSingle`) that produces a folder's entries, symlinks, and file count in one `opendir`/`readdir` pass, replacing the separate preview walk and save-time scan; the explore preview and the save-time scan now read the same cached result, keyed on source path, target, and the source root's modification date

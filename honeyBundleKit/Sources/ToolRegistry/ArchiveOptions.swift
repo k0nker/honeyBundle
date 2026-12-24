@@ -68,7 +68,6 @@ public enum ToolOptionKey: String, Sendable, Hashable, CaseIterable {
     case wimVerify
     case wimUnixData
     case wimACL
-    case wimStrictACL
     case wimRPFix
     case wimWIMBoot
     case wimDereference
@@ -78,7 +77,6 @@ public enum ToolOptionKey: String, Sendable, Hashable, CaseIterable {
     case squashfsXattrs
     case squashfsExports
     case squashfsNoDuplicates
-    case squashfsSparse
     case squashfsUID
     case squashfsGID
     case aaBlockSize
@@ -235,7 +233,6 @@ public struct OperationOptions: Sendable, Equatable, Codable {
     public var wimVerify: Bool?
     public var wimUnixData: Bool?
     public var wimACL: Bool?
-    public var wimStrictACL: Bool?
     public var wimRPFix: Bool?
     public var wimWIMBoot: Bool?
     public var wimDereference: Bool?
@@ -245,7 +242,6 @@ public struct OperationOptions: Sendable, Equatable, Codable {
     public var squashfsXattrs: Bool?
     public var squashfsExports: Bool?
     public var squashfsNoDuplicates: Bool?
-    public var squashfsSparse: Bool?
     public var squashfsUID: Int?
     public var squashfsGID: Int?
     public var aaBlockSize: Int64?
@@ -342,7 +338,6 @@ public struct OperationOptions: Sendable, Equatable, Codable {
                 wimVerify: Bool? = nil,
                 wimUnixData: Bool? = nil,
                 wimACL: Bool? = nil,
-                wimStrictACL: Bool? = nil,
                 wimRPFix: Bool? = nil,
                 wimWIMBoot: Bool? = nil,
                 wimDereference: Bool? = nil,
@@ -352,7 +347,6 @@ public struct OperationOptions: Sendable, Equatable, Codable {
                 squashfsXattrs: Bool? = nil,
                 squashfsExports: Bool? = nil,
                 squashfsNoDuplicates: Bool? = nil,
-                squashfsSparse: Bool? = nil,
                 squashfsUID: Int? = nil,
                 squashfsGID: Int? = nil,
                 aaBlockSize: Int64? = nil,
@@ -448,7 +442,6 @@ public struct OperationOptions: Sendable, Equatable, Codable {
         self.wimVerify = wimVerify
         self.wimUnixData = wimUnixData
         self.wimACL = wimACL
-        self.wimStrictACL = wimStrictACL
         self.wimRPFix = wimRPFix
         self.wimWIMBoot = wimWIMBoot
         self.wimDereference = wimDereference
@@ -458,7 +451,6 @@ public struct OperationOptions: Sendable, Equatable, Codable {
         self.squashfsXattrs = squashfsXattrs
         self.squashfsExports = squashfsExports
         self.squashfsNoDuplicates = squashfsNoDuplicates
-        self.squashfsSparse = squashfsSparse
         self.squashfsUID = squashfsUID
         self.squashfsGID = squashfsGID
         self.aaBlockSize = aaBlockSize
@@ -567,7 +559,6 @@ public struct OperationOptions: Sendable, Equatable, Codable {
             wimVerify: offered.contains(.wimVerify) ? wimVerify : nil,
             wimUnixData: offered.contains(.wimUnixData) ? wimUnixData : nil,
             wimACL: offered.contains(.wimACL) ? wimACL : nil,
-            wimStrictACL: offered.contains(.wimStrictACL) ? wimStrictACL : nil,
             wimRPFix: offered.contains(.wimRPFix) ? wimRPFix : nil,
             wimWIMBoot: offered.contains(.wimWIMBoot) ? wimWIMBoot : nil,
             wimDereference: offered.contains(.wimDereference) ? wimDereference : nil,
@@ -577,7 +568,6 @@ public struct OperationOptions: Sendable, Equatable, Codable {
             squashfsXattrs: offered.contains(.squashfsXattrs) ? squashfsXattrs : nil,
             squashfsExports: offered.contains(.squashfsExports) ? squashfsExports : nil,
             squashfsNoDuplicates: offered.contains(.squashfsNoDuplicates) ? squashfsNoDuplicates : nil,
-            squashfsSparse: offered.contains(.squashfsSparse) ? squashfsSparse : nil,
             squashfsUID: offered.contains(.squashfsUID) ? squashfsUID : nil,
             squashfsGID: offered.contains(.squashfsGID) ? squashfsGID : nil,
             aaBlockSize: offered.contains(.aaBlockSize) ? aaBlockSize : nil,
@@ -998,8 +988,8 @@ public enum OptionSchema {
 
     private static let libarchiveCpioOptions: [ToolOption] = [
         ToolOption(key: .tarFormat, label: "Header format",
-                   hint: "CPIO/PAX header dialect.",
-                   control: .menu(["newc", "odc", "pwb", "bin", "pax", "ustar"])),
+                   hint: "CPIO/PAX header dialect. bsdtar rejects `pwb` and `bin` here — the plain dialect is `cpio`.",
+                   control: .menu(["newc", "odc", "cpio", "pax", "ustar"])),
         ToolOption(key: .compressionAlgorithm, label: "Compression",
                    hint: "libarchive output compression.",
                    control: .menu(["none", "gzip", "bzip2", "xz", "lzma",
@@ -1095,15 +1085,9 @@ public enum OptionSchema {
             ToolOption(key: .numericOwner, label: "Numeric owners",
                        hint: "Use numeric UID/GID values instead of names.",
                        control: .toggle),
-            ToolOption(key: .safeWrites, label: "Atomic writes",
-                       hint: "Create temporary files and atomically replace existing files.",
-                       control: .toggle),
-            ToolOption(key: .keepOldFiles, label: "Keep existing files",
-                       hint: "Do not overwrite existing files during extraction.",
-                       control: .toggle),
-            ToolOption(key: .keepNewerFiles, label: "Keep newer files",
-                       hint: "Do not replace files that are newer than archive entries.",
-                       control: .toggle),
+            // `--keep-old-files` / `--keep-newer-files` / `--safe-writes`
+            // are extraction-only flags: they live in `ExtractEngine.tarArgs`
+            // (fed by `ExtractRequest`), not in this create menu.
             ToolOption(key: .acl, label: "Preserve ACLs",
                        hint: "Store POSIX.1e or NFSv4 ACL metadata.",
                        control: .toggle),
@@ -1311,7 +1295,8 @@ public enum ArchiveOptionCommand {
         if options.macMetadata == true { args.append("--mac-metadata") }
         if options.excludeVCS == true { args.append("--exclude-vcs") }
         if options.symlinks == true { args.append("-L") }
-        if options.preserveModificationTime == true { args.append("-m") }
+        // No `-m` on create: it only suppresses timestamp restoration
+        // on extraction, and no create menu offers it.
         if options.absolutePaths == true { args.append("-P") }
         if options.archiveFFlags == true { args.append("--fflags") }
         if options.readSparse == true { args.append("--read-sparse") }
@@ -1471,6 +1456,15 @@ public enum ArchiveOptionCommand {
         if options.zisofs == true {
             args.append(contentsOf: ["-zisofs", "level=6"])
         }
+        // `-add` greedily consumes every following word as a path, so
+        // the file list must come first, terminated by `--`; only then
+        // do the `-boot_image` blocks (one call per key=value — the
+        // boot image's `bin_path` must be added before they are set)
+        // and the final `-commit`. Emitting boot blocks before `-add`
+        // left the boot image un-added when `-commit` fired.
+        args.append(contentsOf: ["-add"])
+        args.append(contentsOf: inputs.isEmpty ? ["."] : inputs)
+        args.append("--")
         if let systemArea = options.bootSystemArea, !systemArea.isEmpty {
             args.append(contentsOf: ["-boot_image", "any", "system_area=\(systemArea)"])
         }
@@ -1494,11 +1488,7 @@ public enum ArchiveOptionCommand {
         if options.partitionTable == true {
             args.append(contentsOf: ["-boot_image", "any", "part_like_isohybrid=on"])
         }
-        args.append(contentsOf: ["-commit", "-add"])
-        args.append(contentsOf: inputs.isEmpty ? ["."] : inputs)
-        // `-add` consumes every following argument, so terminate the
-        // file list before any trailing session option; the boot
-        // options above already precede `-add` here.
+        args.append("-commit")
         return args
     }
 
@@ -1512,7 +1502,9 @@ public enum ArchiveOptionCommand {
                                      options: OperationOptions) -> [String]? {
         guard format == .cpio else { return nil }
         var header = options.tarFormat ?? "newc"
-        if header == "bin" { header = "cpio" }
+        // Legacy alias: the menu now offers `cpio` directly, but map
+        // `bin` (and any stale `pwb`) the same way for stored options.
+        if header == "bin" || header == "pwb" { header = "cpio" }
         var args = ["--format", header, "-cf", output]
         if let compression = options.compressionAlgorithm,
            !compression.isEmpty, compression != "none" {
@@ -1675,10 +1667,10 @@ public enum ArchiveOptionCommand {
             if let level = options.compressionLevel { args.append("-\(level)") }
             if let threads = options.threads { args.append("-T\(threads)") }
             if options.ultra == true {
+                // The menu caps the level at 19; `--ultra` alone unlocks
+                // the higher range — appending `-<level>` again would
+                // duplicate the one already emitted above.
                 args.append("--ultra")
-                if let level = options.compressionLevel, level > 19 {
-                    args.append("-\(level)")
-                }
             }
             if options.rsyncable == true { args.append("--rsyncable") }
             if let dictionary = options.dictionary, !dictionary.isEmpty {
@@ -1700,7 +1692,9 @@ public enum ArchiveOptionCommand {
                     args.append("--large_window=24")
                 }
             }
-            if options.concatenated == true { args.append("-K") }
+            // `-K` is input-only: it marks the input as a concatenated
+            // stream. On compress the input is a single file, so it
+            // must not appear here.
             if options.copyStat == false { args.append("-n") }
             args.append(input)
             return args

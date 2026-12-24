@@ -174,25 +174,41 @@ final class ExploreModel {
         OptionSchema.schemas(for: selectedFormat, toolID: selectedToolID)
     }
 
-    /// Re-targets the pane at `format`: picks that format's default tool
-    /// and strips option values the new pair does not offer.
+    /// Re-targets the pane at `format`: picks Quick Archive's tool for
+    /// the format when it is still offered (so the pair matches and the
+    /// options prefill from Quick Archive), otherwise the format's
+    /// default tool.
     func selectFormat(_ format: ArchiveFormat) {
         guard format != selectedFormat else { return }
         selectedFormat = format
-        selectedToolID = FormatToolSupport.tools(for: format).first?.id ?? ""
-        options = options.restricted(
-            to: OptionSchema.schemas(for: format, toolID: selectedToolID)
-                .map(\.key))
+        selectedToolID = QuickArchiveDefaults.resolvedToolID(for: format)
+            ?? FormatToolSupport.tools(for: format).first?.id ?? ""
+        applyPairOptions()
     }
 
-    /// Re-targets the pane at `toolID` within the current format,
-    /// stripping option values the pair does not offer.
+    /// Re-targets the pane at `toolID` within the current format.
     func selectTool(_ toolID: String) {
         guard toolID != selectedToolID else { return }
         selectedToolID = toolID
-        options = options.restricted(
-            to: OptionSchema.schemas(for: selectedFormat, toolID: toolID)
-                .map(\.key))
+        applyPairOptions()
+    }
+
+    /// Rebuilds `options` for the current format×tool pair. When the
+    /// pair is exactly Quick Archive's, its stored options (restricted
+    /// to what the pair offers) are prefilled; otherwise the current
+    /// values are kept where the pair still offers them.
+    private func applyPairOptions() {
+        let offered = OptionSchema.schemas(for: selectedFormat,
+                                           toolID: selectedToolID)
+            .map(\.key)
+        if selectedFormat == QuickArchiveDefaults.resolvedFormat(),
+           selectedToolID == QuickArchiveDefaults.resolvedToolID(
+            for: selectedFormat) {
+            options = QuickArchiveDefaults.loadOptions()
+                .restricted(to: offered)
+        } else {
+            options = options.restricted(to: offered)
+        }
     }
 
     /// Reset: restores the options already employed by the loaded archive
@@ -518,7 +534,8 @@ final class ExploreModel {
     /// "honeyBundle: Create Archive" quick action), so they appear in the tree and land
     /// in the archive on the first save.
     init(newArchiveAt url: URL, format: ArchiveFormat, toolID: String,
-         initialFiles: [URL] = []) {
+         initialFiles: [URL] = [],
+         initialOptions: OperationOptions = OperationOptions()) {
         self.url = url
         self.isNewArchive = true
         listing = ArchiveListing(format: format, entries: [], toolPath: "")
@@ -527,8 +544,10 @@ final class ExploreModel {
         selectedToolID = toolID
         baselineFormat = format
         baselineToolID = toolID
-        baselineOptions = OperationOptions()
-        options = OperationOptions()
+        // The caller prefills `initialOptions` from Quick Archive when
+        // the picked pair matches it; Reset restores exactly these.
+        baselineOptions = initialOptions
+        options = initialOptions
 
         var staged = Set<String>()
         for source in initialFiles
@@ -1282,10 +1301,17 @@ final class ExploreModel {
                         return nil
                     }
                     symlinkPolicies = policies
+                    // Recompute after the decision: pulled-in directory
+                    // links expand to their contents, removed and
+                    // broken links drop out.
+                    scannedTotal = scan.archivedFileCount(
+                        policies: policies, defaultPolicy: .retainAsFile)
                 } else if !scan.symlinks.isEmpty {
                     // Only broken links: keep the staging path so the
                     // writer drops them instead of the plain fast path.
                     symlinkPolicies = [:]
+                    scannedTotal = scan.archivedFileCount(
+                        policies: [:], defaultPolicy: .retainAsFile)
                 }
             }
         }
