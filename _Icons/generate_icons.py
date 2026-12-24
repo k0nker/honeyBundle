@@ -47,19 +47,19 @@ APP_ICON_BUNDLE_ASSETS = ROOT / "honeyBundleApp" / "AppIcon.icon" / "Assets"
 
 APP_ICON_SVG = ICONS_DIR / "icon_app.svg"
 ARCHIVE_BASE_SVG = ICONS_DIR / "icon_archive_base.svg"
-ZIMPKG_BASE_SVG = ICONS_DIR / "icon_honeypkg_base.svg"
+HONEYPKG_BASE_SVG = ICONS_DIR / "icon_honeypkg_base.svg"
 WELCOME_BASE_SVG = ICONS_DIR / "icon_welcome_base.svg"
 TEMPLATE = IMAGES_DIR / "tar_zst_left_extension.svg"
 
 # --- Nesting geometry for the app icon ------------------------------------
 # The app icon is nested into a base as an inner <svg> viewport, which scales
 # it natively (fully vector). All base files carry unique id prefixes (app-,
-# zpkg-, welc-, arch-) so nesting never collides.
+# hpkg-, welc-, arch-) so nesting never collides.
 
 # .honeypkg: cube centered at (498, 540) in the base's user space, scaled so
 # its 512-unit canvas becomes 675.84 units (matches the historic composite).
-ZIMPKG_CUBE_CENTER = (498.0, 540.0)
-ZIMPKG_CUBE_SCALE = 1.32
+HONEYPKG_CUBE_CENTER = (498.0, 540.0)
+HONEYPKG_CUBE_SCALE = 1.32
 
 # Welcome window: the squircle spans 28..484 of the 512 canvas; scale the app
 # icon to ~70% so the cube sits comfortably inside the border.
@@ -186,10 +186,10 @@ def job_test() -> None:
     TEST_DIR.mkdir(parents=True)
 
     # Composites.
-    size = 512 * ZIMPKG_CUBE_SCALE
-    cx, cy = ZIMPKG_CUBE_CENTER
+    size = 512 * HONEYPKG_CUBE_SCALE
+    cx, cy = HONEYPKG_CUBE_CENTER
     honeypkg_svg = TEST_DIR / "honeypkg_composite.svg"
-    compose(ZIMPKG_BASE_SVG, cx - size / 2, cy - size / 2, size, honeypkg_svg)
+    compose(HONEYPKG_BASE_SVG, cx - size / 2, cy - size / 2, size, honeypkg_svg)
     render_preview(honeypkg_svg, TEST_DIR / "honeypkg_composite_preview.png")
 
     size = 512 * WELCOME_APP_SCALE
@@ -219,9 +219,9 @@ def job_app_icon() -> None:
 
 def job_honeypkg() -> None:
     composite = IMAGES_DIR / "honeypkg_composite.svg"
-    size = 512 * ZIMPKG_CUBE_SCALE
-    cx, cy = ZIMPKG_CUBE_CENTER
-    compose(ZIMPKG_BASE_SVG, cx - size / 2, cy - size / 2, size, composite)
+    size = 512 * HONEYPKG_CUBE_SCALE
+    cx, cy = HONEYPKG_CUBE_CENTER
+    compose(HONEYPKG_BASE_SVG, cx - size / 2, cy - size / 2, size, composite)
     render_preview(composite, IMAGES_DIR / "honeypkg_composite_preview.png")
     render_doc_icon(composite, RES / "HoneyBundlePkg.pdf")
     print(".honeypkg icon: composited + rendered")

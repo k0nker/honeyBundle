@@ -1,21 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="auto">
   <defs>
     <linearGradient id="welc-bgSquircle2" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1F1533"/>
-      <stop offset="60%" stop-color="#120B21"/>
-      <stop offset="100%" stop-color="#090612"/>
+      <stop offset="0%" stop-color="#241E18"/>
+      <stop offset="60%" stop-color="#1A1612"/>
+      <stop offset="100%" stop-color="#0F0B08"/>
     </linearGradient>
 
     <radialGradient id="welc-centerAura2" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#A855F7" stop-opacity="0.48"/>
-      <stop offset="70%" stop-color="#6D28D9" stop-opacity="0.12"/>
-      <stop offset="100%" stop-color="#090612" stop-opacity="0"/>
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.48"/>
+      <stop offset="70%" stop-color="#D97706" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#0F0B08" stop-opacity="0"/>
     </radialGradient>
 
-    <linearGradient id="welc-neonPurple2" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#F0ABFC"/>
-      <stop offset="50%" stop-color="#A855F7"/>
-      <stop offset="100%" stop-color="#6366F1"/>
+    <linearGradient id="welc-neonAmber2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="50%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#D97706"/>
     </linearGradient>
 
   </defs>
@@ -23,6 +23,6 @@
   <!-- Squircle Base -->
   <rect x="28" y="28" width="456" height="456" rx="104" fill="url(#welc-bgSquircle2)"/>
   <rect x="28" y="28" width="456" height="456" rx="104" fill="url(#welc-centerAura2)"/>
-  <rect x="30" y="30" width="452" height="452" rx="102" fill="none" stroke="url(#welc-neonPurple2)" stroke-width="3.5" opacity="0.85"/>
+  <rect x="30" y="30" width="452" height="452" rx="102" fill="none" stroke="url(#welc-neonAmber2)" stroke-width="3.5" opacity="0.85"/>
 
 </svg>
