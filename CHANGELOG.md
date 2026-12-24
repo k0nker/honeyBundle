@@ -15,7 +15,7 @@ H3 Headings in order of appearance must be:
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased]
+## [1.1.4-beta.02]
 
 ### Added
 - A single-pass source walk (`SymlinkScanner.scanSingle`) that produces a folder's entries, symlinks, and file count in one `opendir`/`readdir` pass, replacing the separate preview walk and save-time scan; the explore preview and the save-time scan now read the same cached result, keyed on source path, target, and the source root's modification date
