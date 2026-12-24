@@ -70,7 +70,7 @@
 
   <!-- Scale artwork up about the canvas center: hexagons were drawn with
        ~12% margin (x 60..452, y 62..450), which read as excess padding. -->
-  <g transform="translate(256 256) scale(1.30) translate(-256 -256)">
+  <g transform="translate(256 256) scale(1.22) translate(-256 -256)">
   <!-- 1. Clipped Dark Beeswax Backing for All 3 Cells -->
   <g clip-path="url(#clipTopH)">
     <polygon points="452.00,159.01 396.00,256.00 284.00,256.00 228.00,159.01 284.00,62.01 396.00,62.01" fill="url(#beeswaxDark)"/>
