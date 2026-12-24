@@ -1,0 +1,147 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="184 96 628 832" width="1024" height="1024">
+  <defs>
+    <!-- Xcode-Style Pastel Yellow Page Gradient -->
+    <linearGradient id="hpkg-pastelYellowPage" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF08A" />
+      <stop offset="50%" stop-color="#FDE047" />
+      <stop offset="100%" stop-color="#FACC15" />
+    </linearGradient>
+
+    <!-- Folded Underside Flap Gradient -->
+    <linearGradient id="hpkg-yellowFoldFlap" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#FFFBEA" />
+      <stop offset="60%" stop-color="#FEF9C3" />
+      <stop offset="100%" stop-color="#FEF08A" />
+    </linearGradient>
+
+    <!-- Crisp Rim Highlight -->
+    <linearGradient id="hpkg-yellowPageRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FEF9C3" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#EAB308" stop-opacity="0.3" />
+    </linearGradient>
+
+    <!-- Cast Shadow Under the Folded Dog-Ear onto the Page -->
+    <filter id="zpkg-foldDropShadow" x="-30%" y="-20%" width="160%" height="160%">
+      <feDropShadow dx="-8" dy="12" stdDeviation="10" flood-color="#4A3A0A" flood-opacity="0.45" />
+    </filter>
+
+  </defs>
+
+  <!-- 1. Pastel Yellow Xcode-Style Document Sheet with True 45° Folded Corner -->
+  <g>
+    <path d="M 244 96 
+             L 612 96 
+             L 812 296 
+             L 812 868 
+             C 812 901 785 928 752 928 
+             L 244 928 
+             C 211 928 184 901 184 868 
+             L 184 156 
+             C 184 123 211 96 244 96 Z"
+          fill="url(#hpkg-pastelYellowPage)" />
+
+    <path d="M 244 99 
+             L 610 99 
+             L 809 298 
+             L 809 868 
+             C 809 899 783 925 752 925 
+             L 244 925 
+             C 213 925 187 899 187 868 
+             L 187 156 
+             C 187 125 213 99 244 99 Z"
+          fill="none"
+          stroke="url(#hpkg-yellowPageRim)"
+          stroke-width="4" />
+  </g>
+
+  <!-- 2. Folded-In Top-Right Dog-Ear Flap -->
+  <g filter="url(#zpkg-foldDropShadow)">
+    <path d="M 612 96 
+             L 612 248 
+             C 612 275 633 296 660 296 
+             L 812 296 Z"
+          fill="url(#hpkg-yellowFoldFlap)" />
+    <line x1="612" y1="96" x2="812" y2="296" stroke="#FEF9C3" stroke-width="2.5" stroke-opacity="0.8" />
+  </g>
+
+
+  <!-- App icon nested from icon_app.svg (generated; do not edit) -->
+  <svg x="160.08" y="202.08" width="675.84" height="675.84" viewBox="0 0 512 512">
+  <defs>
+    <!-- Vertex-Clipped Masks for Each of the 3 Interlocking Flat-Top Hexagons -->
+    <clipPath id="clipTopH">
+      <polygon points="452.00,159.01 396.00,256.00 284.00,256.00 228.00,159.01 284.00,62.01 396.00,62.01"/>
+    </clipPath>
+    <clipPath id="clipBottomB">
+      <polygon points="452.00,352.99 396.00,449.99 284.00,449.99 228.00,352.99 284.00,256.00 396.00,256.00"/>
+    </clipPath>
+    <clipPath id="clipLeftEmpty">
+      <polygon points="284.00,256.00 228.00,352.99 116.00,352.99 60.00,256.00 116.00,159.01 228.00,159.01"/>
+    </clipPath>
+
+    <!-- Warm Dark Beeswax Fill -->
+    <linearGradient id="beeswaxDark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#281A0C"/>
+      <stop offset="55%" stop-color="#160E06"/>
+      <stop offset="100%" stop-color="#0B0703"/>
+    </linearGradient>
+
+    <!-- Subtle Inner Honey Gradient (No Blur/Glow) -->
+    <radialGradient id="amberCoreTint" cx="50%" cy="50%" r="55%">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#0B0703" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Crisp Amber Rim Stroke -->
+    <linearGradient id="amberRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="50%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Scale artwork up about the canvas center: hexagons were drawn with
+       ~12% margin (x 60..452, y 62..450), which read as excess padding. -->
+  <g transform="translate(256 256) scale(1.18) translate(-256 -256)">
+  <!-- 1. Clipped Dark Beeswax Backing for All 3 Cells -->
+  <g clip-path="url(#clipTopH)">
+    <polygon points="452.00,159.01 396.00,256.00 284.00,256.00 228.00,159.01 284.00,62.01 396.00,62.01" fill="url(#beeswaxDark)"/>
+    <circle cx="340.00" cy="159.01" r="112" fill="url(#amberCoreTint)"/>
+  </g>
+
+  <g clip-path="url(#clipBottomB)">
+    <polygon points="452.00,352.99 396.00,449.99 284.00,449.99 228.00,352.99 284.00,256.00 396.00,256.00" fill="url(#beeswaxDark)"/>
+    <circle cx="340.00" cy="352.99" r="112" fill="url(#amberCoreTint)"/>
+  </g>
+
+  <g clip-path="url(#clipLeftEmpty)">
+    <polygon points="284.00,256.00 228.00,352.99 116.00,352.99 60.00,256.00 116.00,159.01 228.00,159.01" fill="url(#beeswaxDark)"/>
+    <circle cx="172.00" cy="256.00" r="112" fill="url(#amberCoreTint)"/>
+  </g>
+
+  <!-- 2. Crisp Interlocking Amber Outlines (Exact Shared Edges at (284, 256)) -->
+  <g fill="none" stroke="url(#amberRim)" stroke-width="8" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Top-Right Hexagon ("H") -->
+    <polygon points="452.00,159.01 396.00,256.00 284.00,256.00 228.00,159.01 284.00,62.01 396.00,62.01"/>
+    <!-- Bottom-Right Hexagon ("B") -->
+    <polygon points="452.00,352.99 396.00,449.99 284.00,449.99 228.00,352.99 284.00,256.00 396.00,256.00"/>
+    <!-- Left Hexagon (Empty Cell) -->
+    <polygon points="284.00,256.00 228.00,352.99 116.00,352.99 60.00,256.00 116.00,159.01 228.00,159.01"/>
+  </g>
+
+  <!-- 3. Crisp Geometric "H" (Centered in Top Cell at 340, 159.01) -->
+  <g fill="none" stroke="#FDE047" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="306" y1="115" x2="306" y2="203"/>
+    <line x1="374" y1="115" x2="374" y2="203"/>
+    <line x1="306" y1="159" x2="374" y2="159"/>
+  </g>
+
+  <!-- 4. Crisp Geometric "B" (Centered in Bottom Cell at 340, 352.99) -->
+  <g fill="none" stroke="#FDE047" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 309,309 L 346,309 C 360,309 369,317 369,329 C 369,340 361,348 350,351 C 364,354 373,363 373,375 C 373,389 362,397 346,397 L 309,397 Z"/>
+    <line x1="309" y1="351" x2="352" y2="351"/>
+  </g>
+  </g>
+
+  </svg>
+</svg>
