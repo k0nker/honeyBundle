@@ -59,7 +59,7 @@ TEMPLATE = IMAGES_DIR / "tar_zst_left_extension.svg"
 # .honeypkg: cube centered at (498, 540) in the base's user space, scaled so
 # its 512-unit canvas becomes 675.84 units (matches the historic composite).
 HONEYPKG_CUBE_CENTER = (498.0, 540.0)
-HONEYPKG_CUBE_SCALE = 1.32
+HONEYPKG_CUBE_SCALE = 1.10
 
 # Welcome window: the squircle spans 28..484 of the 512 canvas; scale the app
 # icon to ~70% so the cube sits comfortably inside the border.
