@@ -46,7 +46,7 @@
     <text x="0" y="-30" text-anchor="middle"
           font-family="'Helvetica Neue', Helvetica, Arial, sans-serif"
           font-weight="bold" font-size="200" letter-spacing="6"
-          fill="#FDE68A" fill-opacity="0.95">.msp</text>
+          fill="#451A03" fill-opacity="0.95">.msp</text>
   </g>
 
   <!-- 3. Closed Lower Zipper Track (Extended downward with rounded bottom cap) -->
