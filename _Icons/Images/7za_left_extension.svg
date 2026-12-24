@@ -1,33 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="184 96 628 832" width="1024" height="1024">
   <defs>
-    <!-- Signature zimZip Purple Page Gradient -->
-    <linearGradient id="ic-7za-zimPurplePage" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#A855F7" />
-      <stop offset="50%" stop-color="#7E22CE" />
-      <stop offset="100%" stop-color="#581C87" />
+    <!-- Signature honeyBundle Amber Page Gradient -->
+    <linearGradient id="ic-7za-honeyAmberPage" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FBBF24" />
+      <stop offset="50%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#D97706" />
     </linearGradient>
 
     <!-- Folded-Back Flap Gradient (light lavender underside) -->
-    <linearGradient id="ic-7za-purpleFoldFlap" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#F5F3FF" />
-      <stop offset="55%" stop-color="#E9D5FF" />
-      <stop offset="100%" stop-color="#C084FC" />
+    <linearGradient id="ic-7za-amberFoldFlap" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFF7E0" />
+      <stop offset="55%" stop-color="#FDE68A" />
+      <stop offset="100%" stop-color="#F59E0B" />
     </linearGradient>
 
     <!-- Crisp Rim Highlight -->
-    <linearGradient id="ic-7za-purplePageRim" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#F3E8FF" stop-opacity="0.85" />
-      <stop offset="100%" stop-color="#9333EA" stop-opacity="0.3" />
+    <linearGradient id="ic-7za-amberPageRim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FDE68A" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#D97706" stop-opacity="0.3" />
     </linearGradient>
 
     <!-- Cast Shadow Under the Folded Flap onto the Page -->
     <filter id="ic-7za-foldDropShadow" x="-25%" y="-25%" width="150%" height="150%">
-      <feDropShadow dx="6" dy="12" stdDeviation="10" flood-color="#2E1065" flood-opacity="0.5" />
+      <feDropShadow dx="6" dy="12" stdDeviation="10" flood-color="#1A1612" flood-opacity="0.5" />
     </filter>
 
     <!-- Shadow for the Zipper Pull -->
     <filter id="ic-7za-pullShadow" x="-25%" y="-25%" width="150%" height="150%">
-      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#2E1065" flood-opacity="0.45" />
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#1A1612" flood-opacity="0.45" />
     </filter>
 
     <clipPath id="ic-7za-pageClip">
@@ -35,10 +35,10 @@
     </clipPath>
   </defs>
 
-  <!-- 1. Purple Xcode-Style Document Sheet -->
+  <!-- 1. Amber Xcode-Style Document Sheet -->
   <g>
-    <path d="M 244 96 L 752 96 C 785 96 812 123 812 156 L 812 868 C 812 901 785 928 752 928 L 244 928 C 211 928 184 901 184 868 L 184 156 C 184 123 211 96 244 96 Z" fill="url(#ic-7za-zimPurplePage)" />
-    <path d="M 244 99 L 752 99 C 783 99 809 125 809 156 L 809 868 C 809 899 783 925 752 925 L 244 925 C 213 925 187 899 187 868 L 187 156 C 187 125 213 99 244 99 Z" fill="none" stroke="url(#ic-7za-purplePageRim)" stroke-width="4" />
+    <path d="M 244 96 L 752 96 C 785 96 812 123 812 156 L 812 868 C 812 901 785 928 752 928 L 244 928 C 211 928 184 901 184 868 L 184 156 C 184 123 211 96 244 96 Z" fill="url(#ic-7za-honeyAmberPage)" />
+    <path d="M 244 99 L 752 99 C 783 99 809 125 809 156 L 809 868 C 809 899 783 925 752 925 L 244 925 C 213 925 187 899 187 868 L 187 156 C 187 125 213 99 244 99 Z" fill="none" stroke="url(#ic-7za-amberPageRim)" stroke-width="4" />
   </g>
 
   <!-- 2. Archive Extension Text Down the Left Edge -->
@@ -46,53 +46,53 @@
     <text x="0" y="-30" text-anchor="middle"
           font-family="'Helvetica Neue', Helvetica, Arial, sans-serif"
           font-weight="bold" font-size="200" letter-spacing="6"
-          fill="#F3E8FF" fill-opacity="0.95">.7za</text>
+          fill="#FDE68A" fill-opacity="0.95">.7za</text>
   </g>
 
   <!-- 3. Closed Lower Zipper Track (Extended downward with rounded bottom cap) -->
   <line x1="498" y1="436" x2="498" y2="668"
-        stroke="#3B0764"
+        stroke="#241E18"
         stroke-width="52"
         stroke-linecap="round" />
 
   <!-- Closed Interlocking Zipper Teeth (Extended clearly below the pull tab) -->
   <line x1="498" y1="452" x2="498" y2="664"
-        stroke="#F3E8FF"
+        stroke="#FDE68A"
         stroke-width="24"
         stroke-linecap="butt"
         stroke-dasharray="14 14" />
 
   <!-- 4. Opened Upper Zipper & Crisp Geometric Peeled Flap -->
   <g clip-path="url(#ic-7za-pageClip)">
-    <!-- Dark Purple Interior Exposed Behind the Fold -->
+    <!-- Warm Obsidian Interior Exposed Behind the Fold -->
     <path d="M 498 436
              L 812 96
              L 476 96
              L 476 436 Z"
-          fill="#3B0764" />
+          fill="#241E18" />
 
     <!-- Left-Side Separated Zipper Teeth -->
     <line x1="488" y1="104" x2="488" y2="424"
-          stroke="#F3E8FF"
+          stroke="#FDE68A"
           stroke-width="12"
           stroke-linecap="butt"
           stroke-dasharray="14 14" />
 
     <!-- Right-Side Separated Zipper Teeth (Outside the bottom edge of the folded flap) -->
     <line x1="506" y1="442" x2="838" y2="393"
-          stroke="#F3E8FF"
+          stroke="#FDE68A"
           stroke-width="12"
           stroke-dasharray="14 14"
           stroke-dashoffset="7"
           stroke-linecap="butt" />
 
-    <!-- Peeled-Back Lavender Flap -->
+    <!-- Peeled-Back Cream Flap -->
     <g filter="url(#ic-7za-foldDropShadow)">
       <path d="M 498 436
                L 812 96
                L 837 386
                Z"
-            fill="url(#ic-7za-purpleFoldFlap)" />
+            fill="url(#ic-7za-amberFoldFlap)" />
       <!-- Crisp Fold Crease Highlight -->
       <line x1="498" y1="436" x2="812" y2="96" stroke="#FFFFFF" stroke-width="3" stroke-opacity="0.85" />
     </g>
@@ -104,6 +104,6 @@
     <rect x="-10" y="-14" width="20" height="28" rx="6" fill="#64748B" />
     <path d="M -18 22 L 18 22 L 24 88 C 25 100 16 109 0 109 C -16 109 -25 100 -24 88 Z"
           fill="#E2E8F0" />
-    <rect x="-8" y="66" width="16" height="24" rx="8" fill="#581C87" />
+    <rect x="-8" y="66" width="16" height="24" rx="8" fill="#D97706" />
   </g>
 </svg>
