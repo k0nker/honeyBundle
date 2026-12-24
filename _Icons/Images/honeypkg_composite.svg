@@ -98,6 +98,13 @@
       <stop offset="50%" stop-color="#F59E0B"/>
       <stop offset="100%" stop-color="#D97706"/>
     </linearGradient>
+
+    <!-- Amber Liquid in the Left Cell (bright surface, deeper at the base) -->
+    <linearGradient id="amberLiquid" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="55%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
   </defs>
 
   <!-- Scale artwork up about the canvas center: hexagons were drawn with
@@ -119,8 +126,15 @@
     <circle cx="172.00" cy="256.00" r="112" fill="url(#amberCoreTint)"/>
   </g>
 
+  <!-- Amber Liquid in the Left Cell, filled just over halfway (surface at
+       y=242, ~57% of the cell height) -->
+  <g clip-path="url(#clipLeftEmpty)">
+    <rect x="40" y="242" width="264" height="130" fill="url(#amberLiquid)"/>
+    <rect x="40" y="242" width="264" height="5" fill="#FDE047" fill-opacity="0.85"/>
+  </g>
+
   <!-- 2. Crisp Interlocking Amber Outlines (Exact Shared Edges at (284, 256)) -->
-  <g fill="none" stroke="url(#amberRim)" stroke-width="8" stroke-linejoin="round" stroke-linecap="round">
+  <g fill="none" stroke="url(#amberRim)" stroke-width="15" stroke-linejoin="round" stroke-linecap="round">
     <!-- Top-Right Hexagon ("H") -->
     <polygon points="452.00,159.01 396.00,256.00 284.00,256.00 228.00,159.01 284.00,62.01 396.00,62.01"/>
     <!-- Bottom-Right Hexagon ("B") -->
@@ -130,14 +144,14 @@
   </g>
 
   <!-- 3. Crisp Geometric "H" (Centered in Top Cell at 340, 159.01) -->
-  <g fill="none" stroke="#FDE047" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round">
+  <g fill="none" stroke="#FDE047" stroke-width="17" stroke-linecap="round" stroke-linejoin="round">
     <line x1="306" y1="115" x2="306" y2="203"/>
     <line x1="374" y1="115" x2="374" y2="203"/>
     <line x1="306" y1="159" x2="374" y2="159"/>
   </g>
 
   <!-- 4. Crisp Geometric "B" (Centered in Bottom Cell at 340, 352.99) -->
-  <g fill="none" stroke="#FDE047" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round">
+  <g fill="none" stroke="#FDE047" stroke-width="17" stroke-linecap="round" stroke-linejoin="round">
     <path d="M 309,309 L 346,309 C 360,309 369,317 369,329 C 369,340 361,348 350,351 C 364,354 373,363 373,375 C 373,389 362,397 346,397 L 309,397 Z"/>
     <line x1="309" y1="351" x2="352" y2="351"/>
   </g>
