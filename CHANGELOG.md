@@ -1,4 +1,4 @@
-# zimZip Changelog
+# honeyBundle Changelog
 
 All notable changes to this project will be documented in this file.
 
@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Batched 7-Zip mutation runs in explore saves: consecutive removes collapse into one `7z d` invocation, and add-only saves skip the pre-edit listing snapshot that existed only for rename verification
 
 ### Changed
+- Renamed the app from zimZip to honeyBundle: the repository, bundle identifier (`com.k0nker.honeybundle`), App Group (`group.com.k0nker.honeybundle`, with a one-time migration of existing settings from the old group), UTIs, Quick Action, and Finder service names all follow; the package project extension is now `.honeypkg` and its UTI `com.k0nker.honeybundle.honeypkg`; the brand accent moved from purple to honey gold (`#F59E0B → #D97706`) with the new honeycomb `honey_4` logo as the app icon
 - Exporting a single file or folder from the explore window now drops the archive's parent folders: picking `folder1/folder2/file.jpg` and choosing a destination lands `file.jpg` directly in that folder, and exporting `folder1/folder2` lands `folder2` itself there. Names that would collide (multi-export or re-export) get a Finder-style `name 2.ext` suffix instead of overwriting
 - The dropped-folder preview in the explore window walks the source off the main actor, so dropping a large folder no longer freezes the window; a placeholder stands in until the scan lands, and a stale cached scan is discarded when the source root's modification date changes
 - The extraction precheck that estimates uncompressed size now skips the full listing for archives over 500 MB compressed and relies on the engine surfacing write failures as it runs
@@ -51,19 +52,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [1.1.4-beta.01] - 2026-12-23
 
 ### Added
-- `zimZip: Quick Create Archive` Finder quick action: compresses the selected items straight away using the defaults from a new Settings → Quick Archive pane (format, tool, destination folder, every option for the chosen format×tool pair, and an automatic symlink-policy choice that defaults to retain-as-standard-file)
-- Symlink handling for archive creates: zimZip scans the staged sources before compressing and, for every live symlink found, presents a decision sheet — Remove, Retain as standard file (an empty `<name>_symlink` placeholder), or Pull in as real file or folder contents. Broken links are always skipped since their targets no longer exist
+- `honeyBundle: Quick Create Archive` Finder quick action: compresses the selected items straight away using the defaults from a new Settings → Quick Archive pane (format, tool, destination folder, every option for the chosen format×tool pair, and an automatic symlink-policy choice that defaults to retain-as-standard-file)
+- Symlink handling for archive creates: honeyBundle scans the staged sources before compressing and, for every live symlink found, presents a decision sheet — Remove, Retain as standard file (an empty `<name>_symlink` placeholder), or Pull in as real file or folder contents. Broken links are always skipped since their targets no longer exist
 - An orange SYMLINKS DETECTED badge in the archive explore window's action bar whenever staged local items contain symlinks: clicking it lists every link (name, target, broken state) in a scrollable popover, and a Show All button jumps the file viewer to the archive root with each link's ancestor folders expanded; symlink rows read SYMLINK in orange in the Kind column
 - A shared progress sheet for archive creates and explore saves: a progress bar with the current file name, done/total counter, elapsed time, and Cancel — with a centered spinner fallback for tools that report no per-file output. Explore's Save now reports progress instead of running silently, and a create or save that finishes with tool warnings says so afterwards
 
 ### Changed
-- `zimZip: Create Archive`'s Explore route no longer copies anything up front: the chosen files are staged as pending additions inside the explore window (nothing touches disk until Save), and the file list is served from a cached scan so expanding large folders stays instant
+- `honeyBundle: Create Archive`'s Explore route no longer copies anything up front: the chosen files are staged as pending additions inside the explore window (nothing touches disk until Save), and the file list is served from a cached scan so expanding large folders stays instant
 - 7-Zip exit status 1 is now treated as a non-fatal warning instead of a failure — the archive is kept when it verifies, and the warning (e.g. `errno=2` on a symlink) is surfaced after the fact
 - 7z creates pass `-xr!` exclusion patterns so macOS metadata (`.DS_Store`, `._*` AppleDouble sidecars, `__MACOSX`, `.Spotlight-V100`, `.Trashes`) never lands in the archive
 
 ### Fixed
 - Windows no longer ambush the user with keyboard focus: AppKit auto-promoted the first focusable control the moment any window (or sheet or popover) became key, drawing the accent-colored focus ring with no user action. Every window now clears the first responder when it comes to the foreground — Tab still re-enables focus — while live text editing is whitelisted so the caret survives app switches. The `.focusable(false)` workarounds sprinkled across the welcome, settings, and symlink-popover UI are removed as a result
-- Quick actions missing or stale in Finder after updates: the build script now always runs an unregister pass (`_Scripts/unregister_zimzip_services.sh`) that clears Launch Services registrations for zimZip before the new build registers, so newly added or renamed services appear right away
+- Quick actions missing or stale in Finder after updates: the build script now always runs an unregister pass (`_Scripts/unregister_honeybundle_services.sh`) that clears Launch Services registrations for honeyBundle before the new build registers, so newly added or renamed services appear right away
 
 ## [1.1.3] - 2026-12-22
 
@@ -78,7 +79,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The Tools pane gains a Version column showing each chosen tool's version (the tool's full version line rides along in a hover tooltip), gathered fresh on every re-scan
 - Version probes for The Unarchiver, CABextract, and Brotli, and the probe now scans probe output for the line that actually carries a version number — tools that print a copyright line before the version (Info-ZIP zip) resolve correctly, and usage text from tools without a version flag is never mistaken for one
 - Hover tooltips carry the full text when the package explorer's identity-card name or a Tools-pane binary path is truncated
-- The welcome window's recent-items filter gains a .pkg pill — the row reads All / Archive / zimPkg / .pkg, so .pkg recents no longer hide under "All"
+- The welcome window's recent-items filter gains a .pkg pill — the row reads All / Archive / honeyPkg / .pkg, so .pkg recents no longer hide under "All"
 - The Payload inspector gains a Details section: Modified date, bundle version and build, the minimum macOS version the item or its enclosing bundle requires (from the bundle's plist, falling back to vtool for bare executables), and the entitlement keys the file requests — long values reveal their full text on hover
 - Payload tree rows gain Kind, Size, and Date Modified columns beside Mode/Owner, and a Finder-style path bar at the bottom of the hierarchy card shows the current selection
 
@@ -97,14 +98,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The recent-items "Clear" button now asks for confirmation before clearing the recent items list; the files themselves are never touched
 - Payload tree folders start collapsed — only the top-level `/` opens by default (filtered views still expand to show their matches)
 - Read-only values in the Payload inspector render as plain grey fixed-width text with hover tooltips instead of field wells; wells stay reserved for editable fields when builder mode lands
-- The app icon's cube neon strokes are thicker so the cube's vertices stay legible at small Dock sizes; the .zimpkg document icon and welcome logo regenerate from the same artwork
+- The app icon's cube neon strokes are thicker so the cube's vertices stay legible at small Dock sizes; the .honeypkg document icon and welcome logo regenerate from the same artwork
 
 ### Fixed
 - The settings window no longer pops back up on relaunch when it was open at quit
 - The Packages pane's signing-certificate picker no longer stretches past the settings window when a long certificate name is selected; the open menu still shows full names
 - A component's General & Metadata pane no longer shows distribution-wide signing, notices, or receipt data — totals, notices, and receipts are scoped to the selected component
 - Mach-O slice detection no longer confuses endianness: thin Apple Silicon binaries were misread as "Other" because the swapped-magic branches were reversed, so architecture lists (and anything keyed off them) resolve correctly again
-- The Distribution & UI sidebar row no longer appears for flat packages, which have no distribution layer to describe; it remains available for `.zimpkg` projects
+- The Distribution & UI sidebar row no longer appears for flat packages, which have no distribution layer to describe; it remains available for `.honeypkg` projects
 
 ## [1.1.2] - 2026-12-22
 
@@ -125,11 +126,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 - The Live Installer simulation no longer blows up small background artwork: `tofit` now scales down only images larger than the window and `proportional` covers without ever enlarging — both anchor per `alignment`, matching Installer.app with corner-artwork backgrounds (e.g. BoxDrive, Microsoft Remote Help)
 - Welcome, License, Read Me, and Acknowledgements pages that live exclusively inside localized `Resources/<locale>.lproj/` bundles are now resolved against the user's preferred languages (exact locale → base language → region variant → any), so Microsoft-style installers show their real pages in the simulation
-- Exploring a .pkg now opens on the top pane of its sidebar: distribution (product) packages land on Distribution & UI, flat packages on General & Metadata; .zimpkg project editing still opens on General & Metadata
+- Exploring a .pkg now opens on the top pane of its sidebar: distribution (product) packages land on Distribution & UI, flat packages on General & Metadata; .honeypkg project editing still opens on General & Metadata
 - The Welcome window stays open when opening other archives or packages if "Show welcome at startup" is enabled — the exception is a cold double-click that auto-extracts, where the extraction session takes over
 - Extraction with "Create a folder named after the archive" no longer produces a folder ending in `.app`: the extension is trimmed from the folder name (`Foo.app.tar.bz2` → `Foo`) so the result doesn't masquerade as an app bundle
 - Right-clicking a .pkg no longer offers the archive quick actions: the `public.archive`/`public.data` catch-alls were removed from the Extract and Explore service type lists (a .pkg conforms to both, which re-admitted it), and the Quick Action activation rule now excludes installer packages; only Create Archive, Explore Package, and Clone Package remain
-- The "Inspect Package" service is renamed to "zimZip: Explore Package" to match the in-app wording
+- The "Inspect Package" service is renamed to "honeyBundle: Explore Package" to match the in-app wording
 
 ## [1.1.0] - 2026-12-22
 
@@ -139,7 +140,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Double-clicking a folder now navigates into it; the disclosure chevron still expands inline as before
 - The package window gets a full UI overhaul with sidebar navigation across panes: General, Payload, Scripts, Requirements, Distribution, Signing, and Build
 - The Welcome window gets a full redesign: squircle-logo hero with a version pill, ARCHIVES and PACKAGES action cards with tonal icon wells, and a footer launch checkbox
-- Recent Items column on the Welcome window: filter chips (All / zimPkg / Archives), persisted open history that reopens items in their kind's window, and a drop target for archives, .pkg files, and folders
+- Recent Items column on the Welcome window: filter chips (All / honeyPkg / Archives), persisted open history that reopens items in their kind's window, and a drop target for archives, .pkg files, and folders
 - Dropping an archive or .pkg file onto the Welcome window now opens it directly
 - Keyboard shortcuts for the main actions: ⌘1 Open Archive, ⌘2 New Archive, ⌘3 Open Package Project, ⌘4 New Package Project, ⌘5 Explore Package, ⌘6 Clone Package
 - The Live Installer simulation now draws the Distribution's background image across the whole installer window — the way Installer.app does — honoring its `scaling` (`tofit`, `proportional`, or `none`) and `alignment` attributes, and using the `<background-darkAqua>` image in the dark preview
@@ -158,7 +159,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Removed
 - The floating Archive Options shelf, the options-shelf toolbar button, the toggle-sidebar toolbar button, and the folder-tree sidebar in the explore window
 - Settings → General "Show Archive Options" — archive options now always live in the explore sidebar
-- Archive quick actions (Extract Here, Extract per Settings, Extract To, Explore Archive) no longer apply to .pkg, .zimpkg, and package-project files — Inspect Package and Clone Package remain for packages
+- Archive quick actions (Extract Here, Extract per Settings, Extract To, Explore Archive) no longer apply to .pkg, .honeypkg, and package-project files — Inspect Package and Clone Package remain for packages
 
 
 ## [1.1.0-beta.01] - 2026-12-22
@@ -200,11 +201,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Double-clicking a file in the Explore list now extracts just that entry into a temporary folder and opens it with its default macOS app — including nested archives; double-clicking a folder expands it inline
 
 ### Changed
-- **Modify Original** is shown when changes can be applied directly by the selected native tool. **Replace Original** is shown when rebuilding is required and zimZip will atomically replace the original. **Save As** remains available in both cases
+- **Modify Original** is shown when changes can be applied directly by the selected native tool. **Replace Original** is shown when rebuilding is required and honeyBundle will atomically replace the original. **Save As** remains available in both cases
 - Archive Options opens as an external attached shelf to the right of the Explore window instead of covering the file list
 - RPM handling now uses libarchive as the premier reader; `rpm2cpio` is no longer used
 - libarchive writer and reader options now cover verified TAR, CPIO, ZIP, 7z, CPIO compression, ISO-safe boundaries, WIM, SquashFS, Apple Archive, and compression-stream controls
-- The tool search path is now fully manageable from Settings → Tools → `Search paths…`: a single ordered list of directories that zimZip searches for tool binaries (first match wins) and hands to spawned archive tools as their `PATH`, so tools like Apple tar can find Homebrew's `zstd` no matter where it lives
+- The tool search path is now fully manageable from Settings → Tools → `Search paths…`: a single ordered list of directories that honeyBundle searches for tool binaries (first match wins) and hands to spawned archive tools as their `PATH`, so tools like Apple tar can find Homebrew's `zstd` no matter where it lives
 - The new Search paths sheet presents the list in a native bordered table with a classic footer of flat + / − / ↑ / ↓ controls: **+** prompts for the new path in a dialog and adds it to the top of the list, **−** removes the selection, **↑/↓** reorder it, and **Reset to defaults** (top-right) re-derives the list from a fresh discovery scan; missing directories are flagged in place with a warning marker
 - Previously added custom paths are migrated into the list automatically on first launch
 
@@ -216,10 +217,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [0.1.0-beta.10] - 2026-12-21
 
 ### Changed
-- Quick launches (double-click extraction, "Extract Here" quick action) now decide whether to auto-quit when the job starts instead of when it finishes: a job that launched zimZip closes the app when done no matter how long a password prompt or extraction took, as long as no windows of the user's own are open (the welcome window and the job's own extraction window don't count)
+- Quick launches (double-click extraction, "Extract Here" quick action) now decide whether to auto-quit when the job starts instead of when it finishes: a job that launched honeyBundle closes the app when done no matter how long a password prompt or extraction took, as long as no windows of the user's own are open (the welcome window and the job's own extraction window don't count)
 
 ### Fixed
-- Double-clicking (or quick-action extracting) a password-protected archive now prompts for the password before extracting instead of silently opening the app; a wrong password prompts again instead of leaving zimZip sitting in the foreground. Also fixed a cold-launch race where zimZip quit a moment after opening — before the prompt or extraction could run — because the welcome window it just closed was its only window
+- Double-clicking (or quick-action extracting) a password-protected archive now prompts for the password before extracting instead of silently opening the app; a wrong password prompts again instead of leaving honeyBundle sitting in the foreground. Also fixed a cold-launch race where honeyBundle quit a moment after opening — before the prompt or extraction could run — because the welcome window it just closed was its only window
 - Saving changes to an encrypted 7z archive no longer fails with "Break signaled": the archive's password is now passed to 7-Zip when unpacking for a rebuild or editing in place, and a rebuilt archive encrypted with a new password is verified with that password
 - Opening an archive whose file contents are encrypted (not just its headers) now asks for the password up front, so extraction and saving work on the first try instead of failing later with no password on file
 - Saving over an encrypted archive after changing its password no longer fails on the next save with "Data Error in encrypted file. Wrong password?": the archive's remembered password is updated after a rebuild-save, and a save that fails on a wrong password now prompts to try another one instead of failing outright
@@ -228,30 +229,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 - Extraction is now staged: archives extract to a private temporary folder first and are moved into place only after a clean extraction, so cancelling (or a failed extraction) leaves the destination completely untouched. Overwrite/Skip/Rename/Ask choices are applied at the move step, and "Ask" now reliably presents Replace / Keep Existing / Cancel instead of failing silently
-- Automatic update checks follow the standard daily schedule: zimZip checks on launch when more than 24 hours have passed since the last check (manual or automatic), and at most once per day while running
+- Automatic update checks follow the standard daily schedule: honeyBundle checks on launch when more than 24 hours have passed since the last check (manual or automatic), and at most once per day while running
 - Finder-initiated extractions (double-click, quick actions) no longer interrupt with a Replace/Keep-Both question when "create a folder named after the archive" collides with an existing folder — the new folder is numbered automatically (`name_2`, `name_3`, …) until the name is free
 - After a successful extraction, Finder now reveals the new folder highlighted in its parent (the `open -R` behavior) instead of opening the folder itself
 
 ### Added
-- Container formats join the unified Archive flow — ISO, Apple Archive (.aar), WIM, SquashFS, CPIO, and AR/deb archives can now be created from the welcome window and the "zimZip: Create Archive" quick action, listed, and explored like any other archive
+- Container formats join the unified Archive flow — ISO, Apple Archive (.aar), WIM, SquashFS, CPIO, and AR/deb archives can now be created from the welcome window and the "honeyBundle: Create Archive" quick action, listed, and explored like any other archive
   - ISO is xorriso's exclusive domain: creating, listing, extracting, and editing .iso archives all go through xorriso (volume ID and Joliet options in the options panel), with 7-Zip only as a fallback reader when xorriso is not installed; WIM is created with wimlib; SquashFS with mksquashfs (compression and block-size options); CPIO with bsdtar (header-format dialects); AR/deb members with `ar`; .aar with Apple's `aa` (algorithm and thread options)
   - .aar exploration and extraction use Apple's `aa` tool directly, since 7-Zip cannot read the format
 - CAB containers remain read-only for now: the installed 7-Zip build cannot write CAB files
-- Pre-flight disk-space check before extraction: zimZip estimates the uncompressed size per destination volume and warns (Cancel or Continue) when the extraction would leave less than 5 GB free, using the purgeable-aware capacity figure macOS uses
+- Pre-flight disk-space check before extraction: honeyBundle estimates the uncompressed size per destination volume and warns (Cancel or Continue) when the extraction would leave less than 5 GB free, using the purgeable-aware capacity figure macOS uses
 
 ## [0.1.0-beta.8] - 2026-12-21
 
 ### Changes
 - New Archive Builder view updated to ask for type of archive to created.
 - Archives that support passwords are now checked to see if they are encrypted and require a password to explore/extract any files.
-- "Add to Archive" Finder quick action renamed to "zimZip: Create Archive"; it now opens the same create-new-archive sheet as the welcome window (with the selected items listed and pre-staged) instead of a separate picker window
+- "Add to Archive" Finder quick action renamed to "honeyBundle: Create Archive"; it now opens the same create-new-archive sheet as the welcome window (with the selected items listed and pre-staged) instead of a separate picker window
 
 ## [0.1.0-beta.7] - 2026-12-20
 
 ### Added
 - New Archive builder flow: pick a format and tool, stage adds/removes/renames/folders, set options, then save to build the archive where you choose
-- Settings → Behavior → "Strip macOS Specific Files" (default on): removes .DS_Store, AppleDouble ._* sidecars, __MACOSX, .Spotlight-V100, .Trashes and similar junk from archives zimZip builds or saves
-- "zimZip: Create Archive" Finder quick action: pick an archive type, choose where to save, and the New Archive builder opens with the selected files pre-staged
+- Settings → Behavior → "Strip macOS Specific Files" (default on): removes .DS_Store, AppleDouble ._* sidecars, __MACOSX, .Spotlight-V100, .Trashes and similar junk from archives honeyBundle builds or saves
+- "honeyBundle: Create Archive" Finder quick action: pick an archive type, choose where to save, and the New Archive builder opens with the selected files pre-staged
 
 ### Fixed
 - Extracting password-protected 7z archives: encrypted archives (including header-encrypted ones) now reliably show the password field, and a missing or wrong password returns to the form with a hint instead of failing outright
@@ -294,10 +295,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Added
 - Explore any supported archive in a native window: folder tree sidebar, Finder-style expandable file list, and archive metadata
 - Extract dialog with format, destination, and folder-structure options
-- Create, edit, and inspect `.zimpkg` package projects, including cloning a package from an existing one
+- Create, edit, and inspect `.honeypkg` package projects, including cloning a package from an existing one
 - Finder Quick Action services: Extract here, Extract to..., Explore archive (and Explore Package / Clone Package for packages)
 - Welcome screen with separate Archive and Package sections for opening or creating projects
-- Settings for double-click behavior (open in zimZip vs. extract) with a preferred extract location and folder-wrapping choice
+- Settings for double-click behavior (open in honeyBundle vs. extract) with a preferred extract location and folder-wrapping choice
 - Automatic detection of archive tools on the system (7z via Homebrew and built-in macOS binaries), with guidance when 7z is missing
 - Build script automation: one script builds, signs, notarizes, installs to /Applications, creates the DMG, signs the Sparkle update, and updates appcast.xml; `--dev` mode for quick local testing
 - Drag and drop archive files onto the welcome window to explore them

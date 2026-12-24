@@ -3,7 +3,7 @@
     <channel>
         <item>
             <title>Version 1.1.4-beta.01</title>
-            <link>https://github.com/k0nker/zimzip/releases/tag/v1.1.4-beta.01</link>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v1.1.4-beta.01</link>
             <sparkle:version>25</sparkle:version>
             <sparkle:shortVersionString>1.1.4-beta.01</sparkle:shortVersionString>
             <sparkle:channel>beta</sparkle:channel>
@@ -11,29 +11,29 @@
         <h2>What's New in v1.1.4-beta.01</h2>
         <h3>Added</h3>
         <ul>
-            <li>`zimZip: Quick Create Archive` Finder quick action: compresses the selected items straight away using the defaults from a new Settings → Quick Archive pane (format, tool, destination folder, every option for the chosen format×tool pair, and an automatic symlink-policy choice that defaults to retain-as-standard-file)</li>
-            <li>Symlink handling for archive creates: zimZip scans the staged sources before compressing and, for every live symlink found, presents a decision sheet — Remove, Retain as standard file (an empty `<name>_symlink` placeholder), or Pull in as real file or folder contents. Broken links are always skipped since their targets no longer exist</li>
+            <li>`honeyBundle: Quick Create Archive` Finder quick action: compresses the selected items straight away using the defaults from a new Settings → Quick Archive pane (format, tool, destination folder, every option for the chosen format×tool pair, and an automatic symlink-policy choice that defaults to retain-as-standard-file)</li>
+            <li>Symlink handling for archive creates: honeyBundle scans the staged sources before compressing and, for every live symlink found, presents a decision sheet — Remove, Retain as standard file (an empty `<name>_symlink` placeholder), or Pull in as real file or folder contents. Broken links are always skipped since their targets no longer exist</li>
             <li>An orange SYMLINKS DETECTED badge in the archive explore window's action bar whenever staged local items contain symlinks: clicking it lists every link (name, target, broken state) in a scrollable popover, and a Show All button jumps the file viewer to the archive root with each link's ancestor folders expanded; symlink rows read SYMLINK in orange in the Kind column</li>
             <li>A shared progress sheet for archive creates and explore saves: a progress bar with the current file name, done/total counter, elapsed time, and Cancel — with a centered spinner fallback for tools that report no per-file output. Explore's Save now reports progress instead of running silently, and a create or save that finishes with tool warnings says so afterwards</li>
         </ul>
         <h3>Changed</h3>
         <ul>
-            <li>`zimZip: Create Archive`'s Explore route no longer copies anything up front: the chosen files are staged as pending additions inside the explore window (nothing touches disk until Save), and the file list is served from a cached scan so expanding large folders stays instant</li>
+            <li>`honeyBundle: Create Archive`'s Explore route no longer copies anything up front: the chosen files are staged as pending additions inside the explore window (nothing touches disk until Save), and the file list is served from a cached scan so expanding large folders stays instant</li>
             <li>7-Zip exit status 1 is now treated as a non-fatal warning instead of a failure — the archive is kept when it verifies, and the warning (e.g. `errno=2` on a symlink) is surfaced after the fact</li>
             <li>7z creates pass `-xr!` exclusion patterns so macOS metadata (`.DS_Store`, `._*` AppleDouble sidecars, `__MACOSX`, `.Spotlight-V100`, `.Trashes`) never lands in the archive</li>
         </ul>
         <h3>Fixed</h3>
         <ul>
             <li>Windows no longer ambush the user with keyboard focus: AppKit auto-promoted the first focusable control the moment any window (or sheet or popover) became key, drawing the accent-colored focus ring with no user action. Every window now clears the first responder when it comes to the foreground — Tab still re-enables focus — while live text editing is whitelisted so the caret survives app switches. The `.focusable(false)` workarounds sprinkled across the welcome, settings, and symlink-popover UI are removed as a result</li>
-            <li>Quick actions missing or stale in Finder after updates: the build script now always runs an unregister pass (`_Scripts/unregister_zimzip_services.sh`) that clears Launch Services registrations for zimZip before the new build registers, so newly added or renamed services appear right away</li>
+            <li>Quick actions missing or stale in Finder after updates: the build script now always runs an unregister pass (`_Scripts/unregister_honeybundle_services.sh`) that clears Launch Services registrations for honeyBundle before the new build registers, so newly added or renamed services appear right away</li>
         </ul>
     ]]></description>
             <pubDate>Wed, 23 Dec 2026 23:00:38 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v1.1.4-beta.01/zimZip-1.1.4-beta.01.dmg" sparkle:version="25" sparkle:shortVersionString="1.1.4-beta.01" sparkle:edSignature="PoRIEUj18DT4cV/wypZ+Drjp/TC5plPbCtQ2LSgoRT1qBp0xkYm9Z/1tA9pcxCg08LSLB+OBzQ5bkP4rz/gBCQ==" length="4460544" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v1.1.4-beta.01/honeyBundle-1.1.4-beta.01.dmg" sparkle:version="25" sparkle:shortVersionString="1.1.4-beta.01" sparkle:edSignature="PoRIEUj18DT4cV/wypZ+Drjp/TC5plPbCtQ2LSgoRT1qBp0xkYm9Z/1tA9pcxCg08LSLB+OBzQ5bkP4rz/gBCQ==" length="4460544" type="application/octet-stream" />
         </item>
         <item>
             <title>Version 1.1.3</title>
-            <link>https://github.com/k0nker/zimzip/releases/tag/v1.1.3</link>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v1.1.3</link>
             <sparkle:version>24</sparkle:version>
             <sparkle:shortVersionString>1.1.3</sparkle:shortVersionString>
 
@@ -51,7 +51,7 @@
             <li>The Tools pane gains a Version column showing each chosen tool's version (the tool's full version line rides along in a hover tooltip), gathered fresh on every re-scan</li>
             <li>Version probes for The Unarchiver, CABextract, and Brotli, and the probe now scans probe output for the line that actually carries a version number — tools that print a copyright line before the version (Info-ZIP zip) resolve correctly, and usage text from tools without a version flag is never mistaken for one</li>
             <li>Hover tooltips carry the full text when the package explorer's identity-card name or a Tools-pane binary path is truncated</li>
-            <li>The welcome window's recent-items filter gains a .pkg pill — the row reads All / Archive / zimPkg / .pkg, so .pkg recents no longer hide under "All"</li>
+            <li>The welcome window's recent-items filter gains a .pkg pill — the row reads All / Archive / honeyPkg / .pkg, so .pkg recents no longer hide under "All"</li>
             <li>The Payload inspector gains a Details section: Modified date, bundle version and build, the minimum macOS version the item or its enclosing bundle requires (from the bundle's plist, falling back to vtool for bare executables), and the entitlement keys the file requests — long values reveal their full text on hover</li>
             <li>Payload tree rows gain Kind, Size, and Date Modified columns beside Mode/Owner, and a Finder-style path bar at the bottom of the hierarchy card shows the current selection</li>
         </ul>
@@ -71,7 +71,7 @@
             <li>The recent-items "Clear" button now asks for confirmation before clearing the recent items list; the files themselves are never touched</li>
             <li>Payload tree folders start collapsed — only the top-level `/` opens by default (filtered views still expand to show their matches)</li>
             <li>Read-only values in the Payload inspector render as plain grey fixed-width text with hover tooltips instead of field wells; wells stay reserved for editable fields when builder mode lands</li>
-            <li>The app icon's cube neon strokes are thicker so the cube's vertices stay legible at small Dock sizes; the .zimpkg document icon and welcome logo regenerate from the same artwork</li>
+            <li>The app icon's cube neon strokes are thicker so the cube's vertices stay legible at small Dock sizes; the .honeypkg document icon and welcome logo regenerate from the same artwork</li>
         </ul>
         <h3>Fixed</h3>
         <ul>
@@ -79,15 +79,15 @@
             <li>The Packages pane's signing-certificate picker no longer stretches past the settings window when a long certificate name is selected; the open menu still shows full names</li>
             <li>A component's General & Metadata pane no longer shows distribution-wide signing, notices, or receipt data — totals, notices, and receipts are scoped to the selected component</li>
             <li>Mach-O slice detection no longer confuses endianness: thin Apple Silicon binaries were misread as "Other" because the swapped-magic branches were reversed, so architecture lists (and anything keyed off them) resolve correctly again</li>
-            <li>The Distribution & UI sidebar row no longer appears for flat packages, which have no distribution layer to describe; it remains available for `.zimpkg` projects</li>
+            <li>The Distribution & UI sidebar row no longer appears for flat packages, which have no distribution layer to describe; it remains available for `.honeypkg` projects</li>
         </ul>
     ]]></description>
             <pubDate>Wed, 23 Dec 2026 05:22:36 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v1.1.3/zimZip-1.1.3.dmg" sparkle:version="24" sparkle:shortVersionString="1.1.3" sparkle:edSignature="vvmKqWc2tRT7Yx2PdT9i4ch+ST1J0Wkma1hjNeHfECOxeI8uBuHCp6U6DOYW22RUuVSuMNrfHj0d/GQMk+NkCQ==" length="4310016" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v1.1.3/honeyBundle-1.1.3.dmg" sparkle:version="24" sparkle:shortVersionString="1.1.3" sparkle:edSignature="vvmKqWc2tRT7Yx2PdT9i4ch+ST1J0Wkma1hjNeHfECOxeI8uBuHCp6U6DOYW22RUuVSuMNrfHj0d/GQMk+NkCQ==" length="4310016" type="application/octet-stream" />
         </item>
         <item>
             <title>Version 1.1.2</title>
-            <link>https://github.com/k0nker/zimzip/releases/tag/v1.1.2</link>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v1.1.2</link>
             <sparkle:version>23</sparkle:version>
             <sparkle:shortVersionString>1.1.2</sparkle:shortVersionString>
 
@@ -110,11 +110,11 @@
         </ul>
     ]]></description>
             <pubDate>Tue, 22 Dec 2026 15:34:27 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v1.1.2/zimZip-1.1.2.dmg" sparkle:version="23" sparkle:shortVersionString="1.1.2" sparkle:edSignature="pPNdPYthXmosMJXHvPkms1Bh9f0BgB/KYbiIT5C2+1k5lUIrBaF1Zn6ZF1J1gSOmJgVjM7C/ffx9rr+0ZVSWBg==" length="6022656" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v1.1.2/honeyBundle-1.1.2.dmg" sparkle:version="23" sparkle:shortVersionString="1.1.2" sparkle:edSignature="pPNdPYthXmosMJXHvPkms1Bh9f0BgB/KYbiIT5C2+1k5lUIrBaF1Zn6ZF1J1gSOmJgVjM7C/ffx9rr+0ZVSWBg==" length="6022656" type="application/octet-stream" />
         </item>
         <item>
             <title>Version 1.1.1</title>
-            <link>https://github.com/k0nker/zimzip/releases/tag/v1.1.1</link>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v1.1.1</link>
             <sparkle:version>22</sparkle:version>
             <sparkle:shortVersionString>1.1.1</sparkle:shortVersionString>
 
@@ -124,19 +124,19 @@
         <ul>
             <li>The Live Installer simulation no longer blows up small background artwork: `tofit` now scales down only images larger than the window and `proportional` covers without ever enlarging — both anchor per `alignment`, matching Installer.app with corner-artwork backgrounds (e.g. BoxDrive, Microsoft Remote Help)</li>
             <li>Welcome, License, Read Me, and Acknowledgements pages that live exclusively inside localized `Resources/<locale>.lproj/` bundles are now resolved against the user's preferred languages (exact locale → base language → region variant → any), so Microsoft-style installers show their real pages in the simulation</li>
-            <li>Exploring a .pkg now opens on the top pane of its sidebar: distribution (product) packages land on Distribution & UI, flat packages on General & Metadata; .zimpkg project editing still opens on General & Metadata</li>
+            <li>Exploring a .pkg now opens on the top pane of its sidebar: distribution (product) packages land on Distribution & UI, flat packages on General & Metadata; .honeypkg project editing still opens on General & Metadata</li>
             <li>The Welcome window stays open when opening other archives or packages if "Show welcome at startup" is enabled — the exception is a cold double-click that auto-extracts, where the extraction session takes over</li>
             <li>Extraction with "Create a folder named after the archive" no longer produces a folder ending in `.app`: the extension is trimmed from the folder name (`Foo.app.tar.bz2` → `Foo`) so the result doesn't masquerade as an app bundle</li>
             <li>Right-clicking a .pkg no longer offers the archive quick actions: the `public.archive`/`public.data` catch-alls were removed from the Extract and Explore service type lists (a .pkg conforms to both, which re-admitted it), and the Quick Action activation rule now excludes installer packages; only Create Archive, Explore Package, and Clone Package remain</li>
-            <li>The "Inspect Package" service is renamed to "zimZip: Explore Package" to match the in-app wording</li>
+            <li>The "Inspect Package" service is renamed to "honeyBundle: Explore Package" to match the in-app wording</li>
         </ul>
     ]]></description>
             <pubDate>Tue, 22 Dec 2026 14:36:20 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v1.1.1/zimZip-1.1.1.dmg" sparkle:version="22" sparkle:shortVersionString="1.1.1" sparkle:edSignature="GVB2O9eL4KRW6keljY2qJxI4yHALxPKfvvH+a4sj4NcqEoSmuyk+03iFsWFjojJ1b4PgAKLT92DOEbwcq5W1Dw==" length="6030336" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v1.1.1/honeyBundle-1.1.1.dmg" sparkle:version="22" sparkle:shortVersionString="1.1.1" sparkle:edSignature="GVB2O9eL4KRW6keljY2qJxI4yHALxPKfvvH+a4sj4NcqEoSmuyk+03iFsWFjojJ1b4PgAKLT92DOEbwcq5W1Dw==" length="6030336" type="application/octet-stream" />
         </item>
         <item>
             <title>Version 1.1.0</title>
-            <link>https://github.com/k0nker/zimzip/releases/tag/v1.1.0</link>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v1.1.0</link>
             <sparkle:version>21</sparkle:version>
             <sparkle:shortVersionString>1.1.0</sparkle:shortVersionString>
 
@@ -149,7 +149,7 @@
             <li>Double-clicking a folder now navigates into it; the disclosure chevron still expands inline as before</li>
             <li>The package window gets a full UI overhaul with sidebar navigation across panes: General, Payload, Scripts, Requirements, Distribution, Signing, and Build</li>
             <li>The Welcome window gets a full redesign: squircle-logo hero with a version pill, ARCHIVES and PACKAGES action cards with tonal icon wells, and a footer launch checkbox</li>
-            <li>Recent Items column on the Welcome window: filter chips (All / zimPkg / Archives), persisted open history that reopens items in their kind's window, and a drop target for archives, .pkg files, and folders</li>
+            <li>Recent Items column on the Welcome window: filter chips (All / honeyPkg / Archives), persisted open history that reopens items in their kind's window, and a drop target for archives, .pkg files, and folders</li>
             <li>Dropping an archive or .pkg file onto the Welcome window now opens it directly</li>
             <li>Keyboard shortcuts for the main actions: ⌘1 Open Archive, ⌘2 New Archive, ⌘3 Open Package Project, ⌘4 New Package Project, ⌘5 Explore Package, ⌘6 Clone Package</li>
             <li>The Live Installer simulation now draws the Distribution's background image across the whole installer window — the way Installer.app does — honoring its `scaling` (`tofit`, `proportional`, or `none`) and `alignment` attributes, and using the `<background-darkAqua>` image in the dark preview</li>
@@ -171,15 +171,15 @@
         <ul>
             <li>The floating Archive Options shelf, the options-shelf toolbar button, the toggle-sidebar toolbar button, and the folder-tree sidebar in the explore window</li>
             <li>Settings → General "Show Archive Options" — archive options now always live in the explore sidebar</li>
-            <li>Archive quick actions (Extract Here, Extract per Settings, Extract To, Explore Archive) no longer apply to .pkg, .zimpkg, and package-project files — Inspect Package and Clone Package remain for packages</li>
+            <li>Archive quick actions (Extract Here, Extract per Settings, Extract To, Explore Archive) no longer apply to .pkg, .honeypkg, and package-project files — Inspect Package and Clone Package remain for packages</li>
         </ul>
     ]]></description>
             <pubDate>Tue, 22 Dec 2026 13:49:27 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v1.1.0/zimZip-1.1.0.dmg" sparkle:version="21" sparkle:shortVersionString="1.1.0" sparkle:edSignature="t+skfeXCM1778XXtw6orqBSx84qrZgQO9bInw7swMRKVzerBFWlaDY3UhTmvCK8XTW6hx1D3yEx0hnYHsAOPAg==" length="6020096" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v1.1.0/honeyBundle-1.1.0.dmg" sparkle:version="21" sparkle:shortVersionString="1.1.0" sparkle:edSignature="t+skfeXCM1778XXtw6orqBSx84qrZgQO9bInw7swMRKVzerBFWlaDY3UhTmvCK8XTW6hx1D3yEx0hnYHsAOPAg==" length="6020096" type="application/octet-stream" />
         </item>
         <item>
             <title>Version 1.1.0-beta.01</title>
-            <link>https://github.com/k0nker/zimzip/releases/tag/v1.1.0-beta.01</link>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v1.1.0-beta.01</link>
             <sparkle:version>20</sparkle:version>
             <sparkle:shortVersionString>1.1.0-beta.01</sparkle:shortVersionString>
             <sparkle:channel>beta</sparkle:channel>
@@ -206,11 +206,11 @@
         </ul>
     ]]></description>
             <pubDate>Tue, 22 Dec 2026 13:40:21 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v1.1.0-beta.01/zimZip-1.1.0-beta.01.dmg" sparkle:version="20" sparkle:shortVersionString="1.1.0-beta.01" sparkle:edSignature="Fpyl5o7dM8Eeek1GEGTd/Aq16I4P3B+Ne5U0CxVLUsjPlt09WDlcMSu2yu7Xz/qwOQfiZwdGRmLfwQw0E5uuDg==" length="6024192" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v1.1.0-beta.01/honeyBundle-1.1.0-beta.01.dmg" sparkle:version="20" sparkle:shortVersionString="1.1.0-beta.01" sparkle:edSignature="Fpyl5o7dM8Eeek1GEGTd/Aq16I4P3B+Ne5U0CxVLUsjPlt09WDlcMSu2yu7Xz/qwOQfiZwdGRmLfwQw0E5uuDg==" length="6024192" type="application/octet-stream" />
         </item>
         <item>
             <title>Version 1.0.0</title>
-            <link>https://github.com/k0nker/zimzip/releases/tag/v1.0.0</link>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v1.0.0</link>
             <sparkle:version>19</sparkle:version>
             <sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>
 
@@ -222,11 +222,11 @@
         </ul>
     ]]></description>
             <pubDate>Mon, 21 Dec 2026 23:18:05 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v1.0.0/zimZip-1.0.0.dmg" sparkle:version="19" sparkle:shortVersionString="1.0.0" sparkle:edSignature="1/+3IbBxcs45uS+Ijbu0Fzbop1i6VBre6bCavhnJl8gX62AYg4K2Bt2yvjul36GlY4oxRVc7nWCG4DjTRvhCCA==" length="4581376" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v1.0.0/honeyBundle-1.0.0.dmg" sparkle:version="19" sparkle:shortVersionString="1.0.0" sparkle:edSignature="1/+3IbBxcs45uS+Ijbu0Fzbop1i6VBre6bCavhnJl8gX62AYg4K2Bt2yvjul36GlY4oxRVc7nWCG4DjTRvhCCA==" length="4581376" type="application/octet-stream" />
         </item>
         <item>
             <title>Version 0.1.0-beta.12</title>
-            <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.12</link>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v0.1.0-beta.12</link>
             <sparkle:version>18</sparkle:version>
             <sparkle:shortVersionString>0.1.0-beta.12</sparkle:shortVersionString>
             <sparkle:channel>beta</sparkle:channel>
@@ -238,11 +238,11 @@
         </ul>
     ]]></description>
             <pubDate>Mon, 21 Dec 2026 23:00:04 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.12/zimZip-0.1.0-beta.12.dmg" sparkle:version="18" sparkle:shortVersionString="0.1.0-beta.12" sparkle:edSignature="jOb+GHKvx1H6+GygC209azMGNRyV0sbCw3X94tPq32CJXra/ahWVzzIf4dnQQpZi/CVDAXrdO/eOZ7n4YexvCA==" length="4584448" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v0.1.0-beta.12/honeyBundle-0.1.0-beta.12.dmg" sparkle:version="18" sparkle:shortVersionString="0.1.0-beta.12" sparkle:edSignature="jOb+GHKvx1H6+GygC209azMGNRyV0sbCw3X94tPq32CJXra/ahWVzzIf4dnQQpZi/CVDAXrdO/eOZ7n4YexvCA==" length="4584448" type="application/octet-stream" />
         </item>
         <item>
             <title>Version 0.1.0-beta.11</title>
-            <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.11</link>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v0.1.0-beta.11</link>
             <sparkle:version>2</sparkle:version>
             <sparkle:shortVersionString>0.1.0-beta.11</sparkle:shortVersionString>
             <sparkle:channel>beta</sparkle:channel>
@@ -258,11 +258,11 @@
         </ul>
         <h3>Changed</h3>
         <ul>
-            <li>**Modify Original** is shown when changes can be applied directly by the selected native tool. **Replace Original** is shown when rebuilding is required and zimZip will atomically replace the original. **Save As** remains available in both cases</li>
+            <li>**Modify Original** is shown when changes can be applied directly by the selected native tool. **Replace Original** is shown when rebuilding is required and honeyBundle will atomically replace the original. **Save As** remains available in both cases</li>
             <li>Archive Options opens as an external attached shelf to the right of the Explore window instead of covering the file list</li>
             <li>RPM handling now uses libarchive as the premier reader; `rpm2cpio` is no longer used</li>
             <li>libarchive writer and reader options now cover verified TAR, CPIO, ZIP, 7z, CPIO compression, ISO-safe boundaries, WIM, SquashFS, Apple Archive, and compression-stream controls</li>
-            <li>The tool search path is now fully manageable from Settings → Tools → `Search paths…`: a single ordered list of directories that zimZip searches for tool binaries (first match wins) and hands to spawned archive tools as their `PATH`, so tools like Apple tar can find Homebrew's `zstd` no matter where it lives</li>
+            <li>The tool search path is now fully manageable from Settings → Tools → `Search paths…`: a single ordered list of directories that honeyBundle searches for tool binaries (first match wins) and hands to spawned archive tools as their `PATH`, so tools like Apple tar can find Homebrew's `zstd` no matter where it lives</li>
             <li>The new Search paths sheet presents the list in a native bordered table with a classic footer of flat + / − / ↑ / ↓ controls: **+** prompts for the new path in a dialog and adds it to the top of the list, **−** removes the selection, **↑/↓** reorder it, and **Reset to defaults** (top-right) re-derives the list from a fresh discovery scan; missing directories are flagged in place with a warning marker</li>
             <li>Previously added custom paths are migrated into the list automatically on first launch</li>
         </ul>
@@ -274,11 +274,11 @@
         </ul>
     ]]></description>
             <pubDate>Mon, 21 Dec 2026 22:52:23 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.11/zimZip-0.1.0-beta.11.dmg" sparkle:version="2" sparkle:shortVersionString="0.1.0-beta.11" sparkle:edSignature="UqKQeRXr9xaJhug3ge3Rs1KXal7ld6snhfmuly87a2mVv4I/pOam0FF93+bMktVOBbfiyREGgtTf8YdOMuUzAg==" length="4582400" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v0.1.0-beta.11/honeyBundle-0.1.0-beta.11.dmg" sparkle:version="2" sparkle:shortVersionString="0.1.0-beta.11" sparkle:edSignature="UqKQeRXr9xaJhug3ge3Rs1KXal7ld6snhfmuly87a2mVv4I/pOam0FF93+bMktVOBbfiyREGgtTf8YdOMuUzAg==" length="4582400" type="application/octet-stream" />
         </item>
         <item>
             <title>Version 0.1.0-beta.10</title>
-            <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.10</link>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v0.1.0-beta.10</link>
             <sparkle:version>16</sparkle:version>
             <sparkle:shortVersionString>0.1.0-beta.10</sparkle:shortVersionString>
             <sparkle:channel>beta</sparkle:channel>
@@ -286,22 +286,22 @@
         <h2>What's New in v0.1.0-beta.10</h2>
         <h3>Changed</h3>
         <ul>
-            <li>Quick launches (double-click extraction, "Extract Here" quick action) now decide whether to auto-quit when the job starts instead of when it finishes: a job that launched zimZip closes the app when done no matter how long a password prompt or extraction took, as long as no windows of the user's own are open (the welcome window and the job's own extraction window don't count)</li>
+            <li>Quick launches (double-click extraction, "Extract Here" quick action) now decide whether to auto-quit when the job starts instead of when it finishes: a job that launched honeyBundle closes the app when done no matter how long a password prompt or extraction took, as long as no windows of the user's own are open (the welcome window and the job's own extraction window don't count)</li>
         </ul>
         <h3>Fixed</h3>
         <ul>
-            <li>Double-clicking (or quick-action extracting) a password-protected archive now prompts for the password before extracting instead of silently opening the app; a wrong password prompts again instead of leaving zimZip sitting in the foreground. Also fixed a cold-launch race where zimZip quit a moment after opening — before the prompt or extraction could run — because the welcome window it just closed was its only window</li>
+            <li>Double-clicking (or quick-action extracting) a password-protected archive now prompts for the password before extracting instead of silently opening the app; a wrong password prompts again instead of leaving honeyBundle sitting in the foreground. Also fixed a cold-launch race where honeyBundle quit a moment after opening — before the prompt or extraction could run — because the welcome window it just closed was its only window</li>
             <li>Saving changes to an encrypted 7z archive no longer fails with "Break signaled": the archive's password is now passed to 7-Zip when unpacking for a rebuild or editing in place, and a rebuilt archive encrypted with a new password is verified with that password</li>
             <li>Opening an archive whose file contents are encrypted (not just its headers) now asks for the password up front, so extraction and saving work on the first try instead of failing later with no password on file</li>
             <li>Saving over an encrypted archive after changing its password no longer fails on the next save with "Data Error in encrypted file. Wrong password?": the archive's remembered password is updated after a rebuild-save, and a save that fails on a wrong password now prompts to try another one instead of failing outright</li>
         </ul>
     ]]></description>
             <pubDate>Mon, 21 Dec 2026 11:04:05 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.10/zimZip-0.1.0-beta.10.dmg" sparkle:version="16" sparkle:shortVersionString="0.1.0-beta.10" sparkle:edSignature="HUcmh23M2YODtKpDI8uMsBdEDoZ4HmQbILnwkODdZHKFJt19OWi+1HRyaVtwxahNFWPre6mZ1cA7utcWqITADQ==" length="4895232" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v0.1.0-beta.10/honeyBundle-0.1.0-beta.10.dmg" sparkle:version="16" sparkle:shortVersionString="0.1.0-beta.10" sparkle:edSignature="HUcmh23M2YODtKpDI8uMsBdEDoZ4HmQbILnwkODdZHKFJt19OWi+1HRyaVtwxahNFWPre6mZ1cA7utcWqITADQ==" length="4895232" type="application/octet-stream" />
         </item>
         <item>
             <title>Version 0.1.0-beta.9</title>
-            <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.9</link>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v0.1.0-beta.9</link>
             <sparkle:version>15</sparkle:version>
             <sparkle:shortVersionString>0.1.0-beta.9</sparkle:shortVersionString>
             <sparkle:channel>beta</sparkle:channel>
@@ -310,21 +310,21 @@
         <h3>Changed</h3>
         <ul>
             <li>Extraction is now staged: archives extract to a private temporary folder first and are moved into place only after a clean extraction, so cancelling (or a failed extraction) leaves the destination completely untouched. Overwrite/Skip/Rename/Ask choices are applied at the move step, and "Ask" now reliably presents Replace / Keep Existing / Cancel instead of failing silently</li>
-            <li>Automatic update checks follow the standard daily schedule: zimZip checks on launch when more than 24 hours have passed since the last check (manual or automatic), and at most once per day while running</li>
+            <li>Automatic update checks follow the standard daily schedule: honeyBundle checks on launch when more than 24 hours have passed since the last check (manual or automatic), and at most once per day while running</li>
         </ul>
         <h3>Added</h3>
         <ul>
-            <li>Container formats join the unified Archive flow — ISO, Apple Archive (.aar), WIM, SquashFS, CPIO, and AR/deb archives can now be created from the welcome window and the "zimZip: Create Archive" quick action, listed, and explored like any other archive</li>
+            <li>Container formats join the unified Archive flow — ISO, Apple Archive (.aar), WIM, SquashFS, CPIO, and AR/deb archives can now be created from the welcome window and the "honeyBundle: Create Archive" quick action, listed, and explored like any other archive</li>
             <li>CAB containers remain read-only for now: the installed 7-Zip build cannot write CAB files</li>
-            <li>Pre-flight disk-space check before extraction: zimZip estimates the uncompressed size per destination volume and warns (Cancel or Continue) when the extraction would leave less than 5 GB free, using the purgeable-aware capacity figure macOS uses</li>
+            <li>Pre-flight disk-space check before extraction: honeyBundle estimates the uncompressed size per destination volume and warns (Cancel or Continue) when the extraction would leave less than 5 GB free, using the purgeable-aware capacity figure macOS uses</li>
         </ul>
     ]]></description>
             <pubDate>Mon, 21 Dec 2026 09:32:50 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.9/zimZip-0.1.0-beta.9.dmg" sparkle:version="15" sparkle:shortVersionString="0.1.0-beta.9" sparkle:edSignature="HYjqwXMLoV12mKzJJi6rDcWStluP7iE55opIszdAEwYvIqKDZuerWtzsHpU06jXcn0EKgNYYZIWb4dl7dRuGCw==" length="4890624" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v0.1.0-beta.9/honeyBundle-0.1.0-beta.9.dmg" sparkle:version="15" sparkle:shortVersionString="0.1.0-beta.9" sparkle:edSignature="HYjqwXMLoV12mKzJJi6rDcWStluP7iE55opIszdAEwYvIqKDZuerWtzsHpU06jXcn0EKgNYYZIWb4dl7dRuGCw==" length="4890624" type="application/octet-stream" />
         </item>
         <item>
             <title>Version 0.1.0-beta.8</title>
-            <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.8</link>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v0.1.0-beta.8</link>
             <sparkle:version>14</sparkle:version>
             <sparkle:shortVersionString>0.1.0-beta.8</sparkle:shortVersionString>
             <sparkle:channel>beta</sparkle:channel>
@@ -334,15 +334,15 @@
         <ul>
             <li>New Archive Builder view updated to ask for type of archive to created.</li>
             <li>Archives that support passwords are now checked to see if they are encrypted and require a password to explore/extract any files.</li>
-            <li>"Add to Archive" Finder quick action renamed to "zimZip: Create Archive"; it now opens the same create-new-archive sheet as the welcome window (with the selected items listed and pre-staged) instead of a separate picker window</li>
+            <li>"Add to Archive" Finder quick action renamed to "honeyBundle: Create Archive"; it now opens the same create-new-archive sheet as the welcome window (with the selected items listed and pre-staged) instead of a separate picker window</li>
         </ul>
     ]]></description>
             <pubDate>Mon, 21 Dec 2026 07:40:12 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.8/zimZip-0.1.0-beta.8.dmg" sparkle:version="14" sparkle:shortVersionString="0.1.0-beta.8" sparkle:edSignature="9zsjrPqqeOQdIcj6QB9oHEin08/3J8JgNOGmhQTlvfUNlyfKTls05t5R3Z5/TjOhHBThsbrDJLox2/9XYwvuBQ==" length="4798464" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v0.1.0-beta.8/honeyBundle-0.1.0-beta.8.dmg" sparkle:version="14" sparkle:shortVersionString="0.1.0-beta.8" sparkle:edSignature="9zsjrPqqeOQdIcj6QB9oHEin08/3J8JgNOGmhQTlvfUNlyfKTls05t5R3Z5/TjOhHBThsbrDJLox2/9XYwvuBQ==" length="4798464" type="application/octet-stream" />
         </item>
         <item>
             <title>Version 0.1.0-beta.7</title>
-            <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.7</link>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v0.1.0-beta.7</link>
             <sparkle:version>13</sparkle:version>
             <sparkle:shortVersionString>0.1.0-beta.7</sparkle:shortVersionString>
             <sparkle:channel>beta</sparkle:channel>
@@ -351,16 +351,16 @@
         <h3>Added</h3>
         <ul>
             <li>New Archive builder flow: pick a format and tool, stage adds/removes/renames/folders, set options, then save to build the archive where you choose</li>
-            <li>Settings → Behavior → "Strip macOS Specific Files" (default on): removes .DS_Store, AppleDouble ._* sidecars, __MACOSX, .Spotlight-V100, .Trashes and similar junk from archives zimZip builds or saves</li>
+            <li>Settings → Behavior → "Strip macOS Specific Files" (default on): removes .DS_Store, AppleDouble ._* sidecars, __MACOSX, .Spotlight-V100, .Trashes and similar junk from archives honeyBundle builds or saves</li>
             <li>"Add to Archive" Finder quick action: pick an archive type, choose where to save, and the New Archive builder opens with the selected files pre-staged</li>
         </ul>
     ]]></description>
             <pubDate>Mon, 21 Dec 2026 06:43:23 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.7/zimZip-0.1.0-beta.7.dmg" sparkle:version="13" sparkle:shortVersionString="0.1.0-beta.7" sparkle:edSignature="YMkX8DElqeNUaOuHAt6Nifa/xXbjUxhFEBwUfwd6LqK5LLu7SJcnnvXyDFmUol1T2Kx3v+7qTq3LdZTd/sDLCQ==" length="4770304" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v0.1.0-beta.7/honeyBundle-0.1.0-beta.7.dmg" sparkle:version="13" sparkle:shortVersionString="0.1.0-beta.7" sparkle:edSignature="YMkX8DElqeNUaOuHAt6Nifa/xXbjUxhFEBwUfwd6LqK5LLu7SJcnnvXyDFmUol1T2Kx3v+7qTq3LdZTd/sDLCQ==" length="4770304" type="application/octet-stream" />
         </item>
         <item>
             <title>Version 0.1.0-beta.6</title>
-            <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.6</link>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v0.1.0-beta.6</link>
             <sparkle:version>12</sparkle:version>
             <sparkle:shortVersionString>0.1.0-beta.6</sparkle:shortVersionString>
             <sparkle:channel>beta</sparkle:channel>
@@ -377,11 +377,11 @@
         </ul>
     ]]></description>
             <pubDate>Mon, 21 Dec 2026 06:10:04 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.6/zimZip-0.1.0-beta.6.dmg" sparkle:version="12" sparkle:shortVersionString="0.1.0-beta.6" sparkle:edSignature="6/JIEk4nMwz7Q5NnA1DFchxo6rsOdZr/oQLMpKBY9X03tuTXOvUlVSFpJg5wDvkwj9YPmFS1U8fo66gxt36VBQ==" length="4732928" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v0.1.0-beta.6/honeyBundle-0.1.0-beta.6.dmg" sparkle:version="12" sparkle:shortVersionString="0.1.0-beta.6" sparkle:edSignature="6/JIEk4nMwz7Q5NnA1DFchxo6rsOdZr/oQLMpKBY9X03tuTXOvUlVSFpJg5wDvkwj9YPmFS1U8fo66gxt36VBQ==" length="4732928" type="application/octet-stream" />
         </item>
         <item>
             <title>Version 0.1.0-beta.5</title>
-            <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.5</link>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v0.1.0-beta.5</link>
             <sparkle:version>11</sparkle:version>
             <sparkle:shortVersionString>0.1.0-beta.5</sparkle:shortVersionString>
             <sparkle:channel>beta</sparkle:channel>
@@ -393,11 +393,11 @@
         </ul>
     ]]></description>
             <pubDate>Mon, 21 Dec 2026 04:12:03 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.5/zimZip-0.1.0-beta.5.dmg" sparkle:version="11" sparkle:shortVersionString="0.1.0-beta.5" sparkle:edSignature="kQwO681P0A0YigM7HVIBaI/6G2Hs9Hcg3yR5iUIzbaZyjtjpNKfJII6SiCqa9CRFU/hC3bdrYPxdzFUO6k1jDA==" length="4582912" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v0.1.0-beta.5/honeyBundle-0.1.0-beta.5.dmg" sparkle:version="11" sparkle:shortVersionString="0.1.0-beta.5" sparkle:edSignature="kQwO681P0A0YigM7HVIBaI/6G2Hs9Hcg3yR5iUIzbaZyjtjpNKfJII6SiCqa9CRFU/hC3bdrYPxdzFUO6k1jDA==" length="4582912" type="application/octet-stream" />
         </item>
         <item>
             <title>Version 0.1.0-beta.4</title>
-            <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.4</link>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v0.1.0-beta.4</link>
             <sparkle:version>10</sparkle:version>
             <sparkle:shortVersionString>0.1.0-beta.4</sparkle:shortVersionString>
             <sparkle:channel>beta</sparkle:channel>
@@ -409,11 +409,11 @@
         </ul>
     ]]></description>
             <pubDate>Mon, 21 Dec 2026 04:10:27 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.4/zimZip-0.1.0-beta.4.dmg" sparkle:version="10" sparkle:shortVersionString="0.1.0-beta.4" sparkle:edSignature="ChEDMPwA2m9YS9qpdIi8RaCLJZVmqPYn6Is4Mvr+oG0b6HnVAMI844uS1QoS9IaRnjI1ZkfvXjmoCA8nGYpsCw==" length="4582400" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v0.1.0-beta.4/honeyBundle-0.1.0-beta.4.dmg" sparkle:version="10" sparkle:shortVersionString="0.1.0-beta.4" sparkle:edSignature="ChEDMPwA2m9YS9qpdIi8RaCLJZVmqPYn6Is4Mvr+oG0b6HnVAMI844uS1QoS9IaRnjI1ZkfvXjmoCA8nGYpsCw==" length="4582400" type="application/octet-stream" />
         </item>
         <item>
             <title>Version 0.1.0-beta.3</title>
-            <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.3</link>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v0.1.0-beta.3</link>
             <sparkle:version>9</sparkle:version>
             <sparkle:shortVersionString>0.1.0-beta.3</sparkle:shortVersionString>
             <sparkle:channel>beta</sparkle:channel>
@@ -425,11 +425,11 @@
         </ul>
     ]]></description>
             <pubDate>Mon, 21 Dec 2026 04:02:25 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.3/zimZip-0.1.0-beta.3.dmg" sparkle:version="9" sparkle:shortVersionString="0.1.0-beta.3" sparkle:edSignature="nZ76IEuxTCyovhZ0hXCRrFYuCroU+lJXpV3E2wpzr4bdnRz9AM8YISMZZ+b6q0a0ROnu5X1x8fYKezVbPduODQ==" length="4582912" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v0.1.0-beta.3/honeyBundle-0.1.0-beta.3.dmg" sparkle:version="9" sparkle:shortVersionString="0.1.0-beta.3" sparkle:edSignature="nZ76IEuxTCyovhZ0hXCRrFYuCroU+lJXpV3E2wpzr4bdnRz9AM8YISMZZ+b6q0a0ROnu5X1x8fYKezVbPduODQ==" length="4582912" type="application/octet-stream" />
         </item>
         <item>
             <title>Version 0.1.0-beta.2</title>
-            <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.2</link>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v0.1.0-beta.2</link>
             <sparkle:version>8</sparkle:version>
             <sparkle:shortVersionString>0.1.0-beta.2</sparkle:shortVersionString>
             <sparkle:channel>beta</sparkle:channel>
@@ -441,11 +441,11 @@
         </ul>
     ]]></description>
             <pubDate>Mon, 21 Dec 2026 03:57:11 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.2/zimZip-0.1.0-beta.2.dmg" sparkle:version="8" sparkle:shortVersionString="0.1.0-beta.2" sparkle:edSignature="3W2h7yFkmoJnFMcJpeAh74ox8E1INUuD4t+GgvaNRv7vKFSqp1dlfEP4dfHD1Qr4BqDBTz/ItJ99QoW+ZpM2CA==" length="4581888" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v0.1.0-beta.2/honeyBundle-0.1.0-beta.2.dmg" sparkle:version="8" sparkle:shortVersionString="0.1.0-beta.2" sparkle:edSignature="3W2h7yFkmoJnFMcJpeAh74ox8E1INUuD4t+GgvaNRv7vKFSqp1dlfEP4dfHD1Qr4BqDBTz/ItJ99QoW+ZpM2CA==" length="4581888" type="application/octet-stream" />
         </item>
         <item>
             <title>Version 0.1.0-beta.1</title>
-            <link>https://github.com/k0nker/zimzip/releases/tag/v0.1.0-beta.1</link>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v0.1.0-beta.1</link>
             <sparkle:version>4</sparkle:version>
             <sparkle:shortVersionString>0.1.0-beta.1</sparkle:shortVersionString>
             <sparkle:channel>beta</sparkle:channel>
@@ -455,10 +455,10 @@
         <ul>
             <li>Explore any supported archive in a native window: folder tree sidebar, Finder-style expandable file list, and archive metadata</li>
             <li>Extract dialog with format, destination, and folder-structure options</li>
-            <li>Create, edit, and inspect `.zimpkg` package projects, including cloning a package from an existing one</li>
+            <li>Create, edit, and inspect `.honeypkg` package projects, including cloning a package from an existing one</li>
             <li>Finder Quick Action services: Extract here, Extract to..., Explore archive (and Explore Package / Clone Package for packages)</li>
             <li>Welcome screen with separate Archive and Package sections for opening or creating projects</li>
-            <li>Settings for double-click behavior (open in zimZip vs. extract) with a preferred extract location and folder-wrapping choice</li>
+            <li>Settings for double-click behavior (open in honeyBundle vs. extract) with a preferred extract location and folder-wrapping choice</li>
             <li>Automatic detection of archive tools on the system (7z via Homebrew and built-in macOS binaries), with guidance when 7z is missing</li>
             <li>Build script automation: one script builds, signs, notarizes, installs to /Applications, creates the DMG, signs the Sparkle update, and updates appcast.xml; `--dev` mode for quick local testing</li>
             <li>Drag and drop archive files onto the welcome window to explore them</li>
@@ -480,11 +480,11 @@
         </ul>
     ]]></description>
             <pubDate>Mon, 21 Dec 2026 03:53:13 +0000</pubDate>
-            <enclosure url="https://github.com/k0nker/zimzip/releases/download/v0.1.0-beta.1/zimZip-0.1.0-beta.1.dmg" sparkle:version="4" sparkle:shortVersionString="0.1.0-beta.1" sparkle:edSignature="oweFZ3aqg5iBedENiuq8Z0VDDXjlrm9SH3dbQdFJw+4WRhzCTbQFNS90RNtnvKMaP7LL5KfR1PV6ZQ/S8bZbCg==" length="4588032" type="application/octet-stream" />
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v0.1.0-beta.1/honeyBundle-0.1.0-beta.1.dmg" sparkle:version="4" sparkle:shortVersionString="0.1.0-beta.1" sparkle:edSignature="oweFZ3aqg5iBedENiuq8Z0VDDXjlrm9SH3dbQdFJw+4WRhzCTbQFNS90RNtnvKMaP7LL5KfR1PV6ZQ/S8bZbCg==" length="4588032" type="application/octet-stream" />
         </item>
-        <title>zimZip Changelog</title>
-        <link>https://raw.githubusercontent.com/k0nker/zimzip/main/appcast.xml</link>
-        <description>Most recent changes to zimZip</description>
+        <title>honeyBundle Changelog</title>
+        <link>https://raw.githubusercontent.com/k0nker/honeybundle/main/appcast.xml</link>
+        <description>Most recent changes to honeyBundle</description>
         <language>en</language>
     </channel>
 </rss>

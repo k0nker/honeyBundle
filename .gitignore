@@ -3,7 +3,7 @@ _NonRepoFiles
 .vscode
 build
 */.build
-zimZipKit/.build/
+honeyBundleKit/.build/
 AGENTS.md
 build*
 __pycache__
@@ -11,5 +11,5 @@ xcuserdata/
 *.xcuserstate
 .swiftpm/
 _Icons/Images/Test/
-zimZip.xcodeproj/-Xcc/
+honeyBundle.xcodeproj/-Xcc/
 .githooks/

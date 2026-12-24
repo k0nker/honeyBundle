@@ -1,8 +1,8 @@
 <div align="center">
 
-  <img src="docs/screenshots/welcome_composite_preview.png" alt="zimZip logo" width="160" />
+  <img src="docs/screenshots/welcome_composite_preview.png" alt="honeyBundle logo" width="160" />
 
-  <h1>zimZip</h1>
+  <h1>honeyBundle</h1>
 
   <p>
     <strong>A native macOS archive explorer and package inspector.</strong><br />
@@ -14,8 +14,8 @@
     <a href="#installation">
       <img src="https://img.shields.io/badge/macOS-26%2B-blue" alt="macOS 26.0+" />
     </a>
-    <a href="https://github.com/k0nker/zimzip/releases">
-      <img src="https://img.shields.io/github/v/release/k0nker/zimzip" alt="Latest release" />
+    <a href="https://github.com/k0nker/honeybundle/releases">
+      <img src="https://img.shields.io/github/v/release/k0nker/honeybundle" alt="Latest release" />
     </a>
     <a href="LICENSE">
       <img src="https://img.shields.io/badge/license-GPL--3.0-green" alt="License: GPL-3.0" />
@@ -26,7 +26,7 @@
   </p>
 
   <p>
-    <a href="#why-zimzip">Features</a> •
+    <a href="#why-honeybundle">Features</a> •
     <a href="#interface-tour">Interface Tour</a> •
     <a href="#settings">Settings</a> •
     <a href="#package-explorer">Packages</a> •
@@ -36,25 +36,25 @@
 
   <br />
 
-  <img src="docs/screenshots/welcome.png" alt="zimZip welcome window" width="840" />
+  <img src="docs/screenshots/welcome.png" alt="honeyBundle welcome window" width="840" />
 
 </div>
 
 ---
 
 > [!NOTE]
-> **zimZip ships no archive or package binaries.** For reading archives,
-> containers, and installer packages, zimZip leans on Apple's own system
+> **honeyBundle ships no archive or package binaries.** For reading archives,
+> containers, and installer packages, honeyBundle leans on Apple's own system
 > tooling (`pkgutil`, `xar`, `ditto`, …) first, and detects third-party tools
 > (7-Zip, The Unarchiver, libarchive, …) that **you install independently** —
 > nothing external is bundled. See the [Tools](#settings) settings pane to see
-> what zimZip found on your system.
+> what honeyBundle found on your system.
 
-## Why zimZip?
+## Why honeyBundle?
 
 macOS users and MacAdmins juggle a pile of separate tools — an archiver here,
 a package inspector there, and a handful of Terminal commands for everything
-else. **zimZip** brings the everyday archive and installer-package workflows
+else. **honeyBundle** brings the everyday archive and installer-package workflows
 together in a native SwiftUI + AppKit app that leans on Apple's own toolchain
 first.
 
@@ -137,18 +137,18 @@ first.
 
 ### Archives pane
 
-The Archives pane controls everything about how zimZip handles extraction:
+The Archives pane controls everything about how honeyBundle handles extraction:
 
-- **Hide Welcome** — skip the welcome window on launch when zimZip is the
+- **Hide Welcome** — skip the welcome window on launch when honeyBundle is the
   default handler for the formats it owns
 - **Extraction details** — show the extraction progress sheet with per-file
   details during extraction
 - **Double-click** — what happens when you double-click an archive: open it in
-  the zimZip explorer (default), or extract it straight to the preferred
+  the honeyBundle explorer (default), or extract it straight to the preferred
   location
 - **Extract to** — where extractions land: next to the archive itself
   (default), or a specific folder of your choosing, stored as a
-  security-scoped bookmark so zimZip can always reach it
+  security-scoped bookmark so honeyBundle can always reach it
 - **Extract folder** — how contents are laid out inside the destination:
   create a folder named after the archive (default, which prevents file soup),
   or extract as-is directly into the destination
@@ -160,18 +160,18 @@ The Archives pane controls everything about how zimZip handles extraction:
 
 ## Package Explorer
 
-zimZip opens `.pkg` installers — both flat packages and distribution
+honeyBundle opens `.pkg` installers — both flat packages and distribution
 packages — in a dedicated Package Explorer window with a sidebar that adapts
 to what the package actually contains.
 
-| Category | What zimZip reads |
+| Category | What honeyBundle reads |
 | :--- | :--- |
 | **Flat packages** | Payload & BOM, scripts, requirements, entitlements (read from each executable's code signature via `codesign`), signature state, and install receipts |
 | **Distribution packages** | Everything above per component, plus the product layer: title, imagery, license, choices, hidden components, and product-wide requirements |
-| **`.zimpkg` projects** | Opened in the same window as editable projects; the `Clone Package` Finder service turns any inspected `.pkg` into a new project |
+| **`.honeypkg` projects** | Opened in the same window as editable projects; the `Clone Package` Finder service turns any inspected `.pkg` into a new project |
 
 Opened `.pkg` files are always read-only — exploration first, editing comes
-through `.zimpkg` projects.
+through `.honeypkg` projects.
 
 ---
 
@@ -185,36 +185,36 @@ through `.zimpkg` projects.
 | **Compression streams** | gzip, bzip2, xz/lzma, zstandard, and Brotli |
 | **Read-only fallback** | Proprietary or non-writable formats can still be listed and extracted where a supported binary provides that capability |
 
-Apple disk-image and installer formats remain openable in zimZip for
-exploration, but zimZip does not claim them as its default Finder handler.
+Apple disk-image and installer formats remain openable in honeyBundle for
+exploration, but honeyBundle does not claim them as its default Finder handler.
 
 ---
 
 ## Finder Services
 
-zimZip adds native Finder services for:
+honeyBundle adds native Finder services for:
 
 - `Extract Here` — extract into the folder containing the archive
 - `Extract per settings` — extract using the saved location and layout
 - `Extract to…` — choose a destination folder one time
 - `Create Archive` — create a new archive containing the selected items
-- `Explore Archive` — open the selected archive in the zimZip explorer
+- `Explore Archive` — open the selected archive in the honeyBundle explorer
 - `Explore Package` — inspect a macOS installer package read-only
-- `Clone Package` — clone a macOS installer package into a new `.zimpkg` project
+- `Clone Package` — clone a macOS installer package into a new `.honeypkg` project
 
 ---
 
 ## Installation
 
 1. Download the latest notarized release from the
-   [**Releases page**](https://github.com/k0nker/zimzip/releases/latest).
-2. Drag **zimZip.app** into your `/Applications` folder.
+   [**Releases page**](https://github.com/k0nker/honeybundle/releases/latest).
+2. Drag **honeyBundle.app** into your `/Applications` folder.
 
 ### Optional: external tools
 
-zimZip works out of the box with the Apple-provided binaries already on your
+honeyBundle works out of the box with the Apple-provided binaries already on your
 Mac. For formats that need them (7-Zip, The Unarchiver, libarchive, and
-friends), zimZip detects tools installed on your system and shows each
+friends), honeyBundle detects tools installed on your system and shows each
 format's tool, version, and capability in the **Tools** settings pane. Nothing
 external is bundled.
 
@@ -223,12 +223,12 @@ external is bundled.
 ## Building from Source
 
 ```bash
-git clone https://github.com/k0nker/zimzip.git
-cd zimzip
-open zimZip.xcodeproj
+git clone https://github.com/k0nker/honeybundle.git
+cd honeybundle
+open honeyBundle.xcodeproj
 ```
 
-1. Select the **zimZip** scheme in Xcode.
+1. Select the **honeyBundle** scheme in Xcode.
 2. Update the **Development Team** under *Signing & Capabilities* to your own
    Apple Developer team.
 3. Press **⌘R** to build and run.
@@ -236,11 +236,11 @@ open zimZip.xcodeproj
 ---
 
 > [!NOTE]
-> **Disclaimer.** The creation of zimZip was assisted by Qwen4.
+> **Disclaimer.** The creation of honeyBundle was assisted by Qwen4.
 
 ## Credits
 
-zimZip does not bundle the external command-line tools listed below. They are
+honeyBundle does not bundle the external command-line tools listed below. They are
 detected on the user's system and invoked with the permissions and installation
 method the user chose. We are grateful to their maintainers and contributors.
 

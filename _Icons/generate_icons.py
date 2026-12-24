@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""zimZip icon pipeline: renders app assets from the base SVGs in _Icons/.
+"""honeyBundle icon pipeline: renders app assets from the base SVGs in _Icons/.
 
 Usage:
     python3 _Icons/generate_icons.py [flags]
 
 Flags:
-    --app-icon      Copy icon_app.svg into zimZipApp/AppIcon.icon/Assets/
+    --app-icon      Copy icon_app.svg into honeyBundleApp/AppIcon.icon/Assets/
                     (the Icon Composer bundle consumes the SVG directly).
-    --zimpkg        Composite icon_zimpkg_base.svg + icon_app.svg and render
-                    zimZipApp/Resources/ZimZipPkg.pdf.
+    --honeypkg        Composite icon_honeypkg_base.svg + icon_app.svg and render
+                    honeyBundleApp/Resources/HoneyBundlePkg.pdf.
     --welcome       Composite icon_welcome_base.svg + icon_app.svg and render
-                    zimZipApp/Resources/ZimZipWelcomeLogo.pdf.
-    --docs          Render every document-icon PDF into zimZipApp/Resources/
+                    honeyBundleApp/Resources/HoneyBundleWelcomeLogo.pdf.
+    --docs          Render every document-icon PDF into honeyBundleApp/Resources/
                     (archive base + one per _Icons/Images template).
     --generate EXT [EXT ...]
                     Author new document-icon templates (+ preview PNGs) in
@@ -42,12 +42,12 @@ from pathlib import Path
 ICONS_DIR = Path(__file__).resolve().parent          # _Icons/
 IMAGES_DIR = ICONS_DIR / "Images"
 ROOT = ICONS_DIR.parent                              # repo root
-RES = ROOT / "zimZipApp" / "Resources"
-APP_ICON_BUNDLE_ASSETS = ROOT / "zimZipApp" / "AppIcon.icon" / "Assets"
+RES = ROOT / "honeyBundleApp" / "Resources"
+APP_ICON_BUNDLE_ASSETS = ROOT / "honeyBundleApp" / "AppIcon.icon" / "Assets"
 
 APP_ICON_SVG = ICONS_DIR / "icon_app.svg"
 ARCHIVE_BASE_SVG = ICONS_DIR / "icon_archive_base.svg"
-ZIMPKG_BASE_SVG = ICONS_DIR / "icon_zimpkg_base.svg"
+ZIMPKG_BASE_SVG = ICONS_DIR / "icon_honeypkg_base.svg"
 WELCOME_BASE_SVG = ICONS_DIR / "icon_welcome_base.svg"
 TEMPLATE = IMAGES_DIR / "tar_zst_left_extension.svg"
 
@@ -56,7 +56,7 @@ TEMPLATE = IMAGES_DIR / "tar_zst_left_extension.svg"
 # it natively (fully vector). All base files carry unique id prefixes (app-,
 # zpkg-, welc-, arch-) so nesting never collides.
 
-# .zimpkg: cube centered at (498, 540) in the base's user space, scaled so
+# .honeypkg: cube centered at (498, 540) in the base's user space, scaled so
 # its 512-unit canvas becomes 675.84 units (matches the historic composite).
 ZIMPKG_CUBE_CENTER = (498.0, 540.0)
 ZIMPKG_CUBE_SCALE = 1.32
@@ -170,8 +170,8 @@ def render_doc_icon(svg: Path, out: Path) -> None:
 
 def doc_pdf_name(stem: str) -> str:
     if stem == "icon_file_7z":
-        return "ZimZip7zFile"  # historical name, not ZimZipIconFile7zFile
-    return "ZimZip" + "".join(p.capitalize() for p in stem.split("_")) + "File"
+        return "HoneyBundle7zFile"  # historical name, not HoneyBundleIconFile7zFile
+    return "HoneyBundle" + "".join(p.capitalize() for p in stem.split("_")) + "File"
 
 
 # --- Test run (--test) ---------------------------------------------------------
@@ -188,9 +188,9 @@ def job_test() -> None:
     # Composites.
     size = 512 * ZIMPKG_CUBE_SCALE
     cx, cy = ZIMPKG_CUBE_CENTER
-    zimpkg_svg = TEST_DIR / "zimpkg_composite.svg"
-    compose(ZIMPKG_BASE_SVG, cx - size / 2, cy - size / 2, size, zimpkg_svg)
-    render_preview(zimpkg_svg, TEST_DIR / "zimpkg_composite_preview.png")
+    honeypkg_svg = TEST_DIR / "honeypkg_composite.svg"
+    compose(ZIMPKG_BASE_SVG, cx - size / 2, cy - size / 2, size, honeypkg_svg)
+    render_preview(honeypkg_svg, TEST_DIR / "honeypkg_composite_preview.png")
 
     size = 512 * WELCOME_APP_SCALE
     off = (512 - size) / 2
@@ -199,7 +199,7 @@ def job_test() -> None:
     render_preview(welcome_svg, TEST_DIR / "welcome_composite_preview.png")
 
     # One preview PNG per document icon, named after the PDF it would deploy.
-    render_preview(ARCHIVE_BASE_SVG, TEST_DIR / "ZimZipArchiveFile_preview.png")
+    render_preview(ARCHIVE_BASE_SVG, TEST_DIR / "HoneyBundleArchiveFile_preview.png")
     for svg in sorted(IMAGES_DIR.glob("*_left_extension.svg")):
         stem = svg.name[: -len("_left_extension.svg")]
         if stem == "sample_zip":
@@ -217,14 +217,14 @@ def job_app_icon() -> None:
     print("App icon: copied icon_app.svg into AppIcon.icon/Assets/")
 
 
-def job_zimpkg() -> None:
-    composite = IMAGES_DIR / "zimpkg_composite.svg"
+def job_honeypkg() -> None:
+    composite = IMAGES_DIR / "honeypkg_composite.svg"
     size = 512 * ZIMPKG_CUBE_SCALE
     cx, cy = ZIMPKG_CUBE_CENTER
     compose(ZIMPKG_BASE_SVG, cx - size / 2, cy - size / 2, size, composite)
-    render_preview(composite, IMAGES_DIR / "zimpkg_composite_preview.png")
-    render_doc_icon(composite, RES / "ZimZipPkg.pdf")
-    print(".zimpkg icon: composited + rendered")
+    render_preview(composite, IMAGES_DIR / "honeypkg_composite_preview.png")
+    render_doc_icon(composite, RES / "HoneyBundlePkg.pdf")
+    print(".honeypkg icon: composited + rendered")
 
 
 def job_welcome() -> None:
@@ -234,14 +234,14 @@ def job_welcome() -> None:
     compose(WELCOME_BASE_SVG, off, off, size, composite)
     render_preview(composite, IMAGES_DIR / "welcome_composite_preview.png")
     run(["rsvg-convert", "-f", "pdf", "-w", "1024", "-h", "1024",
-         str(composite), "-o", str(RES / "ZimZipWelcomeLogo.pdf")])
+         str(composite), "-o", str(RES / "HoneyBundleWelcomeLogo.pdf")])
     print("Welcome logo: composited + rendered")
 
 
 def job_docs() -> None:
     RES.mkdir(parents=True, exist_ok=True)
     print("Rendering document icons (square pages, Apple geometry):")
-    render_doc_icon(ARCHIVE_BASE_SVG, RES / "ZimZipArchiveFile.pdf")
+    render_doc_icon(ARCHIVE_BASE_SVG, RES / "HoneyBundleArchiveFile.pdf")
     for svg in sorted(IMAGES_DIR.glob("*_left_extension.svg")):
         stem = svg.name[: -len("_left_extension.svg")]
         if stem == "sample_zip":
@@ -299,8 +299,8 @@ def main() -> None:
     )
     ap.add_argument("--app-icon", action="store_true",
                     help="copy icon_app.svg into the AppIcon.icon bundle")
-    ap.add_argument("--zimpkg", action="store_true",
-                    help="render the .zimpkg document icon")
+    ap.add_argument("--honeypkg", action="store_true",
+                    help="render the .honeypkg document icon")
     ap.add_argument("--welcome", action="store_true",
                     help="render the welcome-window logo")
     ap.add_argument("--docs", action="store_true",
@@ -320,7 +320,7 @@ def main() -> None:
         job_test()
         return
 
-    if not any([args.app_icon, args.zimpkg, args.welcome, args.docs,
+    if not any([args.app_icon, args.honeypkg, args.welcome, args.docs,
                 args.generate, args.all]):
         args.all = True
 
@@ -328,8 +328,8 @@ def main() -> None:
         job_app_icon()
     if args.all or args.docs:
         job_docs()
-    if args.all or args.zimpkg:
-        job_zimpkg()
+    if args.all or args.honeypkg:
+        job_honeypkg()
     if args.all or args.welcome:
         job_welcome()
     if args.generate:
