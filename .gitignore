@@ -12,3 +12,4 @@ xcuserdata/
 .swiftpm/
 _Icons/Images/Test/
 zimZip.xcodeproj/-Xcc/
+.githooks/
