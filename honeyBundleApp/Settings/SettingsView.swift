@@ -1031,87 +1031,34 @@ final class ToolsModel: ObservableObject {
 
 struct ToolsSettingsPane: View {
     @StateObject private var model = ToolsModel()
-    @State private var currentPage = 0
 
-    /// Width of the left "Archive Format" column.
-    static let formatColumnWidth: CGFloat = 110
-    /// Width of the middle "Tool" column (the single bundled tool).
-    static let toolColumnWidth: CGFloat = 134
-    /// Width of the resolved-installation column.
-    static let installedColumnWidth: CGFloat = 144
+    /// Width of the "Tool" column.
+    static let toolColumnWidth: CGFloat = 240
     /// Width of the version column (short version token; the tooltip
     /// carries the tool's full version line).
-    static let versionColumnWidth: CGFloat = 120
+    static let versionColumnWidth: CGFloat = 140
     /// Width of the SHA-256 validation column.
-    static let hashColumnWidth: CGFloat = 56
-    /// Width of the format/tool capability summary at the end.
-    static let capabilityColumnWidth: CGFloat = 116
-    /// Keep the Tools tab compact even as the format catalog grows.
-    /// 10 rows fit the pane without scrolling, so the footer stays put.
-    static let formatsPerPage = 10
+    static let hashColumnWidth: CGFloat = 120
 
-    private var formatPages: [[ArchiveFormat]] {
-        stride(from: 0,
-               to: ArchiveFormat.allCases.count,
-               by: Self.formatsPerPage).map { start in
-            Array(ArchiveFormat.allCases[start..<min(start + Self.formatsPerPage,
-                                                       ArchiveFormat.allCases.count)])
-        }
-    }
-
-    private var safePageIndex: Int {
-        min(max(currentPage, 0), max(formatPages.count - 1, 0))
+    /// Every bundled tool, one row each. macOS-native tools (`aa`,
+    /// `ar`, `ditto`, `pkgutil`, `gzip`, `bzip2`) are not listed —
+    /// they ship with the system and are not hash-checked.
+    private var bundledTools: [ToolDescriptor] {
+        var seen: Set<String> = []
+        return ToolCatalog.all.filter { $0.isBundled && seen.insert($0.id).inserted }
     }
 
     var body: some View {
-        SettingsPaneScaffold(onReset: { currentPage = 0; model.rescan() }) {
+        SettingsPaneScaffold(onReset: { model.rescan() }) {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Button {
-                    if safePageIndex > 0 { currentPage = safePageIndex - 1 }
-                } label: {
-                    Image(systemName: "chevron.left")
-                }
-                .disabled(safePageIndex == 0)
-                .accessibilityLabel("Previous tools page")
-
-                Spacer()
-
-                Text("Page \(safePageIndex + 1) of \(formatPages.count)")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-
-                Spacer()
-
-                Button {
-                    if safePageIndex + 1 < formatPages.count {
-                        currentPage = safePageIndex + 1
-                    }
-                } label: {
-                    Image(systemName: "chevron.right")
-                }
-                .disabled(safePageIndex + 1 >= formatPages.count)
-                .accessibilityLabel("Next tools page")
-            }
-            .frame(height: 28)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 6)
-
             // Column headers.
             HStack(spacing: SettingsLayout.spacing) {
-                Text("Archive Format")
-                    .frame(width: Self.formatColumnWidth, alignment: .leading)
                 Text("Tool")
                     .frame(width: Self.toolColumnWidth, alignment: .leading)
-                Text("Installed")
-                    .frame(width: Self.installedColumnWidth, alignment: .leading)
                 Text("Version")
                     .frame(width: Self.versionColumnWidth, alignment: .leading)
                 Text("Hash")
                     .frame(width: Self.hashColumnWidth, alignment: .leading)
-                Text("Capability")
-                    .frame(width: Self.capabilityColumnWidth, alignment: .leading)
             }
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 16)
@@ -1119,28 +1066,23 @@ struct ToolsSettingsPane: View {
 
             Divider()
 
-            // One row per archive format: the single bundled tool that
-            // handles it, its presence, detected version, and SHA-256
-            // validation. A plain VStack (instead
-            // of Table) so the pane has a real intrinsic height: Table
-            // is scroll-view backed and never reports a natural height,
-            // which pinned the window at the min-height floor and forced
-            // an internal scroll (the title bar flicker during pane
-            // transitions).
-            ForEach(Array(formatPages[safePageIndex].enumerated()), id: \.element.rawValue) { index, format in
+            // One row per bundled tool: detected version and SHA-256
+            // validation. A plain VStack (instead of Table) so the
+            // pane has a real intrinsic height: Table is scroll-view
+            // backed and never reports a natural height, which pinned
+            // the window at the min-height floor and forced an internal
+            // scroll (the title bar flicker during pane transitions).
+            ForEach(Array(bundledTools.enumerated()), id: \.element.id) { index, descriptor in
                 if index > 0 {
                     Divider()
                         .padding(.horizontal, 16)
                 }
-                FormatToolRow(format: format,
-                              installed: model.installed,
-                              hashResults: model.hashResults,
-                              formatColumnWidth: Self.formatColumnWidth,
-                              toolColumnWidth: Self.toolColumnWidth,
-                              installedColumnWidth: Self.installedColumnWidth,
-                              versionColumnWidth: Self.versionColumnWidth,
-                              hashColumnWidth: Self.hashColumnWidth,
-                              capabilityColumnWidth: Self.capabilityColumnWidth)
+                ToolRow(descriptor: descriptor,
+                        installed: model.installed,
+                        hashResults: model.hashResults,
+                        toolColumnWidth: Self.toolColumnWidth,
+                        versionColumnWidth: Self.versionColumnWidth,
+                        hashColumnWidth: Self.hashColumnWidth)
             }
 
             HStack {
@@ -1172,76 +1114,32 @@ struct ToolsSettingsPane: View {
     }
 }
 
-/// One row of the Tools list: format name, the single bundled tool
-/// that handles it, and the resolved tool's status — "Installed"
-/// when discovered, red "Not found" when the tool is missing,
-/// detected version, and SHA-256 validation. Plain stacked views so
-/// the row — and therefore the whole pane — has a natural intrinsic
-/// height.
-private struct FormatToolRow: View {
-    let format: ArchiveFormat
+/// One row of the Tools list: a bundled tool, its detected version,
+/// and its SHA-256 validation. Plain stacked views so the row — and
+/// therefore the whole pane — has a natural intrinsic height.
+private struct ToolRow: View {
+    let descriptor: ToolDescriptor
     let installed: [ToolDescriptor: InstalledTool]
     let hashResults: [ToolDescriptor: Bool?]
-    let formatColumnWidth: CGFloat
     let toolColumnWidth: CGFloat
-    let installedColumnWidth: CGFloat
     let versionColumnWidth: CGFloat
     let hashColumnWidth: CGFloat
-    let capabilityColumnWidth: CGFloat
-
-    private var descriptor: ToolDescriptor? {
-        FormatToolSupport.tools(for: format).first
-    }
 
     var body: some View {
         HStack(alignment: .top, spacing: SettingsLayout.spacing) {
-            Text(format.displayName)
-                .frame(width: formatColumnWidth, alignment: .leading)
-
-            Text(descriptor?.displayName ?? "—")
-                .foregroundStyle(.secondary)
+            Text(descriptor.displayName)
                 .frame(width: toolColumnWidth, alignment: .leading)
-
-            statusCell
-                .frame(width: installedColumnWidth, alignment: .leading)
 
             versionCell
                 .frame(width: versionColumnWidth, alignment: .leading)
 
             hashCell
                 .frame(width: hashColumnWidth, alignment: .leading)
-
-            capabilityText
-                .frame(width: capabilityColumnWidth, alignment: .leading)
         }
         .padding(.horizontal, 0)
         .padding(.leading, 16)
         .padding(.trailing, 16)
         .padding(.vertical, 6)
-    }
-
-    @ViewBuilder
-    private var statusCell: some View {
-        if let descriptor,
-           installed[descriptor] != nil {
-            Label("Installed", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-                .font(.caption)
-        } else {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Not found")
-                    .foregroundStyle(.red)
-                if descriptor?.isBundled ?? false {
-                    Text("Bundled binary missing")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("Included with macOS")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
     }
 
     /// First version-like token from a probe line ("7-Zip 24.08 (x64)…"
@@ -1256,8 +1154,7 @@ private struct FormatToolRow: View {
 
     @ViewBuilder
     private var versionCell: some View {
-        if let descriptor,
-           let tool = installed[descriptor],
+        if let tool = installed[descriptor],
            let line = tool.versionLine, !line.isEmpty {
             Text(Self.shortVersion(from: line))
                 .lineLimit(1)
@@ -1265,6 +1162,12 @@ private struct FormatToolRow: View {
                 // The full probe line (e.g. "7-Zip 24.08 (x64) : Copyright…")
                 // is far too long for the column; the tooltip carries it.
                 .help(line)
+        } else if let expected = descriptor.expectedVersion {
+            Text(expected)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .monospacedDigit()
+                .help("Expected version — binary not found")
         } else {
             Text("—")
                 .foregroundStyle(.secondary)
@@ -1273,7 +1176,7 @@ private struct FormatToolRow: View {
 
     @ViewBuilder
     private var hashCell: some View {
-        if let descriptor, let result = hashResults[descriptor] {
+        if let result = hashResults[descriptor] {
             if result ?? false {
                 Label("OK", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
@@ -1283,21 +1186,6 @@ private struct FormatToolRow: View {
                     .foregroundStyle(.red)
                     .font(.caption)
             }
-        } else {
-            Text("—")
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    @ViewBuilder
-    private var capabilityText: some View {
-        if let descriptor {
-            let summary = ArchiveCapabilities.summary(for: format,
-                                                      toolID: descriptor.id)
-            Text(summary.isEmpty ? "—" : summary)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         } else {
             Text("—")
                 .foregroundStyle(.secondary)

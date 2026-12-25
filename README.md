@@ -178,13 +178,40 @@ through `.honeypkg` projects.
 
 ## Supported Formats
 
-| Category | Formats & Standards |
-| :--- | :--- |
-| **Modern containers** | 7-Zip, ZIP, TAR and compressed TAR variants (`.tar.gz`, `.tar.zst`, `.tar.xz`, `.tar.bz2`) |
-| **Disk/container formats** | ISO, DMG, XAR, PKG, Apple Archive, WIM, SquashFS, CPIO, RPM, Unix AR/DEB |
-| **Legacy read support** | RAR through bundled 7zz |
-| **Compression streams** | gzip, bzip2, xz/lzma, zstandard, and Brotli |
-| **Read-only fallback** | Proprietary or non-writable formats can still be listed and extracted where a supported binary provides that capability |
+Every format maps to exactly one bundled tool (with macOS-native
+`aa`, `ar`, `ditto`, `pkgutil`, `gzip`, and `bzip2` as the system
+components). The table below lists every extension honeyBundle can
+extract and create.
+
+| Extension(s) | Format | Extract | Create | Tool |
+| :--- | :--- | :---: | :---: | :--- |
+| `.7z` | 7-Zip | ✅ | ✅ | `7zz` |
+| `.cb7`, `.cbt`, `.cbz`, `.smzip`, `.ppmd`, `.imf`, `.chm`, `.chi`, `.chq`, `.chw`, `.hxs`, `.hxi`, `.hxr`, `.hxq`, `.hxw`, `.lit`, `.swf`, `.fla`, `.air`, `.xpi`, `.maff`, `.pcv`, `.crx`, `.pak`, `.pk3`, `.pk4`, `.iwd`, `.u3p`, `.xar`, `.kmz`, `.mslz`, `.bsz`, `.rmskin`, `.wal`, `.wsz`, `.wmz`, `.xip`, `.mub`, `.dmg`, `.pet`, `.pup`, `.slp`, `.ipa`, `.ipsw`, `.jar`, `.ear`, `.sar`, `.war`, `.xzm`, `.mlc`, `.mui`, `.appx`, `.appxbundle`, `.appv`, `.smpk`, `.nupkg`, `.dwfx`, `.familyx`, `.fdix`, `.semblio`, `.vsix`, `.cspkg`, `.scdoc`, `.xps`, `.oxps`, `.jtx`, `.cddx`, `.3mf`, `.vsdx`, `.mmzx`, `.aasx`, `.slx`, `.msix`, `.ipk`, `.whl`, `.gem`, `.apk`, `.xapk`, `.apkm`, `.apks`, `.aab`, `.mcaddon`, `.mcmeta`, `.mcpack`, `.mcproject`, `.mcstructure`, `.mctemplate`, `.mcworld`, `.zim`, `.udf`, `.hfs`, `.hfsx`, `.apm`, `.ima`, `.imz`, `.mdf`, `.gpt`, `.qcow2c`, `.ova`, `.mbr`, `.fat`, `.ntfs`, `.sfs`, `.image`, `.cramfs`, `.ext`, `.ext2`, `.ext3`, `.ext4`, `.scap`, `.uefif`, `.dll`, `.sys`, `.sxc`, `.sxd`, `.sxi`, `.sxw`, `.stc`, `.std`, `.sti`, `.stw`, `.sxg`, `.sxm`, `.ods`, `.ots`, `.odm`, `.oth`, `.oxt`, `.odb`, `.odf`, `.odg`, `.otg`, `.odp`, `.otp`, `.odt`, `.ott`, `.gnm`, `.pmdx`, `.pmvx`, `.tmdx`, `.prdx`, `.doc`, `.dot`, `.xls`, `.xlt`, `.ppt`, `.pps`, `.pot`, `.docx`, `.dotx`, `.xlsx`, `.xltx`, `.pptx`, `.mpp`, `.iwa`, `.numbers`, `.pages`, `.key`, `.flv`, `.epub`, `.man` | 7-Zip container aliases | ✅ | ❌ | `7zz` |
+| `.zip` | ZIP | ✅ | ✅ | `7zz` (`ditto` preserves macOS metadata) |
+| `.tar` | tar | ✅ | ✅ | `bsdtar` |
+| `.tar.gz`, `.tgz` | tar + gzip | ✅ | ✅ | `bsdtar` |
+| `.tar.bz2`, `.tbz`, `.tbz2` | tar + bzip2 | ✅ | ✅ | `bsdtar` |
+| `.tar.xz`, `.txz` | tar + xz | ✅ | ✅ | `bsdtar` |
+| `.tar.zst`, `.tzst` | tar + zstd | ✅ | ✅ | `bsdtar` |
+| `.cab` | CAB | ✅ | ❌ | `7zz` |
+| `.iso` | ISO | ✅ | ✅ | `xorriso` |
+| `.img`, `.raw` | disk image | ✅ | ❌ | `7zz` |
+| `.rar` | RAR | ✅ | ❌ | `7zz` |
+| `.gz` | gzip stream | ✅ | ✅ | `pigz` (Apple `gzip` fallback) |
+| `.bz2` | bzip2 stream | ✅ | ✅ | `pbzip2` (Apple `bzip2` fallback) |
+| `.xz` | xz stream | ✅ | ✅ | `xz` |
+| `.zst` | zstandard stream | ✅ | ✅ | `zstd` |
+| `.lzma` | LZMA stream | ✅ | ✅ | `xz` |
+| `.br` | Brotli stream | ✅ | ✅ | `brotli` |
+| `.pkg` | macOS installer package | ✅ | ❌ | `7zz` (`pkgutil` for expand/flatten) |
+| `.aar` | Apple Archive | ✅ | ✅ | `aa` |
+| `.wim`, `.swm`, `.esd` | WIM | ✅ | ✅ | `7zz` |
+| `.squashfs`, `.sqfs`, `.snap`, `.appimage` | SquashFS | ✅ | ✅ | `unsquashfs` / `mksquashfs` |
+| `.cpio` | CPIO | ✅ | ✅ | `bsdcpio` |
+| `.rpm` | RPM | ✅ | ❌ | `7zz` |
+| `.ar`, `.a`, `.deb`, `.lib` | Unix ar / DEB | ✅ | ✅ | `ar` (`7zz` for extraction) |
+| `.vhd`, `.vhdx`, `.qcow`, `.qcow2`, `.vmdk`, `.vdi` | virtual disks | ✅ | ❌ | `7zz` |
+| `.msi`, `.msp`, `.nsis`, `.exe` | installers | ✅ | ❌ | `7zz` |
 
 Apple disk-image and installer formats remain openable in honeyBundle for
 exploration, but honeyBundle does not claim them as its default Finder handler.
@@ -216,8 +243,8 @@ honeyBundle adds native Finder services for:
 honeyBundle bundles the binaries it needs (7-Zip, libarchive, xorriso,
 squashfs tools, pigz, pbzip2, xz, zstd, brotli) inside the app and validates
 each against a pinned SHA-256. Apple-provided `ditto`, `pkgutil`, `gzip`,
-and `bzip2` fill the rest. The **Tools** settings pane shows each format's
-single tool, expected version, and hash validation.
+and `bzip2` fill the rest. The **Tools** settings pane shows one row per
+bundled tool with its detected version and hash validation.
 
 ---
 

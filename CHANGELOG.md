@@ -15,6 +15,15 @@ H3 Headings in order of appearance must be:
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased]
+
+### Changed
+- The Tools settings pane now shows one row per bundled tool — Tool, detected Version, and SHA-256 Hash — instead of one row per archive format; the macOS-native tools (`aa`, `ar`, `ditto`, `pkgutil`, `gzip`, `bzip2`) are dropped since they ship with the system and are not hash-checked, and a missing binary shows its pinned expected version instead of a dash
+- The README's Supported Formats section is now a table of every extension honeyBundle can extract and create, with the single tool behind each format (including the full 7-Zip alias list)
+
+### Notes
+- All 218 tests in `honeyBundleKit` pass, and the app builds clean
+
 ## [1.1.4-beta.04] - 2026-12-25
 
 ### Changed
