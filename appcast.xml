@@ -2,6 +2,31 @@
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
     <channel>
         <item>
+            <title>Version 1.1.4-beta.04</title>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v1.1.4-beta.04</link>
+            <sparkle:version>31</sparkle:version>
+            <sparkle:shortVersionString>1.1.4-beta.04</sparkle:shortVersionString>
+            <sparkle:channel>beta</sparkle:channel>
+            <description><![CDATA[
+        <h2>What's New in v1.1.4-beta.04</h2>
+        <h3>Changed</h3>
+        <ul>
+            <li>The Tools settings pane no longer shows the resolved path for each tool — a bundled tool that resolves now shows "Installed" instead, and the hash column reports every pinned binary (not just located ones), so a mismatch stays visible as "Mismatch" even when the tool is gated out</li>
+            <li>Bundled binaries are validated before they are used: `ToolRegistry.locate` returns `nil` when a pinned binary's SHA-256 doesn't match the catalog, so a tampered or re-signed copy resolves as absent everywhere (`locateAll`, `installedToolIDs`, `hasSevenZip`) instead of being run</li>
+        </ul>
+        <h3>Fixed</h3>
+        <ul>
+            <li>A bundled binary whose bytes don't match its catalog pin is no longer used for extraction or creation at all — previously the Tools pane reported "Mismatch" while the app still ran the binary (e.g. unzipping a `.7z`); the pins hash to the signed staged copies in `_NonRepoFiles/Binaries`, and builds ship them byte-identical</li>
+        </ul>
+        <h3>Notes</h3>
+        <ul>
+            <li>All 219 tests in `honeyBundleKit` pass, and the app builds clean</li>
+        </ul>
+    ]]></description>
+            <pubDate>Fri, 25 Dec 2026 18:37:39 +0000</pubDate>
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v1.1.4-beta.04/honeyBundle-1.1.4-beta.04.dmg" sparkle:version="31" sparkle:shortVersionString="1.1.4-beta.04" sparkle:edSignature="zxDoiwBggv+/cB/TNrt7AYlfMzlw67cjzUv7tWIH5epk8eIrq4l71uiyWCyQWFwKr1YrgvNGQxT4GsF0BHhuDQ==" length="10874880" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 1.1.4-beta.03</title>
             <link>https://github.com/k0nker/honeybundle/releases/tag/v1.1.4-beta.03</link>
             <sparkle:version>29</sparkle:version>

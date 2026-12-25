@@ -15,6 +15,18 @@ H3 Headings in order of appearance must be:
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [1.1.4-beta.04] - 2026-12-25
+
+### Changed
+- The Tools settings pane no longer shows the resolved path for each tool — a bundled tool that resolves now shows "Installed" instead, and the hash column reports every pinned binary (not just located ones), so a mismatch stays visible as "Mismatch" even when the tool is gated out
+- Bundled binaries are validated before they are used: `ToolRegistry.locate` returns `nil` when a pinned binary's SHA-256 doesn't match the catalog, so a tampered or re-signed copy resolves as absent everywhere (`locateAll`, `installedToolIDs`, `hasSevenZip`) instead of being run
+
+### Fixed
+- A bundled binary whose bytes don't match its catalog pin is no longer used for extraction or creation at all — previously the Tools pane reported "Mismatch" while the app still ran the binary (e.g. unzipping a `.7z`); the pins hash to the signed staged copies in `_NonRepoFiles/Binaries`, and builds ship them byte-identical
+
+### Notes
+- All 219 tests in `honeyBundleKit` pass, and the app builds clean
+
 ## [1.1.4-beta.03] - 2026-12-25
 
 ### Added
