@@ -1,3 +1,4 @@
+import CryptoKit
 import Testing
 import Foundation
 @testable import ToolRegistry
@@ -37,6 +38,28 @@ struct ToolRegistryTests {
         let dir = try fakeBinariesDir([])
         let registry = ToolRegistry(binariesDirectory: dir)
         #expect(registry.locate(fakeDescriptor("ghost", "ghost")) == nil)
+    }
+
+    @Test func locateRejectsBundledToolWithMismatchingHash() throws {
+        let dir = try fakeBinariesDir(["fakez"])
+        let registry = ToolRegistry(binariesDirectory: dir)
+        let digest = SHA256.hash(data: Data("#!/bin/sh\necho fake\n".utf8))
+        let good = digest.map { String(format: "%02x", $0) }.joined()
+        let pinned = ToolDescriptor(id: "fakez", displayName: "fakez",
+                                    binaryName: "fakez", sha256: good,
+                                    versionProbeArgs: ["--version"],
+                                    isCritical: false)
+        #expect(registry.locate(pinned, probingVersion: false)?.path ==
+                dir.appendingPathComponent("fakez").path)
+        #expect(registry.sha256Matches(pinned) == true)
+
+        let wrong = ToolDescriptor(id: "fakez", displayName: "fakez",
+                                   binaryName: "fakez",
+                                   sha256: String(repeating: "0", count: 64),
+                                   versionProbeArgs: ["--version"],
+                                   isCritical: false)
+        #expect(registry.locate(wrong, probingVersion: false) == nil)
+        #expect(registry.sha256Matches(wrong) == false)
     }
 
     @Test func nonExecutableFileIsIgnored() throws {

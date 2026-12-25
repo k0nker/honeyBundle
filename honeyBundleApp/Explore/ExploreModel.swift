@@ -899,7 +899,7 @@ final class ExploreModel {
             // No `-p` flag: any `-p` form sets a password silently, so
             // the prompt never happens. Password travels on stdin,
             // single-written, via `sevenZipReadPasswordInput`.
-            var arguments = ["l", "-slt", archivePath]
+            let arguments = ["l", "-slt", archivePath]
             let result = await Task.detached(priority: .utility) {
                 let runner = ProcessRunner()
                 return try? runner.run(executable: sevenZip.path,

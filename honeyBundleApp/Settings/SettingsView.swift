@@ -1009,8 +1009,11 @@ final class ToolsModel: ObservableObject {
             // Built against the currently configured search path.
             let registry = ToolRegistry()
             let found = registry.locateAll()
+            // Hash every pinned descriptor, not just located ones:
+            // locate() gates on the hash, so a mismatch would otherwise
+            // hide its own "Mismatch" cell behind "Not found".
             var hashes: [ToolDescriptor: Bool?] = [:]
-            for descriptor in found.keys {
+            for descriptor in ToolCatalog.all {
                 hashes[descriptor] = registry.sha256Matches(descriptor)
             }
             await MainActor.run {
@@ -1117,8 +1120,8 @@ struct ToolsSettingsPane: View {
             Divider()
 
             // One row per archive format: the single bundled tool that
-            // handles it, its resolved path, expected vs detected
-            // version, and SHA-256 validation. A plain VStack (instead
+            // handles it, its presence, detected version, and SHA-256
+            // validation. A plain VStack (instead
             // of Table) so the pane has a real intrinsic height: Table
             // is scroll-view backed and never reports a natural height,
             // which pinned the window at the min-height floor and forced
@@ -1170,8 +1173,8 @@ struct ToolsSettingsPane: View {
 }
 
 /// One row of the Tools list: format name, the single bundled tool
-/// that handles it, and the resolved tool's status — path when
-/// discovered, red "Not found" when the tool is missing, expected vs
+/// that handles it, and the resolved tool's status — "Installed"
+/// when discovered, red "Not found" when the tool is missing,
 /// detected version, and SHA-256 validation. Plain stacked views so
 /// the row — and therefore the whole pane — has a natural intrinsic
 /// height.
@@ -1220,13 +1223,10 @@ private struct FormatToolRow: View {
     @ViewBuilder
     private var statusCell: some View {
         if let descriptor,
-           let tool = installed[descriptor] {
-            Text(tool.path)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                // The path column is narrow and paths often truncate;
-                // the tooltip carries the full path on hover.
-                .help(tool.path)
+           installed[descriptor] != nil {
+            Label("Installed", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+                .font(.caption)
         } else {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Not found")

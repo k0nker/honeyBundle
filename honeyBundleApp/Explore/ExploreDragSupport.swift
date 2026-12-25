@@ -223,8 +223,7 @@ enum EntryExporter {
                                                  archivePath: String,
                                                  entryPath: String,
                                                  password: String?) -> [String] {
-        var args = ["x", "-y", "-o" + destination, archivePath, entryPath]
-        return args
+        return ["x", "-y", "-o" + destination, archivePath, entryPath]
     }
 
     /// Last lines of stderr and stdout joined — 7zz writes its
