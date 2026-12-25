@@ -147,25 +147,25 @@ public enum ToolCatalog {
     public static let sevenZip = ToolDescriptor(
         id: "7z", displayName: "7-Zip (7zz)",
         binaryName: "7zz", expectedVersion: "26.06",
-        sha256: "5c154fbb402afa4b76e33b57af39114f2e546037de222b366493f94c394efa9e",
+        sha256: "bb4dd9ddf752855f51b54b9b498084575323f83dae5023525a55a1b370f7c583",
         versionProbeArgs: ["i"], isCritical: true)
 
     public static let sevenZipLegacy = ToolDescriptor(
         id: "7za", displayName: "7-Zip (7za)",
         binaryName: "7za", expectedVersion: "26.06",
-        sha256: "872e3131de944b36b27b879927eb79783c9c6a2d4940a5272041d06aeadad259",
+        sha256: "1d45d9d16a9249a47dae6775196423448f6755f6b1206cfe87522d5ebcfa1896",
         versionProbeArgs: ["i"], isCritical: false)
 
     public static let sevenZipRecovery = ToolDescriptor(
         id: "7zr", displayName: "7-Zip (7zr)",
         binaryName: "7zr", expectedVersion: "26.06",
-        sha256: "c64023594fc16b30d296d8ed28f374ffbfe7ec86cfaf470fae9656e87389c018",
+        sha256: "f75a9a6ca81d4f520bdaf58c23a7558301f774367a0f43770e8dd52d6016d026",
         versionProbeArgs: ["i"], isCritical: false)
 
     public static let sevenZipPlain = ToolDescriptor(
         id: "7z-plain", displayName: "7-Zip (7z)",
         binaryName: "7z", expectedVersion: "26.06",
-        sha256: "0eecd0a0d609e8442f2e3119e767bccedfbceeabce6e83443ea72cc4fa6b5259",
+        sha256: "e30e997dae1d9f5a264118db0fc12f89051c9ec260492f6fc4e7e39d2257e43a",
         versionProbeArgs: ["i"], isCritical: false)
 
     // MARK: - libarchive frontends (bundled)
@@ -173,7 +173,7 @@ public enum ToolCatalog {
     public static let libarchive = ToolDescriptor(
         id: "libarchive", displayName: "libarchive (bsdtar)",
         binaryName: "bsdtar", expectedVersion: "3.8.12",
-        sha256: "3767742869b6c971e511723547ba7721fa6d1cb33a14962fac6d9eb07a730cf6",
+        sha256: "c10d08edee5548023daca23bf81e0a6fe53d8423dd836f0cdf8aa7ef1cdc0fb2",
         versionProbeArgs: ["--version"], isCritical: false)
 
     /// Backward-compatible alias used by existing libarchive tar/cpio routing.
@@ -182,19 +182,19 @@ public enum ToolCatalog {
     public static let cpio = ToolDescriptor(
         id: "cpio", displayName: "libarchive (bsdcpio)",
         binaryName: "bsdcpio", expectedVersion: "3.8.12",
-        sha256: "54cde3223e12ed1fe36aa89b7ecf87bfb20fee4053535cbd977174b2efd8b71e",
+        sha256: "84788c8bbf4c3dccbd268ceaadb7133a53ba6965bd435a03eedc2ddcce0a07ed",
         versionProbeArgs: ["--version"], isCritical: false)
 
     public static let bsdcat = ToolDescriptor(
         id: "bsdcat", displayName: "libarchive (bsdcat)",
         binaryName: "bsdcat", expectedVersion: "3.8.12",
-        sha256: "601fbd6ae10200158f0208529e0dfbae954e85d79065cd608ce6fa4dc32cb37d",
+        sha256: "fc4c183ea4509cb0cc799f28b6eb818d3faf0950f5095b6acd87164ac4c3049b",
         versionProbeArgs: ["--version"], isCritical: false)
 
     public static let bsdunzip = ToolDescriptor(
         id: "bsdunzip", displayName: "libarchive (bsdunzip)",
         binaryName: "bsdunzip", expectedVersion: "3.8.12",
-        sha256: "3850ba1fd2a517b0288d4c0f0032bea2a689920070b5cbc5c0395d4391f97c86",
+        sha256: "2edf5721d2c9cce68171ff9fd2100be020610143a8fda927f198aec9d37a1c3b",
         versionProbeArgs: ["--version"], isCritical: false)
 
     // MARK: - Compression (bundled)
@@ -202,31 +202,31 @@ public enum ToolCatalog {
     public static let brotli = ToolDescriptor(
         id: "brotli", displayName: "Brotli",
         binaryName: "brotli", expectedVersion: "1.2.1",
-        sha256: "b36341a5ff65c1ae8f260832e6591e44b6e48f8c283c781ae040dfa2740e615d",
+        sha256: "9ef8348c5e859071f20d862bc2029cdf4fd37859b6a6553615f59418817f43bd",
         versionProbeArgs: ["--version"], isCritical: false)
 
     public static let xz = ToolDescriptor(
         id: "xz", displayName: "XZ Utils",
         binaryName: "xz", expectedVersion: "5.8.5",
-        sha256: "ea611cfd6b55401dd20ee6c47b2274bfb001fb73f6d3106a53f69b2eb5957b06",
+        sha256: "33980b37816208a5c916104eb2e57cd0cb6283f453a36fa0d4e18e7451895deb",
         versionProbeArgs: ["--version"], isCritical: false)
 
     public static let zstd = ToolDescriptor(
         id: "zstd", displayName: "Zstandard",
         binaryName: "zstd", expectedVersion: "1.6.0",
-        sha256: "be7396666773b72e00e8ef90c35bbef3539b7ee1acfa11c0fdae86020fc1442c",
+        sha256: "ac39b88213a294743a547d6da13e6d7d8e3dfdd7798a420aa8f7307178964f6a",
         versionProbeArgs: ["--version"], isCritical: false)
 
     public static let pigz = ToolDescriptor(
         id: "pigz", displayName: "pigz",
         binaryName: "pigz", expectedVersion: "2.8",
-        sha256: "d8d32855f769ee0e75d0d0b439a859da1b8d56615415c76e48c618e1582b60c5",
+        sha256: "c086e779726d8721a59e73fdcd6ac858dacd2996e901a5e879c13c4abf61b693",
         versionProbeArgs: ["--version"], isCritical: false)
 
     public static let pbzip2 = ToolDescriptor(
         id: "pbzip2", displayName: "pbzip2",
         binaryName: "pbzip2", expectedVersion: "1.1.13",
-        sha256: "0ca6cde78c8beb449410988757a2455a612e79cb5ae7c84afb6d42974fa73d34",
+        sha256: "bd30f3026a01dce2cd8b5b00ab45e68ab2eb4abaa75982cbddc24a4ced13bbf3",
         versionProbeArgs: ["--version"], isCritical: false)
 
     // MARK: - Filesystem / disk image (bundled)
@@ -234,19 +234,19 @@ public enum ToolCatalog {
     public static let xorriso = ToolDescriptor(
         id: "xorriso", displayName: "xorriso",
         binaryName: "xorriso", expectedVersion: "1.5.8.pl02",
-        sha256: "ca4ffc8c9d65d94dae95bd269dd14b1d909458e7f964c00276e859cba3079386",
+        sha256: "d32fe78b4d942fd0f1793de04294a8a5558b8fc9efcca0d5a52dbabb639dffcc",
         versionProbeArgs: ["--version"], isCritical: false)
 
     public static let mksquashfs = ToolDescriptor(
         id: "mksquashfs", displayName: "SquashFS (mksquashfs)",
         binaryName: "mksquashfs", expectedVersion: "4.7.5",
-        sha256: "c2b6b9fbe98028e10ef00ad66897cc1d1242b113bdf0f98d36d670320b07547c",
+        sha256: "00e869537ebf072bdae1881fb4353b58aa7a9ad690fc0d58221cd480acc5bbdb",
         versionProbeArgs: ["--version"], isCritical: false)
 
     public static let unsquashfs = ToolDescriptor(
         id: "unsquashfs", displayName: "SquashFS (unsquashfs)",
         binaryName: "unsquashfs", expectedVersion: "4.7.5",
-        sha256: "a0396c29bba8033616396cd479273798ba8ab5df51e3db4ed54da0070da20233",
+        sha256: "6f8d31ab3b9517dc38e7dcbdb9a01b3c8cdebc83fb57102d39a29141b2a29899",
         versionProbeArgs: ["--version"], isCritical: false)
 
     // MARK: - macOS natives (unpinned)
