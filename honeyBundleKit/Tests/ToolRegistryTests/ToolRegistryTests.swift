@@ -31,7 +31,21 @@ struct ToolRegistryTests {
         let registry = ToolRegistry(binariesDirectory: dir)
         let tool = registry.locate(fakeDescriptor("fakez", "fakez"))
         #expect(tool?.path == dir.appendingPathComponent("fakez").path)
-        #expect(tool?.provenance == .custom)
+    }
+
+    @Test func containsRealBinaryDetectsPlaceholders() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("honeybundle-placeholders-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        #expect(ToolRegistry.containsRealBinary(at: dir) == false)
+        try "placeholder".write(toFile: dir.appendingPathComponent("7zz.txt").path,
+                                atomically: true, encoding: .utf8)
+        #expect(ToolRegistry.containsRealBinary(at: dir) == false)
+        try "#!/bin/sh\necho fake\n".write(toFile: dir.appendingPathComponent("7zz").path,
+                                           atomically: true, encoding: .utf8)
+        #expect(ToolRegistry.containsRealBinary(at: dir) == true)
+        #expect(ToolRegistry.containsRealBinary(
+            at: URL(fileURLWithPath: "/nonexistent/Binaries")) == false)
     }
 
     @Test func bundledToolMissingReturnsNil() throws {
@@ -75,7 +89,6 @@ struct ToolRegistryTests {
         let ditto = registry.locate(ToolCatalog.ditto)
         #expect(ditto?.path.hasPrefix("/usr/bin/") == true
                 || ditto?.path.hasPrefix("/bin/") == true)
-        #expect(ditto?.provenance == .apple)
     }
 
     @Test func locateAllIncludesSystemTools() {
@@ -160,24 +173,11 @@ struct ToolRegistryTests {
                                                         installed: noTools) == nil)
     }
 
-    @Test func provenanceFromPathPrefixes() {
-        #expect(ToolProvenance.fromPath("/opt/homebrew/opt/libarchive/bin/bsdtar") == .homebrew)
-        #expect(ToolProvenance.fromPath("/usr/local/opt/libarchive/bin/bsdtar") == .homebrew)
-        #expect(ToolProvenance.fromPath("/usr/local/bin/zip") == .homebrew)
-        #expect(ToolProvenance.fromPath("/opt/local/libexec/libarchive/bin/bsdtar") == .macports)
-        #expect(ToolProvenance.fromPath("/opt/local/bin/bsdtar") == .macports)
-        #expect(ToolProvenance.fromPath("/usr/bin/bsdtar") == .apple)
-        #expect(ToolProvenance.fromPath("/bin/tar") == .apple)
-        #expect(ToolProvenance.fromPath("/custom/tools/bsdtar") == .custom)
-        #expect(ToolProvenance.fromPath("/Applications/honeyBundle.app/Contents/Resources/Binaries/7zz") == .bundled)
-    }
-
-    @Test func installedToolBinaryNameProvenanceAndShortVersion() {
+    @Test func installedToolBinaryNameAndShortVersion() {
         let bundled = InstalledTool(descriptor: ToolCatalog.sevenZip,
                                     path: "/Applications/honeyBundle.app/Contents/Resources/Binaries/7zz",
                                     versionLine: "7-Zip (z) 26.06 (arm64)")
         #expect(bundled.binaryName == "7zz")
-        #expect(bundled.provenance == .bundled)
         #expect(bundled.shortVersion == "26.06")
         #expect(bundled.expectedVersion == "26.06")
         #expect(bundled.versionMatches == true)
@@ -185,7 +185,6 @@ struct ToolRegistryTests {
         let apple = InstalledTool(descriptor: ToolCatalog.ditto,
                                   path: "/usr/bin/ditto")
         #expect(apple.binaryName == "ditto")
-        #expect(apple.provenance == .apple)
         #expect(apple.shortVersion == nil)
         #expect(apple.versionMatches == nil)
     }

@@ -72,7 +72,6 @@ public struct HoneyBundleSettings: @unchecked Sendable {
         static let extractLayout = "settings.extractLayout"
         static let extractFolderBookmark = "settings.extractFolderBookmark"
         static let quickArchiveFormat = "settings.quickArchiveFormat"
-        static let quickArchiveTool = "settings.quickArchiveTool"
         static let quickArchiveFolderBookmark = "settings.quickArchiveFolderBookmark"
         // JSON blob of OperationOptions written by the app layer (the
         // SharedSettings target deliberately does not depend on ToolRegistry).
@@ -82,7 +81,6 @@ public struct HoneyBundleSettings: @unchecked Sendable {
         // symlink is found. Stored as a String for the same dependency
         // reason as quickArchiveOptions.
         static let quickArchiveSymlinkPolicy = "settings.quickArchiveSymlinkPolicy"
-        static let extraSearchDirectories = "settings.extraSearchDirectories"
         static let exploreWindowWidth = "settings.exploreWindowWidth"
         static let exploreWindowHeight = "settings.exploreWindowHeight"
         static let packageWindowWidth = "settings.packageWindowWidth"
@@ -316,13 +314,6 @@ public struct HoneyBundleSettings: @unchecked Sendable {
         set { defaults.set(newValue, forKey: Keys.quickArchiveFormat) }
     }
 
-    /// Tool id for the Quick Create flow. Empty means "best installed tool"
-    /// (resolved at run time in the FormatToolSupport preference order).
-    public var quickArchiveTool: String {
-        get { defaults.string(forKey: Keys.quickArchiveTool) ?? "" }
-        set { defaults.set(newValue, forKey: Keys.quickArchiveTool) }
-    }
-
     /// ~/Documents — the Quick Create folder when the user has not picked
     /// one. Falls back to the home directory if Documents is unavailable.
     public var defaultQuickArchiveFolder: URL {
@@ -430,18 +421,6 @@ public struct HoneyBundleSettings: @unchecked Sendable {
         }
     }
 
-    // MARK: - Tool search
-
-    /// User-configured extra directories searched for tool binaries before
-    /// the standard locations (Homebrew, MacPorts, system, CLT).
-    ///
-    /// Legacy search directories from the pre-bundle tool discovery.
-    /// Kept for migration; no longer consulted at runtime.
-    public var extraSearchDirectories: [String] {
-        get { defaults.stringArray(forKey: Keys.extraSearchDirectories) ?? [] }
-        set { defaults.set(newValue, forKey: Keys.extraSearchDirectories) }
-    }
-
     // MARK: - Update channel
 
     /// Whether Sparkle may offer appcast items tagged for the beta channel.
@@ -461,11 +440,9 @@ public struct HoneyBundleSettings: @unchecked Sendable {
         defaults.removeObject(forKey: Keys.extractLayout)
         defaults.removeObject(forKey: Keys.extractFolderBookmark)
         defaults.removeObject(forKey: Keys.quickArchiveFormat)
-        defaults.removeObject(forKey: Keys.quickArchiveTool)
         defaults.removeObject(forKey: Keys.quickArchiveFolderBookmark)
         defaults.removeObject(forKey: Keys.quickArchiveOptions)
         defaults.removeObject(forKey: Keys.quickArchiveSymlinkPolicy)
-        defaults.removeObject(forKey: Keys.extraSearchDirectories)
         defaults.removeObject(forKey: Keys.exploreWindowWidth)
         defaults.removeObject(forKey: Keys.exploreWindowHeight)
         defaults.removeObject(forKey: Keys.packageWindowWidth)

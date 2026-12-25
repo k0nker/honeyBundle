@@ -96,15 +96,6 @@ struct HoneyBundleSettingsTests {
         #expect(settings.extractLayout == .namedFolder)
         #expect(settings.extractFolder == nil)
     }
-    @Test func extraSearchDirectoriesRoundTrip() {
-        var settings = HoneyBundleSettings(defaults: makeDefaults())
-        #expect(settings.extraSearchDirectories == [])
-        settings.extraSearchDirectories = ["/tmp/a", "/tmp/b"]
-        #expect(settings.extraSearchDirectories == ["/tmp/a", "/tmp/b"])
-        settings.resetToDefaults()
-        #expect(settings.extraSearchDirectories == [])
-    }
-
     @Test func themeRoundTripAndReset() {
         let defaults = makeDefaults()
         var settings = HoneyBundleSettings(defaults: defaults)

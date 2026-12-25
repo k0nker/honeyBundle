@@ -51,42 +51,6 @@ public struct ToolDescriptor: Sendable, Hashable, Identifiable {
 /// Where a resolved binary came from, derived from its path. Bundled
 /// binaries live under `Resources/Binaries` inside the app; everything
 /// else is a macOS native from the standard system directories.
-public enum ToolProvenance: String, Sendable {
-    case bundled
-    case homebrew
-    case macports
-    case apple
-    case custom
-
-    public var displayName: String {
-        switch self {
-        case .bundled: return "Bundled"
-        case .homebrew: return "Homebrew"
-        case .macports: return "MacPorts"
-        case .apple: return "Apple"
-        case .custom: return "Custom"
-        }
-    }
-
-    public static func fromPath(_ path: String) -> ToolProvenance {
-        if path.contains("/Resources/Binaries/") {
-            return .bundled
-        }
-        if path.hasPrefix("/opt/homebrew/") || path.hasPrefix("/usr/local/opt/")
-            || path.hasPrefix("/usr/local/bin/") || path.hasPrefix("/usr/local/sbin/") {
-            return .homebrew
-        }
-        if path.hasPrefix("/opt/local/") {
-            return .macports
-        }
-        if path.hasPrefix("/usr/bin/") || path.hasPrefix("/bin/")
-            || path.hasPrefix("/usr/sbin/") || path.hasPrefix("/sbin/") {
-            return .apple
-        }
-        return .custom
-    }
-}
-
 /// A tool that was found, with resolved path and version.
 public struct InstalledTool: Sendable, Hashable {
     public let descriptor: ToolDescriptor
@@ -103,10 +67,6 @@ public struct InstalledTool: Sendable, Hashable {
     /// display name — the two diverge for aliases like `tar`/`libarchive`.
     public var binaryName: String {
         (path as NSString).lastPathComponent
-    }
-
-    public var provenance: ToolProvenance {
-        ToolProvenance.fromPath(path)
     }
 
     /// First version-like token from the probe line ("bsdtar 3.8.12 - …"
@@ -319,9 +279,13 @@ public struct ToolRegistry: Sendable {
             self.bundleBinariesRoot = bundleRoot
                 .appendingPathComponent("Binaries", isDirectory: true)
         } else if let resourceURL = Bundle.main.resourceURL,
-                  FileManager.default.fileExists(
-                    atPath: resourceURL.appendingPathComponent("Binaries")
-                        .path) {
+                  Self.containsRealBinary(
+                    at: resourceURL.appendingPathComponent("Binaries",
+                                                            isDirectory: true)) {
+            // Only trust the bundle copy when it actually holds
+            // binaries. After `build_and_notarize.sh` restores the
+            // `.txt` placeholders, a plain Xcode-run Debug app would
+            // otherwise resolve every bundled tool as absent.
             self.bundleBinariesRoot = resourceURL
                 .appendingPathComponent("Binaries", isDirectory: true)
         } else {
@@ -331,6 +295,17 @@ public struct ToolRegistry: Sendable {
             self.bundleBinariesRoot = Self.developmentBinariesRoot()
         }
         self.runner = runner
+    }
+
+    /// Whether `directory` holds at least one non-`.txt` file — i.e.
+    /// real staged binaries rather than the placeholders the build
+    /// script restores after building.
+    static func containsRealBinary(at directory: URL) -> Bool {
+        guard let entries = try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: nil) else {
+            return false
+        }
+        return entries.contains { $0.pathExtension != "txt" }
     }
 
     /// The staged `_NonRepoFiles/Binaries` directory, found by walking
