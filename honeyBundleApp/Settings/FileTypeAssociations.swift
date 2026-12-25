@@ -18,7 +18,7 @@ enum FileTypeAssociations {
         "tar.xz", "txz", "tar.zst", "tzst",
         "gz", "bz2", "xz", "zst", "lzma", "br",
         "cab", "iso",
-        // RAR: open/read only (via The Unarchiver's unar/lsar).
+        // RAR: open/read only (via bundled 7zz).
         "rar",
         "cpio", "rpm", "ar", "a", "deb", "lib",
         "sit", "sitx", "hqx", "bin",

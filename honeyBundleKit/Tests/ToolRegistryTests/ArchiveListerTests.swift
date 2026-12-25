@@ -80,49 +80,6 @@ struct ArchiveListParserTests {
         #expect(formatter.string(from: date!) == "2026-12-18 10:30:00")
     }
 
-    // MARK: unzip -l
-
-    static let unzipOutput = """
-    Archive:  sample.zip
-      Length      Date    Time    Name
-    ---------  ---------- -----   ----
-           12  2026-12-18 10:30   readme.txt
-            0  2026-12-17 08:00   docs/
-           34  2026-12-16 06:15   docs/notes.md
-         1234  2026-12-15 09:45   a file with spaces.txt
-    ---------                     -------
-         1280                     4 files
-
-    """
-
-    @Test func parseUnzipBasic() {
-        let entries = ArchiveLister.parseUnzipList(Self.unzipOutput)
-        #expect(entries.count == 4)
-
-        #expect(entries[0].path == "readme.txt")
-        #expect(entries[0].uncompressedSize == 12)
-        #expect(entries[0].compressedSize == -1)
-        #expect(entries[0].modified != nil)
-
-        #expect(entries[1].path == "docs")
-        #expect(entries[1].isDirectory == true)
-
-        #expect(entries[3].path == "a file with spaces.txt")
-        #expect(entries[3].uncompressedSize == 1234)
-    }
-
-    @Test func parseUnzipIgnoresNoise() {
-        let entries = ArchiveLister.parseUnzipList("""
-        Archive:  empty.zip
-        Archive:  not an entry line
-          Length      Date    Time    Name
-        ---------  ---------- -----   ----
-        ---------                     -------
-             0                     0 files
-        """)
-        #expect(entries.isEmpty)
-    }
-
     // MARK: tar tvf
 
     @Test func parseTarBasic() {

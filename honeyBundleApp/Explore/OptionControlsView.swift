@@ -231,7 +231,7 @@ struct OptionControlsView: View {
                 case .squashfsXattrs: return options.squashfsXattrs ?? false
                 case .squashfsExports: return options.squashfsExports ?? false
                 case .keepParent: return options.keepParent ?? false
-                case .macMetadata: return options.macMetadata ?? false
+                case .macMetadata: return options.macMetadata ?? true
                 case .excludeVCS: return options.excludeVCS ?? false
                 case .preservePermissions: return options.preservePermissions ?? false
                 case .preserveOwner: return options.preserveOwner ?? false

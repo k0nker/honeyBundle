@@ -52,7 +52,7 @@ public struct ArchiveListing: Sendable, Equatable {
     public let toolPath: String
     /// Size of the archive file(s) on disk; -1 when unknown. Used as the
     /// compressed total for formats whose tools report no per-entry packed
-    /// size (tarballs, RAR via lsar, standalone compression streams).
+    /// size (tarballs, RAR via 7zz, standalone compression streams).
     public let archiveSizeOnDisk: Int64
     /// Raw `7z l -slt` output when the listing came from 7-Zip, so the
     /// caller can parse settings facts from the same pass instead of

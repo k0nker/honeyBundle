@@ -18,28 +18,43 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Added
-- The Create Archive dialog now asks for Format and Tool as two separate pickers instead of a single dropdown: the Tool picker shows the resolved binary, its probed version, and its provenance (Homebrew, MacPorts, or Apple) with the full path, so the macOS-built and Homebrew-built `bsdtar`/`bsdcpio` are distinguishable at a glance; the defaults seed from Quick Archive's format and tool only, and the explore window's Tool picker uses the same provenance labels
+- Bundled binaries: the app now ships and SHA-256-validates its own toolchain inside `Contents/Resources/Binaries/` — 7-Zip (`7zz`/`7za`/`7zr`/`7z` 26.06), libarchive (`bsdtar`, `bsdcpio`, `bsdcat`, `bsdunzip` 3.8.12), `xz` 5.8.5, `pigz` 2.8, `pbzip2` 1.1.13, `zstd` 1.6.0, `brotli` 1.2.1, `xorriso` 1.5.8.pl02, and `mksquashfs`/`unsquashfs` 4.7.5. `build_and_notarize.sh` stages them before the build and restores `.txt` placeholders afterwards; only Apple-native tools (`ditto`, `ar`, `aa`, `pkgutil`, and `gzip`/`bzip2` fallbacks) remain system components
+- `.deb` creation builds a valid three-member `ar` archive — `debian-binary` (`"2.0\n"`), `control.tar.*`, and `data.tar.*` in strict order — with both tar members built by bsdtar as ustar, `--no-mac-metadata`, root-owned (`--uid 0 --gid 0 --uname root --gname root`), `COPYFILE_DISABLE=1` so no AppleDouble files leak in, and assembled with `ar -rc` (no symbol table, which dpkg rejects)
+- `.wim` creation through 7-Zip's `a -twim` (Copy/XPRESS/LZX/LZMS by compression level) and `7zz l -slt` inspection of WIM compression, image index, and cluster size
+- `BUNDLED_LICENSING.md` at the workspace root records each bundled binary's version, license, obligations, and SHA-256; the About window's Credits list carries the same license info and home-page links
+- `SymlinkScanner.scanSingleCounting` counts the walks of a single scan atomically, so the single-pass acceptance check is race-free under parallel test runs
+- The Create Archive dialog now asks for Format and Tool as two separate pickers instead of a single dropdown: the Tool picker shows the resolved binary, its probed version, and its provenance (Homebrew, MacPorts, or Apple) with the full path, so the macOS-built and Homebrew-built `bsdtar`/`bsdcpio` are distinguishable at a glance
 - `ToolProvenance` detection in the tool registry: `InstalledTool` exposes the resolved `binaryName`, a `provenance` classified from the install path (`/opt/homebrew` and `/usr/local` → Homebrew, `/opt/local` → MacPorts, `/usr/bin` etc. → Apple), and a parsed `shortVersion` from the `--version` probe
 - `ExtractRequest` carries `keepOldFiles`, `keepNewerFiles`, and `safeWrites` through to the tar extraction arguments, emitting `--keep-old-files`, `--keep-newer-files`, and `--safe-writes` on extraction only
+- "Retain macOS File Features" (the macMetadata Archive Option) is on by default for creation: `.zip` builds with ditto get `--rsrc` and bsdtar builds get `--mac-metadata`, and it can be turned off per build
+- Extraction always preserves macOS metadata: `bsdtar` extracts with `--mac-metadata --xattrs`, unencrypted `.zip` files extract with `ditto -x -k` (and only when the file mode is `.overwrite`, so ask/skip/rename fall to 7zz), and encrypted `.zip` files extract with 7zz over stdin
 
 ### Changed
 - The Create Archive dialog's format list now includes the tar variants — the gate checked for a tool id (`tar`) that no descriptor uses (`libarchive`), so `.tar`, `.tar.gz`, `.tar.bz2`, `.tar.xz`, and `.tar.zst` never appeared; the provider-component check maps `bsdtar`/`tar` to the `libarchive` descriptor
 - Create Archive defaults to Quick Archive's format and tool, and when the picked format+tool pair matches Quick Archive exactly, the explore window's Archive options are prefilled from Quick Archive's stored options (restricted to what the pair offers) instead of tool defaults; changing either pick in the explorer re-applies the same rule
 - The create-time progress denominator now reflects what the archive will actually hold: pulled-in directory symlinks count their target's contents, removed and broken links drop out, and Quick Create seeds the progress bar after stamping policies (with a broken-only fast path that keeps the staging path instead of the plain fast path)
 - The source-walk scanner descends symlinked directories without counting their files as raw hits (contents are counted by the policy-adjusted denominator) and keeps separate visited sets for link descents, real directories, and links discovered through multiple paths, so a link descent can no longer pre-empt the real walk of the same directory
+- Every format now maps to exactly one bundled tool (`.zip` → ditto or 7zz by the macMetadata toggle, `.tar*` → bsdtar, `.gzip` → pigz, `.bzip2` → pbzip2, `.xz`/`.lzma` → xz, `.iso` → xorriso, `.squashfs` → mksquashfs/unsquashfs, `.cpio` → bsdcpio, the rest → 7zz), so the Tool pickers, per-format tool preferences, and all path searching are gone; the Tools settings pane now shows only the expected version of each bundled binary
+- `.zip` creation uses ditto when "Retain macOS File Features" is on (default), appending `--rsrc` so AppleDouble forks are synthesized, and 7zz otherwise; extraction probes with `7zz l -slt` for `Encrypted = +` and routes encrypted `.zip` files to 7zz (stdin password) instead of ditto, which cannot read a password without a tty
+- Tar creation treats macMetadata as default-on with an explicit opt-out (`--mac-metadata` unless turned off) and tar extraction always passes `--mac-metadata --xattrs`; `.squashfs` extraction uses `unsquashfs -d` and `.cpio` extraction feeds the archive on stdin to `bsdcpio -i -d -v` with the destination as cwd
+- Quick Archive prefill is format-only now: when the picked format matches Quick Archive's format, the explore window's Archive options prefill from Quick Archive's stored options
 
 ### Removed
 - The remaining dead Archive Options toggles: `wimStrictACL` (WIM) and `squashfsSparse` (SquashFS), which had no effect on any emitted flag, along with their enum cases, model fields, and bindings
+- `unar`/`lsar`, `wimlib`, and `cabextract` — 7zz 26.06 handles `.rar`, `.cab`, `.wim`, `.rpm`, and the rest of the long tail directly — and the `.sit`, `.sitx`, `.hqx`, and `.bin` formats that only unar read
+- The Tool pickers from the Create Archive dialog, the explore Archive options pane, and Quick Archive settings, along with `preferredTools`, `ToolPathManager`, and `ToolSearchPath` (the whole search-path system); the Tools pane drops the search-path editor and reset-to-defaults rows
 
 ### Fixed
 - Reopening a `.tar.bz2` (or `.tar.gz`, `.tar.xz`, `.tar.zst`) archive, adding files, and saving with "replace original" no longer produces an archive containing a nested `test.tar` blob alongside the new files: rebuilds now extract compressed tar variants with `bsdtar xf` instead of 7-Zip, which sees only the decompressed stream as a single blob, and a 7-Zip tool pick for a tar variant delegates creation to bsdtar so the rebuild still succeeds
 - xorriso boot images now build correctly: `-add` consumes the input paths first, followed by `--`, then one `-boot_image` call per `k=v` pair, then `-commit` last (previously the boot blocks were emitted before the inputs and the boot image was never added)
 - The cpio format menu offers `cpio` instead of the `pwb`/`bin` dialects that bsdtar rejects (plain files only; symlinks fail), and stale stored `pwb`/`bin` options map to `cpio` on emission
 - tar creates no longer emit `-m` (an extract-only flag) or the extract-only `--safe-writes`/`--keep-old-files`/`--keep-newer-files` toggles; brotli no longer emits the input-only `-K` on create; zstd ultra mode no longer emits a duplicate `-<level>` after `--ultra`
+- Multi-entry `.zip` creation no longer fails with "Can't archive multiple sources": staged builds archive the staging directory itself (ditto stores a directory's contents at the archive's top level), and direct-input builds stage a parent of symlinks with real copies for directories, since a symlink to a directory would be stored as a symlink entry instead of recursed
+- Single-entry `.gz`/`.bz2`/`.xz`/`.zst` creation now has a 7zz path (`a -t…` with `-mx`/`-mmt=` and a bare `-p`) alongside the streaming compressors, and `.lzma` stays on `xz` since `a -tlzma` is not implemented
 
 ### Notes
 - The 90-gap matrix harness now verifies WIM and SquashFS extractions flat (as the tools produce them) and stages `plain` alongside `syms` for the libarchive sections; boot-image tests use native xorriso mode with the boot blocks after `-add`. The suite runs 38 PASS / 7 FAIL / 9 INFO, all remaining failures being genuine binary limits (WIM `--snapshot`, chunk sizes ≥ 4 MiB, hyphenated libarchive zip encryption tokens)
-- All 213 tests in `honeyBundleKit` pass
+- All 218 tests in `honeyBundleKit` pass, and the app builds clean
 
 ## [1.1.4-beta.02] - 2026-12-23
 

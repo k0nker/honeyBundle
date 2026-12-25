@@ -24,7 +24,9 @@ struct SymlinkHandlingTests {
 
     // MARK: - Unified single-source walk
 
-    @Test func scanSingleReturnsRelativeEntriesAndSymlinks() throws {
+    // Serialized: asserts on the shared static `walkCount`, which
+    // every other scan test also increments.
+    @Test(.serialized) func scanSingleReturnsRelativeEntriesAndSymlinks() throws {
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let fm = FileManager.default
@@ -42,9 +44,8 @@ struct SymlinkHandlingTests {
         try fm.createSymbolicLink(at: dir.appendingPathComponent("broken"),
                                   withDestinationURL: dir.appendingPathComponent("missing.txt"))
 
-        SymlinkScanner.resetWalkCount()
-        let result = try SymlinkScanner.scanSingle(source: dir)
-        #expect(SymlinkScanner.walkCount == 1)
+        let (result, walks) = try SymlinkScanner.scanSingleCounting(source: dir)
+        #expect(walks == 1)
 
         let byRelative = Dictionary(uniqueKeysWithValues:
             result.entries.map { ($0.relativePath, $0) })

@@ -48,7 +48,7 @@ struct ArchiveItemDrag: Transferable {
 /// Materializes an archive entry onto disk for the "Export…" action.
 ///
 /// Tar variants are extracted with bsdtar because 7-Zip cannot address members
-/// inside a single compressed tar stream, and RAR goes through unar. A pending
+/// inside a single compressed tar stream, and RAR goes through 7zz. A pending
 /// (unsaved) rename means the entry's on-disk name differs from its display
 /// name; extraction uses the on-disk path and the result is relabeled.
 enum EntryExporter {
@@ -107,38 +107,12 @@ enum EntryExporter {
         let sourcePath = onDiskEntryPath ?? entryPath
         let format = ArchiveFormat.format(forFileName: archivePath)
 
-        // RAR export goes through unar — never 7-Zip (proprietary format).
-        if format == .rar {
-            guard let unarTool = registry.locate(ToolCatalog.unar),
-                  let unarPath = siblingBinary(named: "unar",
-                                               fromPath: unarTool.path) else {
-                throw ArchiveWriteError.failed(
-                    "Install The Unarchiver to export RAR entries: brew install unar")
-            }
-            let result = try ProcessRunner().run(executable: unarPath,
-                                                 arguments: ["-o", destination.path,
-                                                             "-D", "-f", archivePath,
-                                                             sourcePath],
-                                                 timeout: .seconds(300))
-            guard result.succeeded else {
-                throw ArchiveWriteError.failed(
-                    "Could not export '\(entryPath)': "
-                    + Self.errorSummary(result))
-            }
-            return try Self.flatten(
-                producedAt: destination.appendingPathComponent(sourcePath),
-                to: finalURL, root: destination, entryPath: entryPath)
-        }
-
         let result: ProcessResult
         if format?.isTarVariant == true {
-            // Honor the per-format tool choice: bsdtar by default (it
-            // extracts the tar inside the compression layer), 7-Zip when
-            // the user selected it (strips only the outer layer).
+            // bsdtar extracts the tar inside the compression layer.
             let installed = registry.locateAll()
             let chosen = FormatToolSupport.resolve(
-                for: format!, installed: installed,
-                preferences: ToolPreferences.stored)
+                for: format!, installed: installed)
             if let chosen, chosen.descriptor.id == ToolCatalog.sevenZip.id {
                 result = try ProcessRunner().run(
                     executable: chosen.path,
@@ -147,7 +121,8 @@ enum EntryExporter {
                         archivePath: archivePath,
                         entryPath: sourcePath,
                         password: password),
-                    timeout: .seconds(300))
+                    timeout: .seconds(300),
+                standardInput: ArchiveWriter.sevenZipReadPasswordInput(password))
             } else if let tar = installed[ToolCatalog.tar] {
                 result = try ProcessRunner().run(executable: tar.path,
                                                  arguments: ["-xf", archivePath,
@@ -168,7 +143,8 @@ enum EntryExporter {
                     archivePath: archivePath,
                     entryPath: sourcePath,
                     password: password),
-                timeout: .seconds(300))
+                timeout: .seconds(300),
+                standardInput: ArchiveWriter.sevenZipReadPasswordInput(password))
         }
         guard result.succeeded else {
             // An encrypted archive with no (or wrong) password surfaces as a
@@ -238,19 +214,16 @@ enum EntryExporter {
         }
     }
 
-    /// 7-Zip single-entry extract arguments. The password (when present) is
-    /// passed as `-pPASSWORD` — 7zz requires no space between the flag and
-    /// the value; an empty password would be indistinguishable from none.
+    /// 7-Zip single-entry extract arguments. The password (when present)
+    /// travels on stdin with no `-p` flag at all — any `-p` form sets a
+    /// password silently (the suffix becomes the literal password), so
+    /// the prompt never happens. Callers pass it via
+    /// `ArchiveWriter.sevenZipReadPasswordInput` (single-written).
     private static func sevenZipExtractArguments(destination: String,
                                                  archivePath: String,
                                                  entryPath: String,
                                                  password: String?) -> [String] {
-        var args = ["x", "-y", "-o" + destination]
-        if let password, !password.isEmpty {
-            args.append("-p" + password)
-        }
-        args.append(archivePath)
-        args.append(entryPath)
+        var args = ["x", "-y", "-o" + destination, archivePath, entryPath]
         return args
     }
 
@@ -265,16 +238,6 @@ enum EntryExporter {
         return err + " | " + out
     }
 
-    /// The `unar`/`lsar` binary beside a located tool path — the unar
-    /// descriptor may resolve to either binary; both ship together.
-    private static func siblingBinary(named name: String,
-                                      fromPath: String) -> String? {
-        let ns = fromPath as NSString
-        if ns.lastPathComponent == name { return fromPath }
-        let sibling = ns.deletingLastPathComponent + "/\(name)"
-        return FileManager.default.isExecutableFile(atPath: sibling)
-            ? sibling : nil
-    }
 }
 
 private extension String {

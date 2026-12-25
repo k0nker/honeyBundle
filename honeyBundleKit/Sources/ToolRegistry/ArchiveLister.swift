@@ -3,23 +3,18 @@ import Foundation
 /// Lists archive contents by driving detected command-line tools.
 ///
 /// Tool choice per format follows `FormatToolSupport` (bsdtar for tar
-/// variants, 7-Zip (`7z l -slt`) otherwise, `unzip -l` fallback for zip),
-/// overridden by the user's per-format preference (`ToolPreferences`).
-/// RAR always goes to lsar. Standalone compression streams (gz/bz2/xz/
-/// zstd/lzma/brotli) produce a single synthetic entry naming the
-/// decompressed output file — no tool needed.
+/// variants, 7-Zip (`7z l -slt`) otherwise). Standalone compression
+/// streams (gz/bz2/xz/zstd/lzma/brotli) produce a single synthetic entry
+/// naming the decompressed output file — no tool needed.
 public struct ArchiveLister: Sendable {
 
     private let registry: ToolRegistry
     private let runner: ProcessRunner
-    private let preferences: ToolPreferences
 
     public init(registry: ToolRegistry = ToolRegistry(),
-                runner: ProcessRunner = ProcessRunner(),
-                preferences: ToolPreferences = .stored) {
+                runner: ProcessRunner = ProcessRunner()) {
         self.registry = registry
         self.runner = runner
-        self.preferences = preferences
     }
 
     // MARK: - Public API
@@ -30,7 +25,13 @@ public struct ArchiveLister: Sendable {
     /// command); it is required for header-encrypted 7z archives, whose
     /// file list cannot be read without it.
     public func list(_ archiveURL: URL, password: String? = nil) throws -> ArchiveListing {
-        guard FileManager.default.fileExists(atPath: archiveURL.path) else {
+        let fm = FileManager.default
+        // A split create (`-v`) leaves only `<name>.001` parts beside the
+        // base name — the base itself never exists. Detect the set from
+        // the first part in that case.
+        let firstPartURL = URL(fileURLWithPath: archiveURL.path + ".001")
+        if !fm.fileExists(atPath: archiveURL.path),
+           !fm.fileExists(atPath: firstPartURL.path) {
             throw ArchiveListError.unreadable(archiveURL.path)
         }
         // Multi-volume sets: list from the first volume. Continuation
@@ -38,7 +39,10 @@ public struct ArchiveLister: Sendable {
         // to sniff, so the detected set format wins.
         var targetURL = archiveURL
         var format: ArchiveFormat?
-        if let volumeSet = ArchiveVolume.detect(url: archiveURL) {
+        let volumeSet = ArchiveVolume.detect(url: archiveURL)
+            ?? (fm.fileExists(atPath: firstPartURL.path)
+                ? ArchiveVolume.detect(url: firstPartURL) : nil)
+        if let volumeSet {
             guard volumeSet.missingVolumes.isEmpty else {
                 throw ArchiveListError.incompleteVolumeSet(
                     archive: archiveURL.lastPathComponent,
@@ -65,117 +69,70 @@ public struct ArchiveLister: Sendable {
 
         let path = targetURL.path
         let installed = registry.locateAll()
-
-        // RAR goes to lsar (The Unarchiver) — never 7z. lsar handles
-        // RAR4/RAR5, encrypted headers, and multi-volume sets natively.
-        if format == .rar {
-            guard let unarTool = installed[ToolCatalog.unar],
-                  let lsarPath = Self.siblingBinary(named: "lsar",
-                                                    fromPath: unarTool.path) else {
-                throw ArchiveListError.missingTool(format.displayName)
-            }
-            let output = try run(lsarPath, ["-l", path], tool: "lsar")
-            let parsed = Self.parseLsarList(output)
-            return ArchiveListing(format: format,
-                                  entries: parsed.entries,
-                                  hasEncryptedContent: parsed.hasEncrypted,
-                                  toolPath: lsarPath,
-                                  archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
+        guard let chosen = FormatToolSupport.resolve(
+                for: format, installed: installed) else {
+            throw ArchiveListError.missingTool(format.displayName)
         }
 
-        // Tar variants go to bsdtar by default: it sees through the
-        // compression layer (gz/bz2/xz/zst) to the tar inside, while
-        // `7z l` on e.g. `x.tar.xz` only reports the single xz stream as
-        // one entry — which used to surface as an "empty" archive. A
-        // 7-Zip selection falls through to the generic path below.
-        if format.isTarVariant,
-           let tar = FormatToolSupport.resolve(for: format,
-                                               installed: installed,
-                                               preferences: preferences),
-           tar.descriptor.id == ToolCatalog.tar.id {
-            let output = try run(tar.path, ["tvf", path], tool: "tar")
+        // One tool per format (Phase 2 single-tool mapping). Tar
+        // variants go to bsdtar: it sees through the compression layer
+        // (gz/bz2/xz/zst) to the tar inside, while `7z l` on e.g.
+        // `x.tar.xz` only reports the single xz stream as one entry —
+        // which used to surface as an "empty" archive.
+        if format.isTarVariant {
+            let output = try run(chosen.path, ["tvf", path], tool: "tar")
             return ArchiveListing(format: format,
                                   entries: Self.parseTarList(output),
-                                  toolPath: tar.path,
+                                  toolPath: chosen.path,
                                   archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
         }
         // ISO: xorriso is the project's ISO manager — listing goes
-        // through it while it is installed. One `-find` pass per type;
-        // sizes stay unknown (-1), which the entry tree does not need.
-        if format == .iso,
-           let iso = FormatToolSupport.resolve(for: .iso,
-                                              installed: installed,
-                                              preferences: preferences),
-           iso.descriptor.id == ToolCatalog.xorriso.id {
-            let dirs = try run(iso.path, ["-indev", path, "-find", "/", "-type", "d"],
+        // through it. One `-find` pass per type; sizes stay unknown
+        // (-1), which the entry tree does not need.
+        if format == .iso {
+            let dirs = try run(chosen.path, ["-indev", path, "-find", "/", "-type", "d"],
                                tool: "xorriso")
-            let files = try run(iso.path, ["-indev", path, "-find", "/", "-type", "f"],
+            let files = try run(chosen.path, ["-indev", path, "-find", "/", "-type", "f"],
                                 tool: "xorriso")
             return ArchiveListing(format: format,
                                   entries: Self.parseXorrisoFind(dirs: dirs, files: files),
-                                  toolPath: iso.path,
+                                  toolPath: chosen.path,
                                   archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
         }
-        // Apple Archive: 7zz cannot open .aar at all, so `aa list` does
-        // the work. Sizes stay unknown (-1) — aa reports none.
-        if format == .aar,
-           let aa = FormatToolSupport.resolve(for: .aar,
-                                              installed: installed,
-                                              preferences: preferences),
-           aa.descriptor.id == ToolCatalog.aa.id {
-            let output = try run(aa.path, ["list", "-i", path], tool: "aa")
+        // Apple Archive: 7zz cannot open .aar at all, so `aa list`
+        // does the work. Sizes stay unknown (-1) — aa reports none.
+        if format == .aar {
+            let output = try run(chosen.path, ["list", "-i", path], tool: "aa")
             return ArchiveListing(format: format,
                                   entries: Self.parseAAList(output),
-                                  toolPath: aa.path,
-                                  archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
-        }
-        // libarchive/bsdtar is a broad read/list backend. It can list ZIP,
-        // 7z, CAB, ISO, WIM, SquashFS, CPIO, AR/deb, RPM, RAR, and virtual
-        // disk containers when libarchive was compiled with those readers.
-        if let chosen = FormatToolSupport.resolve(
-                for: format, installed: installed,
-                preferences: preferences),
-           format != .iso,
-           chosen.descriptor.id == ToolCatalog.libarchive.id {
-            let output = try run(chosen.path, ["tvf", path], tool: "libarchive")
-            return ArchiveListing(format: format,
-                                  entries: Self.parseTarList(output),
                                   toolPath: chosen.path,
                                   archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
         }
-        // 7z handles everything else — uniform output across formats.
-        // Formats without a dedicated Swift parser keep listing through 7-Zip.
-        // CABextract and Apple tool descriptors provide extraction/create
-        // choices, but the lister does not yet have one parser per binary.
-        let useSevenZipFallback: Bool = {
-            switch format {
-            case .iso, .cab, .diskImage, .pkg, .aar, .wim, .squashfs,
-                 .cpio, .rpm, .arDeb, .stuffIt, .vhd, .vhdx, .qcow,
-                 .qcow2, .vmdk, .vdi, .msi, .msp, .nsis:
-                return true
-            default:
-                return false
-            }
-        }()
-        let resolutionFormat = useSevenZipFallback ? .sevenZip : format
-        let chosen = FormatToolSupport.resolve(for: resolutionFormat,
-                                               installed: installed,
-                                               preferences: preferences)
-        if let chosen, chosen.descriptor.id == ToolCatalog.sevenZip.id {
-            return try listWithSevenZip(chosen.path, archive: path, format: format,
-                                        password: password,
-                                        archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
-        }
-        // Fallbacks per container family.
-        if format == .zip,
-           let chosen, chosen.descriptor.id == ToolCatalog.unzip.id {
-            let output = try run(chosen.path, ["-l", path], tool: "unzip")
+        // SquashFS lists through unsquashfs (`-l` prints one path per
+        // line under the `squashfs-root` prefix).
+        if format == .squashfs,
+           let unsquashfs = registry.locate(ToolCatalog.unsquashfs) {
+            let output = try run(unsquashfs.path, ["-l", path], tool: "unsquashfs")
             return ArchiveListing(format: format,
-                                  entries: Self.parseUnzipList(output),
+                                  entries: Self.parseUnsquashfsList(output),
+                                  toolPath: unsquashfs.path,
+                                  archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
+        }
+        // CPIO lists through bsdcpio `-it` (one file per line, read
+        // from stdin).
+        if format == .cpio,
+           let archiveData = try? Data(contentsOf: targetURL) {
+            let output = try run(chosen.path, ["-it"], tool: "bsdcpio",
+                                 standardInput: archiveData)
+            return ArchiveListing(format: format,
+                                  entries: Self.parseCpioList(output),
                                   toolPath: chosen.path,
                                   archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
         }
-        throw ArchiveListError.missingTool(format.displayName)
+        // 7zz handles everything else — uniform output across formats.
+        return try listWithSevenZip(chosen.path, archive: path, format: format,
+                                    password: password,
+                                    archiveSizeOnDisk: Self.onDiskSize(of: targetURL))
     }
 
     // MARK: - Tool dispatch
@@ -187,13 +144,13 @@ public struct ArchiveLister: Sendable {
                                   archiveSizeOnDisk: Int64) throws -> ArchiveListing {
         // -slt = technical (machine-readable) listing format.
         var arguments = ["l", "-slt"]
-        // 7zz requires no space between -p and the value; an empty password
-        // would be indistinguishable from none, so skip it.
-        if let password, !password.isEmpty {
-            arguments.append("-p" + password)
-        }
+        // No `-p` flag at all: any `-p` form sets a password silently
+        // (the suffix becomes the literal password), so the prompt
+        // never happens. The password travels on stdin, single-written,
+        // via `sevenZipReadPasswordInput`; empty means none.
         arguments.append(archive)
-        let output = try run(toolPath, arguments, tool: "7z")
+        let output = try run(toolPath, arguments, tool: "7z",
+                             standardInput: ArchiveWriter.sevenZipReadPasswordInput(password))
         let parsed = Self.parseSevenZipList(output)
         return ArchiveListing(format: format,
                               entries: parsed.entries,
@@ -212,12 +169,14 @@ public struct ArchiveLister: Sendable {
 
     private func run(_ toolPath: String,
                      _ arguments: [String],
-                     tool: String) throws -> String {
+                     tool: String,
+                     standardInput: Data? = nil) throws -> String {
         let result: ProcessResult
         do {
             result = try runner.run(executable: toolPath,
                                     arguments: arguments,
-                                    timeout: .seconds(60))
+                                    timeout: .seconds(60),
+                                    standardInput: standardInput)
         } catch {
             throw ArchiveListError.toolFailed(tool: tool, exitCode: -1,
                                               message: error.localizedDescription)
@@ -302,60 +261,6 @@ public struct ArchiveLister: Sendable {
         return formatter.date(from: parts[0] + " " + time)
     }
 
-    /// The `lsar` binary that lives beside a located tool path (the unar
-    /// descriptor resolves to `lsar` first, but a 7z-only path can surface
-    /// it indirectly; both ship together).
-    static func siblingBinary(named name: String, fromPath: String) -> String? {
-        let ns = fromPath as NSString
-        if ns.lastPathComponent == name { return fromPath }
-        let sibling = ns.deletingLastPathComponent + "/\(name)"
-        return FileManager.default.isExecutableFile(atPath: sibling)
-            ? sibling : nil
-    }
-
-    /// Parse `lsar -l` output into entries.
-    ///
-    /// First line is `<archive>: <Type description>`, followed by two
-    /// header lines, then one line per entry:
-    /// `  0. D----           0  -----  ----  2026-12-19 23:07  ./path`
-    /// (index, flags, size, ratio, mode, date, time, name). Names may
-    /// contain spaces — the name is everything after the time token.
-    public static func parseLsarList(_ output: String)
-        -> (entries: [ArchiveEntry], hasEncrypted: Bool) {
-        var entries: [ArchiveEntry] = []
-        var hasEncrypted = false
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm"
-
-        for rawLine in output.components(separatedBy: "\n") {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            guard !line.isEmpty else { continue }
-            let fields = line.split(separator: " ", omittingEmptySubsequences: true)
-                .map(String.init)
-            // Entry lines start with `N.` (index); skip the archive/type
-            // line and the column headers otherwise.
-            guard fields.count >= 8, fields[0].hasSuffix(".") else { continue }
-            let flags = fields[1]
-            let isDir = flags.contains("D")
-            let encrypted = flags.contains("E")
-            if encrypted { hasEncrypted = true }
-            var name = fields[7...].joined(separator: " ")
-            if name.hasSuffix("/") { name = String(name.dropLast()) }
-            guard !name.isEmpty else { continue }
-            let modified = formatter.date(from: "\(fields[5]) \(fields[6])")
-            entries.append(ArchiveEntry(
-                path: name,
-                uncompressedSize: Int64(fields[2]) ?? -1,
-                compressedSize: -1,
-                modified: modified,
-                isDirectory: isDir,
-                isEncrypted: encrypted))
-        }
-        return (entries, hasEncrypted)
-    }
-
-    /// Parse `unzip -l` classic output.
     ///
     /// Entry lines look like:
     /// `     1234  2026-12-19 04:00   dir/file.txt`
@@ -505,6 +410,52 @@ public struct ArchiveLister: Sendable {
             ArchiveEntry(path: $0, isDirectory: false)
         })
         return entries.sorted { $0.path < $1.path }
+    }
+
+    /// Parses `unsquashfs -l` output: one path per line under the
+    /// `squashfs-root` prefix (which is stripped). Sizes stay unknown
+    /// (-1); `-l` reports none. A path is a directory when some other
+    /// listed path lives underneath it.
+    public static func parseUnsquashfsList(_ output: String) -> [ArchiveEntry] {
+        var paths: [String] = []
+        var seen = Set<String>()
+        for rawLine in output.components(separatedBy: "\n") {
+            var line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty else { continue }
+            if line == "squashfs-root" { continue }
+            if line.hasPrefix("squashfs-root/") {
+                line = String(line.dropFirst("squashfs-root/".count))
+            }
+            guard !line.isEmpty, !seen.contains(line) else { continue }
+            seen.insert(line)
+            paths.append(line)
+        }
+        func hasChildren(_ path: String) -> Bool {
+            seen.contains { $0.hasPrefix(path + "/") }
+        }
+        return paths
+            .sorted()
+            .map { ArchiveEntry(path: $0, isDirectory: hasChildren($0)) }
+    }
+
+    /// Parses `bsdcpio -it` output: one file path per line. cpio has
+    /// no directory entries, so parent directories are inferred from
+    /// longer paths. Sizes stay unknown (-1); `-t` reports none.
+    public static func parseCpioList(_ output: String) -> [ArchiveEntry] {
+        var paths: [String] = []
+        var seen = Set<String>()
+        for rawLine in output.components(separatedBy: "\n") {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty, !seen.contains(line) else { continue }
+            seen.insert(line)
+            paths.append(line)
+        }
+        func hasChildren(_ path: String) -> Bool {
+            seen.contains { $0.hasPrefix(path + "/") }
+        }
+        return paths
+            .sorted()
+            .map { ArchiveEntry(path: $0, isDirectory: hasChildren($0)) }
     }
 }
 

@@ -20,22 +20,89 @@ struct ArchiveFormatTests {
         #expect(ArchiveFormat.format(forFileName: "a.zst") == .zstd)
         #expect(ArchiveFormat.format(forFileName: "disk.img") == .diskImage)
         #expect(ArchiveFormat.format(forFileName: "disk.raw") == .diskImage)
-        #expect(ArchiveFormat.format(forFileName: "disk.dmg") == nil)
+        #expect(ArchiveFormat.format(forFileName: "disk.dmg") == .sevenZipAlias)
         #expect(ArchiveFormat.format(forFileName: "bundle.pkg") == .pkg)
-        #expect(ArchiveFormat.format(forFileName: "archive.xar") == nil)
+        #expect(ArchiveFormat.format(forFileName: "archive.xar") == .sevenZipAlias)
         #expect(ArchiveFormat.format(forFileName: "payload.aar") == .aar)
         #expect(ArchiveFormat.format(forFileName: "boot.wim") == .wim)
         #expect(ArchiveFormat.format(forFileName: "root.squashfs") == .squashfs)
         #expect(ArchiveFormat.format(forFileName: "initramfs.cpio") == .cpio)
         #expect(ArchiveFormat.format(forFileName: "package.rpm") == .rpm)
         #expect(ArchiveFormat.format(forFileName: "static.a") == .arDeb)
-        #expect(ArchiveFormat.format(forFileName: "classic.sit") == .stuffIt)
+        #expect(ArchiveFormat.format(forFileName: "classic.sit") == nil)
         #expect(ArchiveFormat.format(forFileName: "disk.vhdx") == .vhdx)
         #expect(ArchiveFormat.format(forFileName: "disk.qcow2") == .qcow2)
         #expect(ArchiveFormat.format(forFileName: "disk.vmdk") == .vmdk)
         #expect(ArchiveFormat.format(forFileName: "installer.msi") == .msi)
         #expect(ArchiveFormat.format(forFileName: "noext") == nil)
         #expect(ArchiveFormat.format(forFileName: "a.txt") == nil)
+    }
+
+    @Test func sevenZipAliasExtensions() {
+        for name in ["comic.cb7", "comic.cbt", "comic.cbz", "book.epub",
+                     "doc.docx", "sheet.xlsx", "slides.pptx", "app.apk",
+                     "app.aab", "app.ipa", "app.xapk", "pkg.jar",
+                     "pkg.war", "pkg.whl", "pkg.gem", "pkg.nupkg",
+                     "img.udf", "img.hfs", "img.ext4", "img.qcow2c",
+                     "img.ova", "img.dmg", "img.pet", "img.slp",
+                     "sys.dll", "sys.sys", "doc.ods", "doc.odt",
+                     "doc.odp", "doc.ott", "doc.stw", "doc.sxc",
+                     "doc.sxd", "doc.sxi", "doc.sxw", "doc.dot",
+                     "doc.xls", "doc.ppt", "doc.pps", "doc.pot",
+                     "doc.mpp", "doc.iwa", "doc.pages", "doc.key",
+                     "doc.numbers", "movie.flv", "app.swf", "app.fla",
+                     "app.xpi", "app.crx", "app.msix", "app.appx",
+                     "app.vsix", "app.air", "app.imf", "app.chm",
+                     "app.hxs", "app.pak", "app.pk3", "app.iwd",
+                     "app.u3p", "app.kmz", "app.mslz", "app.bsz",
+                     "app.rmskin", "app.wal", "app.wsz", "app.wmz",
+                     "app.xip", "app.mub",                      "app.dwfx", "app.3mf",
+                     "app.vsdx", "app.mmzx", "app.aasx", "app.slx",
+                     "app.scdoc", "app.xps", "app.oxps", "app.jtx",
+                     "app.cddx", "app.familyx", "app.fdix",
+                     "app.semblio", "app.cspkg", "app.ipk",
+                     "app.smpk", "app.zim", "app.xzm", "app.mlc",
+                     "app.mui", "app.appv", "app.appxbundle",
+                     "app.dwfx", "app.smzip", "app.ppmd",
+                     "app.pmdx", "app.pmvx", "app.tmdx",
+                     "app.prdx", "app.gnm", "app.man", "app.lit",
+                     "app.pcv", "app.maff", "app.scap", "app.uefif",
+                     "app.chi", "app.chq", "app.chw", "app.hxi",
+                     "app.hxr", "app.hxq", "app.hxw", "app.ima",
+                     "app.imz", "app.mdf", "app.gpt", "app.fat",
+                     "app.ntfs", "app.sfs", "app.cramfs", "app.image",
+                     "app.hfsx", "app.apm", "app.ext", "app.ext2",
+                     "app.ext3", "app.pk4", "app.sxc", "app.stc",
+                     "app.std", "app.sti", "app.sxg", "app.sxm",
+                     "app.ots", "app.odm", "app.oth", "app.oxt",
+                     "app.odb", "app.odf", "app.odg", "app.otg",
+                     "app.dotx", "app.xltx", "app.pptx", "app.xlt",
+                     "app.pmdx"] {
+            #expect(ArchiveFormat.format(forFileName: name) == .sevenZipAlias,
+                    "expected .sevenZipAlias for \(name)")
+        }
+        // Real formats keep their own case; the alias never shadows them.
+        #expect(ArchiveFormat.format(forFileName: "a.7z") == .sevenZip)
+        #expect(ArchiveFormat.format(forFileName: "a.zip") == .zip)
+        #expect(ArchiveFormat.format(forFileName: "a.tar") == .tar)
+        #expect(ArchiveFormat.format(forFileName: "a.wim") == .wim)
+        #expect(ArchiveFormat.format(forFileName: "a.cab") == .cab)
+        #expect(ArchiveFormat.format(forFileName: "a.rar") == .rar)
+        #expect(ArchiveFormat.format(forFileName: "a.pkg") == .pkg)
+        #expect(ArchiveFormat.format(forFileName: "a.qcow") == .qcow)
+        #expect(ArchiveFormat.format(forFileName: "a.vhdx") == .vhdx)
+        #expect(ArchiveFormat.format(forFileName: "a.msi") == .msi)
+        #expect(ArchiveFormat.format(forFileName: "a.zst") == .zstd)
+        #expect(ArchiveFormat.format(forFileName: "a.txt") == nil)
+    }
+
+    @Test func sevenZipAliasIsReadOnly() {
+        #expect(ArchiveFormat.sevenZipAlias.isCreatable == false)
+        #expect(ArchiveFormat.sevenZipAlias.isContainer == true)
+        #expect(ArchiveFormat.standaloneOutputName(forPath: "comic.cbz")
+                == "comic.cbz")
+        #expect(ArchiveFormat.standaloneOutputName(forPath: "app.apk")
+                == "app.apk")
     }
 
     @Test func dottedNamesStillMatchCompoundSuffixes() {

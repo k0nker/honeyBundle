@@ -3,23 +3,21 @@ import Foundation
 /// Runs extractions through detected system binaries, streaming progress
 /// and honoring cancellation.
 ///
-/// Tool choice per format comes from `FormatToolSupport` (bsdtar for tar
-/// variants, 7-Zip otherwise, dedicated decompressors for standalone
-/// streams), overridden by the user's per-format preference
-/// (`ToolPreferences`). RAR is always The Unarchiver. Command construction
-/// is pure and unit-testable; execution goes through `ProcessRunner`.
+/// Tool choice per format comes from `FormatToolSupport` — one bundled
+/// tool per format: bsdtar for tar variants, ditto for unencrypted
+/// `.zip`, unsquashfs for `.squashfs`, bsdcpio for `.cpio`, xorriso
+/// for ISO, `aa` for `.aar`, dedicated decompressors for standalone
+/// streams, and 7zz for everything else. Command construction is pure
+/// and unit-testable; execution goes through `ProcessRunner`.
 public struct ExtractEngine: Sendable {
 
     private let registry: ToolRegistry
     private let runner: ProcessRunner
-    private let preferences: ToolPreferences
 
     public init(registry: ToolRegistry = ToolRegistry(),
-                runner: ProcessRunner = ProcessRunner(),
-                preferences: ToolPreferences = .stored) {
+                runner: ProcessRunner = ProcessRunner()) {
         self.registry = registry
         self.runner = runner
-        self.preferences = preferences
     }
 
     // MARK: - Public API
@@ -59,54 +57,32 @@ public struct ExtractEngine: Sendable {
         }
 
         let installed = registry.locateAll()
+        guard let chosen = FormatToolSupport.resolve(
+                for: format, installed: installed) else {
+            throw ExtractError.missingTool(format.displayName)
+        }
 
-        // RAR is The Unarchiver's domain — never routed through 7-Zip.
-        if format == .rar {
-            guard let unarTool = installed[ToolCatalog.unar],
-                  let unarPath = Self.unarBinary(fromPath: unarTool.path) else {
-                throw ExtractError.missingTool("RAR")
-            }
-            return try runExtract(
-                toolPath: unarPath,
-                arguments: Self.unarArgs(
-                    archive: request.archiveURL.path,
-                    destination: request.destinationURL.path,
-                    mode: request.existingFileMode,
-                    password: request.password),
-                request: request, family: .unar,
+        // Standalone compression stream: a dedicated decompressor writes
+        // to a file; 7-Zip (the resolved tool for a few stream formats)
+        // falls through to the generic container path below.
+        if !format.isContainer,
+           chosen.descriptor.id != ToolCatalog.sevenZip.id {
+            return try extractStandalone(
+                request: request, format: format, tool: chosen,
                 progress: progress, shouldCancel: shouldCancel)
         }
 
-        // Standalone compression stream: the resolved tool (7-Zip by
-        // default) either decompresses through the generic container path
-        // below or runs as a dedicated decompressor writing to a file.
-        if !format.isContainer {
-            guard let chosen = FormatToolSupport.resolve(
-                    for: format, installed: installed,
-                    preferences: preferences) else {
-                throw ExtractError.missingTool(format.displayName)
-            }
-            if chosen.descriptor.id != ToolCatalog.sevenZip.id {
-                return try extractStandalone(
-                    request: request, format: format, tool: chosen,
-                    progress: progress, shouldCancel: shouldCancel)
-            }
-            // Chosen tool is 7-Zip: fall through to the generic path.
-        }
-
-        // Tar variants go to bsdtar by default: it sees through the
-        // compression layer (gz/bz2/xz/zst) to the tar inside, while
-        // `7z x` on e.g. `x.tar.xz` only strips the outer layer and leaves
-        // a `.tar` file behind instead of the tar's contents. (The lister
-        // makes the same choice for the same reason.) A 7-Zip selection —
-        // default or user preference — falls through to the generic path.
-        if format.isTarVariant,
-           let tar = FormatToolSupport.resolve(
-               for: format, installed: installed,
-               preferences: preferences),
-           tar.descriptor.id == ToolCatalog.tar.id {
+        // One tool per format (Phase 2 single-tool mapping). Dispatch
+        // on the format: bsdtar sees through the compression layer of
+        // tar variants (7zz only strips the outer layer, leaving a
+        // `.tar` behind), ISO is xorriso-only, `.aar` only opens in
+        // Apple's `aa`, `.squashfs` in `unsquashfs`, `.cpio` in
+        // `bsdcpio`, unencrypted `.zip` in `ditto` for macOS metadata,
+        // and everything else in 7zz.
+        switch format {
+        case .tar, .tarGz, .tarBz2, .tarXz, .tarZst:
             return try runExtract(
-                toolPath: tar.path,
+                toolPath: chosen.path,
                 arguments: Self.tarArgs(
                     archive: request.archiveURL.path,
                     destination: request.destinationURL.path,
@@ -116,116 +92,101 @@ public struct ExtractEngine: Sendable {
                     safeWrites: request.safeWrites),
                 request: request, family: .tar,
                 progress: progress, shouldCancel: shouldCancel)
-        }
-
-        // ISO: xorriso is the project's ISO manager — extraction never
-        // routes through 7-Zip while xorriso is installed.
-        if format == .iso,
-           let iso = FormatToolSupport.resolve(
-               for: .iso, installed: installed,
-               preferences: preferences),
-           iso.descriptor.id == ToolCatalog.xorriso.id {
+        case .iso:
             return try runExtract(
-                toolPath: iso.path,
+                toolPath: chosen.path,
                 arguments: Self.xorrisoArgs(archive: request.archiveURL.path,
                                             destination: request.destinationURL.path),
                 request: request, family: .iso,
                 progress: progress, shouldCancel: shouldCancel)
-        }
-
-        // Apple Archive: 7zz cannot open .aar at all, so Apple's own
-        // binary extracts it.
-        if format == .aar,
-           let aa = FormatToolSupport.resolve(
-               for: .aar, installed: installed,
-               preferences: preferences),
-           aa.descriptor.id == ToolCatalog.aa.id {
+        case .aar:
             return try runExtract(
-                toolPath: aa.path,
+                toolPath: chosen.path,
                 arguments: ["extract", "-i", request.archiveURL.path,
                             "-d", request.destinationURL.path],
                 request: request, family: .aa,
                 progress: progress, shouldCancel: shouldCancel)
-        }
-
-        // libarchive/bsdtar can extract nearly every container family
-        // supported by the libarchive build.  Use the native tar frontend
-        // for list/extract while respecting the user's tool preference.
-        if let chosen = FormatToolSupport.resolve(
-                for: format, installed: installed,
-                preferences: preferences),
-           format != .iso,
-           chosen.descriptor.id == ToolCatalog.libarchive.id {
-            return try runExtract(
-                toolPath: chosen.path,
-                arguments: Self.tarArgs(
-                    archive: request.archiveURL.path,
-                    destination: request.destinationURL.path,
-                    mode: request.existingFileMode,
-                    keepOldFiles: request.keepOldFiles,
-                    keepNewerFiles: request.keepNewerFiles,
-                    safeWrites: request.safeWrites),
-                request: request, family: .tar,
-                progress: progress, shouldCancel: shouldCancel)
-        }
-
-        // Everything else (7z, zip, cab, plus ISO when xorriso is absent):
-        // the resolved tool runs it.
-        // Dedicated write tools do not imply dedicated read parsers.
-        // Keep read/extract routing on 7-Zip for these container families
-        // until their native read adapters are independently implemented.
-        let useSevenZipFallback: Bool = {
-            switch format {
-            case .iso, .diskImage, .pkg, .aar, .wim, .squashfs,
-                 .cpio, .rpm, .arDeb, .stuffIt, .vhd, .vhdx, .qcow,
-                 .qcow2, .vmdk, .vdi, .msi, .msp, .nsis:
-                return true
-            default:
-                return false
+        case .zip:
+            // ditto overwrites silently and has no prompt/skip/rename
+            // mode, so only plain overwrites go through it.
+            if request.existingFileMode == .overwrite,
+               request.preferMacMetadata,
+               let ditto = registry.locate(ToolCatalog.ditto),
+               !zipHasEncryption(archive: request.archiveURL.path) {
+                return try runExtract(
+                    toolPath: ditto.path,
+                    arguments: Self.dittoArgs(archive: request.archiveURL.path,
+                                              destination: request.destinationURL.path),
+                    request: request, family: .ditto,
+                    progress: progress, shouldCancel: shouldCancel)
             }
-        }()
-        let resolutionFormat = useSevenZipFallback ? ArchiveFormat.sevenZip : format
-        guard let chosen = FormatToolSupport.resolve(
-                for: resolutionFormat, installed: installed,
-                preferences: preferences) else {
-            throw ExtractError.missingTool(format.displayName)
-        }
-
-        switch chosen.descriptor.id {
-        case ToolCatalog.unzip.id:
+            return try runSevenZip(request: request, chosen: chosen,
+                                   progress: progress, shouldCancel: shouldCancel)
+        case .squashfs:
+            guard let unsquashfs = registry.locate(ToolCatalog.unsquashfs) else {
+                throw ExtractError.missingTool(format.displayName)
+            }
             return try runExtract(
-                toolPath: chosen.path,
-                arguments: Self.unzipArgs(
-                    archive: request.archiveURL.path,
-                    destination: request.destinationURL.path,
-                    mode: request.existingFileMode,
-                    password: request.password),
-                request: request, family: .unzip,
+                toolPath: unsquashfs.path,
+                arguments: Self.unsquashfsArgs(archive: request.archiveURL.path,
+                                               destination: request.destinationURL.path),
+                request: request, family: .squashfs,
                 progress: progress, shouldCancel: shouldCancel)
-        case ToolCatalog.cabextract.id:
+        case .cpio:
+            guard let archiveData = try? Data(contentsOf: request.archiveURL) else {
+                throw ExtractError.writeFailed(request.archiveURL.path)
+            }
             return try runExtract(
                 toolPath: chosen.path,
-                arguments: Self.cabextractArgs(
-                    archive: request.archiveURL.path,
-                    destination: request.destinationURL.path),
-                request: request, family: .cabextract,
+                arguments: Self.cpioExtractArgs(),
+                request: request, family: .cpio,
+                standardInput: archiveData,
+                currentDirectory: request.destinationURL.path,
                 progress: progress, shouldCancel: shouldCancel)
         default:
-            return try runExtract(
-                toolPath: chosen.path,
-                arguments: Self.sevenZipArgs(
-                    archive: request.archiveURL.path,
-                    destination: request.destinationURL.path,
-                    mode: request.existingFileMode,
-                    password: request.password),
-                request: request, family: .sevenZip,
-                progress: progress, shouldCancel: shouldCancel)
+            return try runSevenZip(request: request, chosen: chosen,
+                                   progress: progress, shouldCancel: shouldCancel)
         }
+    }
+
+    /// The generic 7zz path: `x` with the mode switches and the
+    /// password on stdin (never `-p`, which would set it silently).
+    private func runSevenZip(request: ExtractRequest, chosen: InstalledTool,
+                             progress: ((ExtractProgress) -> Void)?,
+                             shouldCancel: @escaping @Sendable () -> Bool) throws -> ExtractReport {
+        try runExtract(
+            toolPath: chosen.path,
+            arguments: Self.sevenZipArgs(
+                archive: request.archiveURL.path,
+                destination: request.destinationURL.path,
+                mode: request.existingFileMode,
+                password: request.password),
+            request: request, family: .sevenZip,
+            standardInput: ArchiveWriter.sevenZipReadPasswordInput(request.password),
+            progress: progress, shouldCancel: shouldCancel)
+    }
+
+    /// Whether any entry of `archive` is encrypted, per `7zz l -slt`
+    /// (`Encrypted = +` per entry). ditto has no headless password
+    /// prompt, so encrypted zips go to 7zz. Any probe failure also
+    /// routes to 7zz.
+    private func zipHasEncryption(archive: String) -> Bool {
+        guard let sevenZip = registry.locate(ToolCatalog.sevenZip) else {
+            return true
+        }
+        guard let result = try? runner.run(executable: sevenZip.path,
+                                           arguments: ["l", "-slt", archive]),
+              result.exitCode == 0 else {
+            return true
+        }
+        return result.outputText
+            .components(separatedBy: .newlines)
+            .contains { $0.trimmingCharacters(in: .whitespaces) == "Encrypted = +" }
     }
 
     // MARK: - Command construction (pure)
 
-    enum ToolFamily { case sevenZip, unzip, tar, unar, cabextract, aa, iso }
+    enum ToolFamily { case sevenZip, unzip, tar, aa, iso, ditto, squashfs, cpio }
 
     static func sevenZipArgs(archive: String, destination: String,
                              mode: FileExistsMode,
@@ -237,52 +198,10 @@ public struct ExtractEngine: Sendable {
         case .skip: args.append("-aos")
         case .rename: args.append("-aot")
         }
-        if let password, !password.isEmpty {
-            args.append("-p" + password)
-        }
+        // No `-p` flag: any `-p` form sets a password silently, so
+        // the prompt never happens. The password travels on stdin
+        // (single-written) via `ArchiveWriter.sevenZipReadPasswordInput`.
         return args
-    }
-
-    static func unzipArgs(archive: String, destination: String,
-                          mode: FileExistsMode,
-                          password: String?) -> [String] {
-        var args = [archive, "-d", destination]
-        switch mode {
-        case .ask, .rename: break // Prompted interactively; no CLI rename.
-        case .overwrite: args.append("-o")
-        case .skip: args.append("-n")
-        }
-        if let password, !password.isEmpty {
-            args.append("-P" + password)
-        }
-        return args
-    }
-
-    /// `unar` arguments (The Unarchiver). `-D` extracts directly into the
-    /// destination instead of wrapping contents in a containing directory
-    /// (the caller already resolved the layout). unar supports rename on
-    /// collision (`-r`), which unzip cannot.
-    static func unarArgs(archive: String, destination: String,
-                         mode: FileExistsMode,
-                         password: String?) -> [String] {
-        var args = ["-o", destination, "-D"]
-        switch mode {
-        case .ask: break          // unar prompts when possible, else skips.
-        case .overwrite: args.append("-f")
-        case .skip: args.append("-s")
-        case .rename: args.append("-r")
-        }
-        if let password, !password.isEmpty {
-            args.append(contentsOf: ["-p", password])
-        }
-        args.append(archive)
-        return args
-    }
-
-    /// The `unar` binary that lives beside a located tool path (the
-    /// unar descriptor resolves to `lsar` first; both ship together).
-    static func unarBinary(fromPath: String) -> String? {
-        ArchiveLister.siblingBinary(named: "unar", fromPath: fromPath)
     }
 
     static func tarArgs(archive: String, destination: String,
@@ -303,9 +222,33 @@ public struct ExtractEngine: Sendable {
         // -v prints one line per extracted entry (bsdtar is otherwise
         // silent), which feeds the progress counter. -p restores
         // permissions, ACLs, owner, file flags and xattrs — Homebrew's
-        // bsdtar drops xattrs without it (G12).
-        args.append(contentsOf: ["-x", "-p", "-v", "-f", archive, "-C", destination])
+        // bsdtar drops xattrs without it (G12). --mac-metadata always
+        // preserves AppleDouble files, FinderInfo and xattrs on
+        // extraction: the user never sees extraction flags. --xattrs
+        // restores extended attributes explicitly.
+        args.append(contentsOf: ["-x", "-p", "--mac-metadata", "--xattrs", "-v", "-f", archive, "-C", destination])
         return args
+    }
+
+    /// ditto extraction for unencrypted `.zip`: `-x` extracts, `-k`
+    /// keeps resource forks / xattrs (the macOS-native metadata path
+    /// 7zz cannot synthesize).
+    static func dittoArgs(archive: String, destination: String) -> [String] {
+        ["-x", "-k", archive, destination]
+    }
+
+    /// `unsquashfs -d <dest> <archive>` — extraction only; creation
+    /// stays with `mksquashfs`.
+    static func unsquashfsArgs(archive: String, destination: String) -> [String] {
+        ["-d", destination, archive]
+    }
+
+    /// `bsdcpio` reads the archive from stdin and extracts into the
+    /// process's working directory (the destination, set by the
+    /// caller). `-i` input mode, `-d` creates leading directories,
+    /// `-v` prints one line per extracted file for progress.
+    static func cpioExtractArgs() -> [String] {
+        ["-i", "-d", "-v"]
     }
 
     /// xorriso extraction: `-osirrox on` enables image-to-disk copies and
@@ -314,13 +257,6 @@ public struct ExtractEngine: Sendable {
     /// step, not here.
     static func xorrisoArgs(archive: String, destination: String) -> [String] {
         ["-osirrox", "on", "-indev", archive, "-extract", "/", destination]
-    }
-
-    /// `cabextract` arguments. No password support (cab files are
-    /// effectively unencrypted); collision handling is left to the tool's
-    /// defaults.
-    static func cabextractArgs(archive: String, destination: String) -> [String] {
-        ["-d", destination, archive]
     }
 
     /// Decompressor arguments for standalone streams (stdout carries the
@@ -345,6 +281,8 @@ public struct ExtractEngine: Sendable {
                             arguments: [String],
                             request: ExtractRequest,
                             family: ToolFamily,
+                            standardInput: Data? = nil,
+                            currentDirectory: String? = nil,
                             progress: ((ExtractProgress) -> Void)?,
                             shouldCancel: @escaping @Sendable () -> Bool) throws -> ExtractReport {
         var filesDone = 0
@@ -354,6 +292,7 @@ public struct ExtractEngine: Sendable {
         let stream = try runner.runStreaming(
             executable: toolPath,
             arguments: arguments,
+            currentDirectory: currentDirectory,
             // `tar -v` reports entries on stderr; stdout stays empty.
             streamStderr: family == .tar,
             onText: { line in
@@ -366,6 +305,7 @@ public struct ExtractEngine: Sendable {
                                           filesDone: filesDone,
                                           logLine: line))
             },
+            standardInput: standardInput,
             shouldCancel: shouldCancel)
 
         if stream.cancelledByCaller {
@@ -471,30 +411,14 @@ public struct ExtractEngine: Sendable {
                 currentFile = line.trimmingCharacters(in: .whitespaces)
                 filesDone += 1
             }
-        case .iso:
-            // xorriso's log chatter is not per-entry; nothing to count.
+        case .iso, .ditto, .squashfs:
+            // xorriso, ditto and unsquashfs log chatter is not
+            // per-entry; nothing to count.
             break
-        case .cabextract:
-            // cabextract prints one " extracting <file>" line per entry.
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.lowercased().hasPrefix("extracting ") {
-                currentFile = String(trimmed.dropFirst("extracting ".count))
-                filesDone += 1
-            }
-        case .unar:
-            // Per-entry lines look like:
-            //   `  ./a.txt  (6 B)... OK.`   or   `  ./dir/  (dir)... OK.`
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.contains("... OK.") {
-                var path = trimmed
-                for marker in ["  (", " (", "  ...", " ..."]
-                where path.contains(marker) {
-                    if let cut = path.range(of: marker) {
-                        path = String(path[..<cut.lowerBound])
-                    }
-                    break
-                }
-                currentFile = path.trimmingCharacters(in: .whitespaces)
+        case .cpio:
+            // `bsdcpio -v` prints one line per extracted file.
+            if !line.trimmingCharacters(in: .whitespaces).isEmpty {
+                currentFile = line.trimmingCharacters(in: .whitespaces)
                 filesDone += 1
             }
         }

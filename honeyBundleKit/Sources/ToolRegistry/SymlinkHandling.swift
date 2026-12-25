@@ -409,6 +409,11 @@ public enum SymlinkScanner {
     public static func scanSingle(source: URL,
                                   shouldCancel: (@Sendable () -> Bool)? = nil)
         throws -> SourceTreeScan {
+        // Serialize scans so the walkCount instrumentation in
+        // scanSingleCounting observes exactly one walk per call even
+        // when tests run in parallel.
+        scanLock.lock()
+        defer { scanLock.unlock() }
         walkCountLock.lock(); walkCount += 1; walkCountLock.unlock()
         var entries: [SourceTreeEntry] = []
         var symlinks: [DiscoveredSymlink] = []
@@ -478,8 +483,23 @@ public enum SymlinkScanner {
     /// instrumentation for the "one walk per source" acceptance check.
     nonisolated(unsafe) public static var walkCount: Int = 0
     private static let walkCountLock = NSLock()
+    private static let scanLock = NSRecursiveLock()
     public static func resetWalkCount() {
         walkCountLock.lock(); walkCount = 0; walkCountLock.unlock()
+    }
+
+    /// Runs `scanSingle` and returns the walk count observed for this
+    /// call alone, holding `scanLock` across the reset, scan, and read
+    /// so parallel scan tests cannot interleave.
+    public static func scanSingleCounting(source: URL)
+        throws -> (SourceTreeScan, Int) {
+        scanLock.lock()
+        defer { scanLock.unlock() }
+        resetWalkCount()
+        let result = try scanSingle(source: source)
+        walkCountLock.lock()
+        defer { walkCountLock.unlock() }
+        return (result, walkCount)
     }
 
     private static func discoveredSymlink(at url: URL) -> DiscoveredSymlink? {

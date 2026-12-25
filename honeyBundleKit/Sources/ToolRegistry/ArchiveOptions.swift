@@ -625,6 +625,15 @@ public struct OperationOptions: Sendable, Equatable, Codable {
 ///   keep-original.
 public enum OptionSchema {
 
+    /// Options for creating `format` with its single tool
+    /// (`FormatToolSupport.tools(for:)`), deriving the tool from the
+    /// format. Empty when the format is not writable.
+    public static func schemas(for format: ArchiveFormat) -> [ToolOption] {
+        guard let toolID = FormatToolSupport.tools(for: format).first?.id
+        else { return [] }
+        return schemas(for: format, toolID: toolID)
+    }
+
     /// Options `toolID` offers when creating `format`. Empty when the
     /// pair is not writable or the tool exposes no knobs.
     public static func schemas(for format: ArchiveFormat,
@@ -703,8 +712,9 @@ public enum OptionSchema {
                             + "generic codec pipeline.")]
         case (.iso, "xorriso"):
             return isoOptions
-        case (.iso, "libarchive"):
-            return libarchiveIsoOptions
+        case (.iso, _):
+            // ISO is xorriso-only; other tools have no create options.
+            return []
         case (.aar, "aa"):
             return [
                 ToolOption(key: .compressionAlgorithm,
@@ -726,43 +736,18 @@ public enum OptionSchema {
                 ToolOption(key: .aaChecksum, label: "Checksum",
                            control: .menu(["none", "murmur64", "sha256"])),
             ]
-        case (.wim, "wimlib"):
+        case (.wim, "7z"):
+            // 7-Zip packs WIM directly (-twim): 0 = copy, 1–4 = XPRESS,
+            // 5–7 = LZX, 9 = LZMS (solid).
             return [
-                ToolOption(key: .compressionAlgorithm,
-                           label: "Compression",
-                           hint: "wimlib `--compress` mode; default LZX.",
-                           control: .menu(wimAlgorithms)),
-                ToolOption(key: .wimSolid, label: "Solid compression",
-                           hint: "Compress WIM resources as a solid archive.",
-                           control: .toggle),
-                ToolOption(key: .wimBoot, label: "Bootable image",
-                           hint: "Mark the first image as bootable.",
-                           control: .toggle),
-                ToolOption(key: .wimVerify, label: "Verify integrity",
-                           hint: "Verify resources while writing.",
-                           control: .toggle),
-                ToolOption(key: .wimChunkSize, label: "Compression chunk size",
-                           hint: "WIM compression chunk size.",
-                           control: .byteSizes([32_768, 65_536, 131_072,
-                                                262_144, 524_288, 1_048_576,
-                                                2_097_152])),
-                ToolOption(key: .wimUnixData, label: "Preserve Unix data",
-                           hint: "Capture Unix ownership, permissions, and timestamps.",
-                           control: .toggle),
-                ToolOption(key: .wimACL, label: "Preserve ACLs",
-                           control: .toggle),
-                ToolOption(key: .wimRPFix, label: "Fix absolute links",
-                           hint: "Apply WIM absolute-link fixups.",
-                           control: .toggle),
-                ToolOption(key: .wimWIMBoot, label: "WIMBoot mode",
-                           control: .toggle),
-                ToolOption(key: .wimDereference, label: "Dereference links",
-                           control: .toggle),
-                ToolOption(key: .wimSnapshot, label: "Snapshot mode",
-                           control: .toggle),
-                ToolOption(key: .threads, label: "Threads",
-                           control: .level(1, 64)),
+                compressionLevelOption(0...9,
+                    hint: "0 = copy, 1–4 = XPRESS, 5–7 = LZX, 9 = LZMS."),
+                splitVolumeOption,
+                passwordOption,
             ]
+        case (.arDeb, "ar"):
+            // /usr/bin/ar -rcS takes no compression or password knobs.
+            return []
         case (.squashfs, "mksquashfs"):
             return [
                 ToolOption(key: .compressionAlgorithm,
@@ -908,10 +893,6 @@ public enum OptionSchema {
     static let aaAlgorithms = ["lzfse", "lzma", "lz4", "lzraven",
                                "zlib", "lzbitmap", "raw"]
 
-    // wimlib capture offers only none / xpress / lzx / lzms (aliases
-    // fast / maximum / recovery); lzma and deflate are not accepted.
-    static let wimAlgorithms = ["none", "xpress", "lzx", "lzms"]
-
     // mksquashfs supports exactly gzip, lzo, lz4, xz, zstd, lzma.
     static let squashfsAlgorithms = ["gzip", "lzo", "lz4", "xz", "zstd",
                                      "lzma"]
@@ -929,7 +910,7 @@ public enum OptionSchema {
         passwordOption,
         ToolOption(key: .excludedPaths, label: "Exclude",
                    control: .pathList),
-        ToolOption(key: .macMetadata, label: "Preserve macOS metadata",
+        ToolOption(key: .macMetadata, label: "Retain macOS File Features",
                    hint: "Store macOS extended attributes and resource metadata.",
                    control: .toggle),
         ToolOption(key: .symlinks, label: "Follow symbolic links",
@@ -961,26 +942,8 @@ public enum OptionSchema {
         ToolOption(key: .excludeVCS, label: "Exclude VCS metadata",
                    hint: "Skip Git, Mercurial, CVS, SVN, and other VCS directories.",
                    control: .toggle),
-        ToolOption(key: .macMetadata, label: "Preserve macOS metadata",
+        ToolOption(key: .macMetadata, label: "Retain macOS File Features",
                    hint: "Store macOS extended attributes and resource metadata.",
-                   control: .toggle),
-        ToolOption(key: .symlinks, label: "Follow symbolic links",
-                   control: .toggle),
-    ]
-
-    private static let libarchiveIsoOptions: [ToolOption] = [
-        ToolOption(key: .blockSize, label: "Block size (512-byte records)",
-                   hint: "Usually only needed for tape-style image layouts.",
-                   control: .level(1, 126)),
-        ToolOption(key: .excludedPaths, label: "Exclude",
-                   control: .pathList),
-        ToolOption(key: .excludeVCS, label: "Exclude VCS metadata",
-                   control: .toggle),
-        ToolOption(key: .macMetadata, label: "Preserve macOS metadata",
-                   control: .toggle),
-        ToolOption(key: .acl, label: "Preserve ACLs",
-                   control: .toggle),
-        ToolOption(key: .xattr, label: "Preserve xattrs",
                    control: .toggle),
         ToolOption(key: .symlinks, label: "Follow symbolic links",
                    control: .toggle),
@@ -1009,6 +972,16 @@ public enum OptionSchema {
                    control: .pathList),
     ]
 
+    /// 7z `-v` splits into `.001`/`.002`… parts for every format
+    /// (verified for `-t7z` and `-tzip`).
+    private static let splitVolumeOption = ToolOption(
+        key: .volumeSize, label: "Split volumes",
+        hint: "Creates .001/.002… parts of the given size.",
+        control: .byteSizes([Int64(1_457_424_000), // 650 CD
+                             Int64(1_457_424_000 * 4), // 4.7 GB DVD
+                             Int64(25_000_000_000), // 25 GB BD
+                             Int64(50_000_000_000)]))
+
     private static let sevenZipFormatOptions: [ToolOption] = [
         compressionLevelOption(0...9),
         ToolOption(key: .compressionMethod, label: "Compression method",
@@ -1019,12 +992,7 @@ public enum OptionSchema {
         ToolOption(key: .dictionarySize, label: "Dictionary size",
                    control: .byteSizes([Int64(1) << 20, Int64(1) << 22,
                                         Int64(1) << 24, Int64(1) << 26])),
-        ToolOption(key: .volumeSize, label: "Split volumes",
-                   hint: "Creates .001/.002… parts of the given size.",
-                   control: .byteSizes([Int64(1_457_424_000), // 650 CD
-                                        Int64(1_457_424_000 * 4), // 4.7 GB DVD
-                                        Int64(25_000_000_000), // 25 GB BD
-                                        Int64(50_000_000_000)])),
+        splitVolumeOption,
         passwordOption,
         ToolOption(key: .headerEncryption, label: "Encrypt file names",
                    hint: "7z-format only (-mhe); requires a password.",
@@ -1046,8 +1014,13 @@ public enum OptionSchema {
 
     private static let zipViaSevenZipOptions: [ToolOption] = [
         compressionLevelOption(0...9),
+        splitVolumeOption,
         passwordOption,
         encryptionMethodOption,
+        ToolOption(key: .macMetadata, label: "Retain macOS File Features",
+                   hint: "Write with ditto and AppleDouble resource forks "
+                         + "instead of 7-Zip. On by default.",
+                   control: .toggle),
     ]
 
     private static let infoZipOptions: [ToolOption] = [
@@ -1094,7 +1067,7 @@ public enum OptionSchema {
             ToolOption(key: .xattr, label: "Preserve xattrs",
                        hint: "Store extended attributes.",
                        control: .toggle),
-            ToolOption(key: .macMetadata, label: "Preserve macOS metadata",
+            ToolOption(key: .macMetadata, label: "Retain macOS File Features",
                        hint: "Store copyfile(3) metadata, ACLs, and extended attributes.",
                        control: .toggle),
             ToolOption(key: .excludeVCS, label: "Exclude VCS metadata",
@@ -1143,6 +1116,12 @@ public enum OptionSchema {
         options.append(ToolOption(key: .tarGroup, label: "Group",
                                   hint: "Override group name.",
                                   control: .text))
+        options.append(ToolOption(key: .macMetadata,
+                                  label: "Retain macOS File Features",
+                                  hint: "Store macOS extended attributes and "
+                                        + "resource metadata (--mac-metadata). "
+                                        + "On by default.",
+                                  control: .toggle))
         return options
     }
 
@@ -1200,11 +1179,14 @@ public enum ArchiveOptionCommand {
                 args.append("-v" + formatBytes(volume))
             }
             if let password = options.password, !password.isEmpty {
-                args.append("-p" + password)
+                // Bare `-p`: 26.06 takes the rest of the argument as a
+                // literal password, so `-pi` would store `"i"`. The
+                // password itself travels on stdin (double-written).
+                args.append("-p")
                 if options.headerEncryption == true {
                     args.append("-mhe=on")
                 }
-                }
+            }
             if options.sfx == true { args.append("-sfx") }
             if options.storeSymlinks == true { args.append("-snl") }
             if options.storeNTFSTimes == true { args.append("-stl") }
@@ -1214,8 +1196,26 @@ public enum ArchiveOptionCommand {
         case .zip:
             var args = ["a", "-tzip", output]
             args.append(contentsOf: levelFlags(options.compressionLevel))
+            if let volume = options.volumeSize {
+                args.append("-v" + formatBytes(volume))
+            }
             if let password = options.password, !password.isEmpty {
-                args.append("-p" + password)
+                // Bare `-p` prompts on stdin (double-written); any
+                // suffix on `-p` would become the literal password.
+                args.append("-p")
+            }
+            if options.storeSymlinks == true { args.append("-snl") }
+            args.append(contentsOf: extraSwitches)
+            args.append(contentsOf: inputs)
+            return args
+        case .wim:
+            var args = ["a", "-twim", output]
+            args.append(contentsOf: levelFlags(options.compressionLevel))
+            if let volume = options.volumeSize {
+                args.append("-v" + formatBytes(volume))
+            }
+            if let password = options.password, !password.isEmpty {
+                args.append("-p")
             }
             if options.storeSymlinks == true { args.append("-snl") }
             args.append(contentsOf: extraSwitches)
@@ -1252,12 +1252,22 @@ public enum ArchiveOptionCommand {
     /// Apple ditto ZIP creation.
     public static func dittoZipArguments(output: String,
                                          inputs: [String],
-                                         options: OperationOptions) -> [String]? {
+                                         options: OperationOptions,
+                                         parentStaged: Bool = false) -> [String]? {
         var args = ["-c", "-k"]
         if let level = options.compressionLevel {
             args.append(contentsOf: ["--zlibCompressionLevel", String(level)])
         }
-        if options.keepParent == true { args.append("--keepParent") }
+        // When inputs are a synthetic staging parent (multi-entry
+        // builds), --keepParent would embed the parent's name — the
+        // real parents are the top-level entries themselves.
+        if options.keepParent == true, !parentStaged {
+            args.append("--keepParent")
+        }
+        // --rsrc synthesizes AppleDouble (._*) resource forks so the
+        // archive carries macOS metadata; default on, opt out only by
+        // explicitly clearing Retain macOS File Features.
+        if options.macMetadata != false { args.append("--rsrc") }
         args.append(contentsOf: inputs)
         args.append(output)
         return args
@@ -1292,7 +1302,7 @@ public enum ArchiveOptionCommand {
         }
         if options.acl == true { args.append("--acls") }
         if options.xattr == true { args.append("--xattrs") }
-        if options.macMetadata == true { args.append("--mac-metadata") }
+        if options.macMetadata != false { args.append("--mac-metadata") }
         if options.excludeVCS == true { args.append("--exclude-vcs") }
         if options.symlinks == true { args.append("-L") }
         // No `-m` on create: it only suppresses timestamp restoration
@@ -1310,78 +1320,6 @@ public enum ArchiveOptionCommand {
             args.append(contentsOf: ["--options", optionKeys.joined(separator: ",")])
         }
         args.append(contentsOf: ["-f", output])
-        args.append(contentsOf: inputs)
-        return args
-    }
-
-    /// libarchive bsdtar ZIP creation.
-    public static func libarchiveZipArguments(output: String,
-                                              inputs: [String],
-                                              options: OperationOptions) -> [String]? {
-        var args = ["-a", "-cf", output]
-        var zipOptions: [String] = []
-        if let level = options.compressionLevel {
-            zipOptions.append("zip:compression-level=\(level)")
-        }
-        if let method = options.zipCompressionMethod {
-            zipOptions.append("zip:compression=\(method)")
-        }
-        if let encryption = options.zipEncryptionType {
-            zipOptions.append("zip:encryption=\(encryption)")
-        }
-        if !zipOptions.isEmpty {
-            args.append(contentsOf:["--options", zipOptions.joined(separator:",")])
-        }
-        if let password = options.password, !password.isEmpty {
-            args.append(contentsOf: ["--passphrase", password])
-        }
-        if options.macMetadata == true { args.append("--mac-metadata") }
-        if options.excludeVCS == true { args.append("--exclude-vcs") }
-        if options.symlinks == true { args.append("-L") }
-        for pattern in options.excludedPaths where !pattern.isEmpty {
-            args.append(contentsOf: ["--exclude", pattern])
-        }
-        args.append(contentsOf: inputs)
-        return args
-    }
-
-    /// libarchive bsdtar 7-Zip creation. libarchive supports 7zip writer
-    /// on macOS when selected via `-a/--format`.
-    public static func libarchiveSevenZipArguments(output: String,
-                                                   inputs: [String],
-                                                   options: OperationOptions) -> [String]? {
-        var args = ["-a", "-cf", output, "--format", "7zip"]
-        if let password = options.password, !password.isEmpty {
-            args.append(contentsOf: ["--passphrase", password])
-        }
-        if let level = options.compressionLevel {
-            args.append(contentsOf: ["--options", "7zip:compression-level=\(level)"])
-        }
-        if options.macMetadata == true { args.append("--mac-metadata") }
-        if options.symlinks == true { args.append("-L") }
-        for pattern in options.excludedPaths where !pattern.isEmpty {
-            args.append(contentsOf: ["--exclude", pattern])
-        }
-        args.append(contentsOf: inputs)
-        return args
-    }
-
-    /// libarchive bsdtar ISO creation.
-    public static func libarchiveIsoArguments(output: String,
-                                              inputs: [String],
-                                              options: OperationOptions) -> [String]? {
-        var args = ["-c", "-f", output, "--format", "iso9660"]
-        if let block = options.blockSize {
-            args.append(contentsOf: ["-b", String(block)])
-        }
-        if options.acl == true { args.append("--acls") }
-        if options.xattr == true { args.append("--xattrs") }
-        if options.macMetadata == true { args.append("--mac-metadata") }
-        if options.excludeVCS == true { args.append("--exclude-vcs") }
-        if options.symlinks == true { args.append("-L") }
-        for pattern in options.excludedPaths where !pattern.isEmpty {
-            args.append(contentsOf: ["--exclude", pattern])
-        }
         args.append(contentsOf: inputs)
         return args
     }
@@ -1534,12 +1472,25 @@ public enum ArchiveOptionCommand {
 
     /// ar archive. `-rcS` preserves non-Mach-O members that `-rc`
     /// silently drops (verified: Mach-O-only vs. mixed member counts).
+    /// `-S` also suppresses the symbol table, which dpkg rejects in a
+    /// `.deb`.
     public static func arArguments(output: String,
                                    inputs: [String],
                                    options: OperationOptions) -> [String]? {
         var args = ["-rcS", output]
         args.append(contentsOf: inputs)
         return args
+    }
+
+    /// bsdtar flags for a `.deb` member archive (`control.tar.gz` /
+    /// `data.tar.gz`). Members are built for a Linux dpkg consumer:
+    /// ustar format, no macOS AppleDouble files, and root ownership
+    /// instead of the builder's UID. Callers append the `-f` output
+    /// path's inputs; the `-f` flag itself is included here.
+    public static func debMemberArguments(output: String) -> [String] {
+        ["-c", "--format=ustar", "--no-mac-metadata",
+         "--uid", "0", "--gid", "0", "--uname", "root", "--gname", "root",
+         "-cz", "-f", output]
     }
 
     /// Apple Archive creation. Run with the staging directory as cwd:
@@ -1596,37 +1547,6 @@ public enum ArchiveOptionCommand {
         if options.squashfsNoDuplicates == true { args.append("-no-duplicates") }
         if let uid = options.squashfsUID { args.append(contentsOf:["-force-uid", String(uid)]) }
         if let gid = options.squashfsGID { args.append(contentsOf:["-force-gid", String(gid)]) }
-        return args
-    }
-
-    /// wimlib-imagex capture. `source` is the staging directory; the
-    /// single image is named "honeyBundle". `--unix-data` preserves Unix
-    /// permissions and modification times. The output file must not
-    /// exist yet.
-    public static func wimArguments(format: ArchiveFormat,
-                                    output: String,
-                                    source: String,
-                                    options: OperationOptions) -> [String]? {
-        guard format == .wim else { return nil }
-        var args = ["capture", source, output, "honeyBundle"]
-        if let algo = options.compressionAlgorithm, !algo.isEmpty {
-            args.append(contentsOf: ["--compress=" + algo])
-        }
-        if options.wimSolid == true { args.append("--solid") }
-        if options.wimBoot == true { args.append("--boot") }
-        if options.wimVerify == true { args.append("--check") }
-        if options.wimACL == true { args.append("--strict-acls") }
-        if options.wimRPFix == true { args.append("--rpfix") }
-        if options.wimWIMBoot == true { args.append("--wimboot") }
-        if options.wimDereference == true { args.append("--dereference") }
-        if options.wimSnapshot == true { args.append("--snapshot") }
-        if let chunkSize = options.wimChunkSize {
-            args.append(contentsOf: ["--chunk-size=" + String(chunkSize)])
-        }
-        if let threads = options.threads {
-            args.append(contentsOf: ["--threads=" + String(threads)])
-        }
-        if options.wimUnixData != false { args.append("--unix-data") }
         return args
     }
 
@@ -1701,6 +1621,32 @@ public enum ArchiveOptionCommand {
         default:
             return nil
         }
+    }
+
+    /// 7-Zip arguments for the single-file stream formats, writing
+    /// directly to `output` (7zz does not stream to stdout). `.lzma`
+    /// stays on xz (`a -tlzma` is E_NOTIMPL) and `.br` has no
+    /// standalone 7-Zip type, so both return nil here. The password
+    /// is fed on stdin, never via `-p`, so it is not discoverable.
+    public static func sevenZipStreamArguments(format: ArchiveFormat,
+                                               output: String,
+                                               input: String,
+                                               options: OperationOptions) -> [String]? {
+        let type: String
+        switch format {
+        case .gzip: type = "gzip"
+        case .bzip2: type = "bzip2"
+        case .xz: type = "xz"
+        case .zstd: type = "Zstd"
+        default: return nil
+        }
+        var args = ["a", "-t\(type)", output, input]
+        args.append(contentsOf: levelFlags(options.compressionLevel))
+        if let threads = options.threads {
+            args.append("-mmt=\(threads)")
+        }
+        if options.password != nil { args.append("-p") }
+        return args
     }
 
     // MARK: Helpers (pure)

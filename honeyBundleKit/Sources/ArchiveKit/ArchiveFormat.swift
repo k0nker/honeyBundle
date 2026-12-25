@@ -3,6 +3,12 @@ import Foundation
 /// The archive/compression formats honeyBundle understands.
 public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable {
     case sevenZip = "7z"
+    /// Containers 7-Zip opens by extension alone: comic-book and
+    /// ebook wrappers, Office/OpenDocument packages, disk images,
+    /// and other formats with no dedicated tooling path. honeyBundle
+    /// detects these by extension and routes them to `7zz` for
+    /// listing and extraction; it never creates them.
+    case sevenZipAlias = "7z-alias"
     case zip
     case tar
     case tarGz = "tar.gz"
@@ -15,9 +21,8 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
     /// 7-Zip's filesystem-dependent listing/extraction — never via
     /// hdiutil/diskutil. Apple disk images (.dmg & friends) are not handled.
     case diskImage
-    /// RAR — extraction only, handled exclusively by The Unarchiver
-    /// (`unar`/`lsar`). honeyBundle never creates RAR archives and never routes
-    /// RAR through 7-Zip.
+    /// RAR — extraction only, handled by 7-Zip and libarchive.
+    /// honeyBundle never creates RAR archives.
     case rar
     /// Single-file streams (no container listing — one pseudo entry).
     case gzip
@@ -33,7 +38,6 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
     case cpio
     case rpm
     case arDeb = "ar-deb"
-    case stuffIt = "sit"
     case vhd
     case vhdx
     case qcow
@@ -49,6 +53,7 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
     public var displayName: String {
         switch self {
         case .sevenZip: return "7-Zip"
+        case .sevenZipAlias: return "7-Zip alias"
         case .zip: return "ZIP"
         case .tar: return "tar"
         case .tarGz: return "tar.gz"
@@ -72,7 +77,6 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
         case .cpio: return "CPIO"
         case .rpm: return "RPM"
         case .arDeb: return "AR/Deb"
-        case .stuffIt: return "StuffIt"
         case .vhd: return "VHD"
         case .vhdx: return "VHDX"
         case .qcow: return "QCOW"
@@ -88,9 +92,10 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
     /// True for formats that contain multiple entries (containers).
     public var isContainer: Bool {
         switch self {
-        case .sevenZip, .zip, .tar, .tarGz, .tarBz2, .tarXz, .tarZst,
-             .cab, .iso, .diskImage, .rar, .pkg, .aar, .wim, .squashfs,
-             .cpio, .rpm, .arDeb, .stuffIt, .vhd, .vhdx, .qcow, .qcow2,
+        case .sevenZip, .sevenZipAlias, .zip, .tar, .tarGz, .tarBz2,
+             .tarXz, .tarZst, .cab, .iso, .diskImage, .rar, .pkg, .aar,
+             .wim, .squashfs,
+             .cpio, .rpm, .arDeb, .vhd, .vhdx, .qcow, .qcow2,
              .vmdk, .vdi, .msi, .msp, .nsis:
             return true
         case .gzip, .bzip2, .xz, .zstd, .lzma, .brotli:
@@ -102,8 +107,8 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
     /// extraction-only (proprietary creator; no supported tooling path).
     public var isCreatable: Bool {
         switch self {
-        case .rar, .diskImage, .rpm, .stuffIt, .vhd, .vhdx, .qcow, .qcow2,
-             .vmdk, .vdi, .msi, .msp, .nsis:
+        case .rar, .diskImage, .rpm, .vhd, .vhdx, .qcow, .qcow2,
+             .vmdk, .vdi, .msi, .msp, .nsis, .sevenZipAlias:
             return false
         default:
             return true
@@ -121,6 +126,34 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
     public var fileExtensions: [String] {
         switch self {
         case .sevenZip: return ["7z"]
+        case .sevenZipAlias: return [
+            // Comic-book, ebook, and reader wrappers
+            "cb7", "cbt", "cbz", "smzip", "ppmd",
+            // 7-Zip container aliases: CAB-derived, CHM, Flash, and
+            // installers/packages that are really ZIP or 7z containers
+            "imf", "chm", "chi", "chq", "chw", "hxs", "hxi", "hxr", "hxq",
+            "hxw", "lit", "swf", "fla", "air", "xpi", "maff", "pcv", "crx",
+            "pak", "pk3", "pk4", "iwd", "u3p", "xar", "kmz", "mslz", "bsz",
+            "rmskin", "wal", "wsz", "wmz", "xip", "mub", "dmg", "pet",
+            "pup", "slp", "ipa", "ipsw", "jar", "ear", "sar", "war", "xzm",
+            "mlc", "mui", "appx", "appxbundle", "appv", "smpk", "nupkg",
+            "dwfx", "familyx", "fdix", "semblio", "vsix", "cspkg", "scdoc",
+            "xps", "oxps", "jtx", "cddx", "3mf", "vsdx", "mmzx", "aasx",
+            "slx", "msix", "ipk", "whl", "gem", "apk", "xapk", "apkm",
+            "apks", "aab", "mcaddon", "mcmeta", "mcpack", "mcproject",
+            "mcstructure", "mctemplate", "mcworld", "zim",
+            // Filesystem and disk images 7-Zip lists directly
+            "udf", "hfs", "hfsx", "apm", "ima", "imz", "mdf", "gpt",
+            "qcow2c", "ova", "mbr", "fat", "ntfs", "sfs", "image",
+            "cramfs", "ext", "ext2", "ext3", "ext4", "scap", "uefif",
+            // Executables and document formats that are containers
+            "dll", "sys", "sxc", "sxd", "sxi", "sxw", "stc", "std", "sti",
+            "stw", "sxg", "sxm", "ods", "ots", "odm", "oth", "oxt", "odb",
+            "odf", "odg", "otg", "odp", "otp", "odt", "ott", "gnm", "pmdx",
+            "pmvx", "tmdx", "prdx", "doc", "dot", "xls", "xlt", "ppt",
+            "pps", "pot", "docx", "dotx", "xlsx", "xltx", "pptx", "mpp",
+            "iwa", "numbers", "pages", "key", "flv", "epub", "man",
+        ]
         case .zip: return ["zip"]
         case .tar: return ["tar"]
         case .tarGz: return ["tar.gz", "tgz"]
@@ -144,7 +177,6 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
         case .cpio: return ["cpio"]
         case .rpm: return ["rpm"]
         case .arDeb: return ["ar", "a", "deb", "lib"]
-        case .stuffIt: return ["sit", "sitx", "hqx", "bin"]
         case .vhd: return ["vhd"]
         case .vhdx: return ["vhdx"]
         case .qcow: return ["qcow"]
@@ -203,9 +235,10 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
         case .zstd, .tarZst: suffix = ".zst"
         case .lzma: suffix = ".lzma"
         case .brotli: suffix = ".br"
-        case .sevenZip, .zip, .tar, .cab, .iso, .diskImage, .rar, .pkg,
-             .aar, .wim, .squashfs, .cpio, .rpm, .arDeb, .stuffIt, .vhd,
-             .vhdx, .qcow, .qcow2, .vmdk, .vdi, .msi, .msp, .nsis:
+        case .sevenZip, .sevenZipAlias, .zip, .tar, .cab, .iso,
+             .diskImage, .rar, .pkg, .aar, .wim, .squashfs, .cpio, .rpm,
+             .arDeb, .vhd, .vhdx, .qcow, .qcow2, .vmdk, .vdi,
+             .msi, .msp, .nsis:
             return name
         }
         if lower.hasSuffix(suffix) {
@@ -234,7 +267,7 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
             ".7z", ".zip", ".rar", ".tar", ".gz", ".bz2", ".xz", ".zst",
             ".cab", ".iso", ".lzma", ".br", ".img", ".raw", ".pkg", ".aar",
             ".wim", ".swm", ".esd", ".squashfs", ".sqfs", ".snap",
-            ".appimage", ".cpio", ".rpm", ".deb", ".sit", ".sitx", ".hqx",
+            ".appimage", ".cpio", ".rpm", ".deb",
             ".vhd", ".vhdx", ".qcow", ".qcow2", ".vmdk", ".vdi", ".msi",
             ".msp", ".exe", ".nsis",
         ]
@@ -254,6 +287,15 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
             }
         }
         if name.isEmpty { return (path as NSString).lastPathComponent }
+        // 7-Zip alias extensions are too numerous for the literal list
+        // above; strip any single alias extension once.
+        if let fmt = ArchiveFormat.format(forFileName: name),
+           fmt == .sevenZipAlias {
+            let ext = (name as NSString).pathExtension
+            if !ext.isEmpty, name.count > ext.count + 1 {
+                name = String(name.dropLast(ext.count + 1))
+            }
+        }
         // Strip a trailing ".app": an extraction folder named `Foo.app`
         // would masquerade as an app bundle.
         if name.lowercased().hasSuffix(".app"), name.count > 4 {

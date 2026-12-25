@@ -9,17 +9,12 @@ import ToolRegistry
 /// archive (D13) with explanatory text.
 struct ArchiveOptionsPane: View {
     let model: ExploreModel
-    /// Detection snapshot for Tool-picker labels; refreshed on appear.
-    @State private var installed: [ToolDescriptor: InstalledTool] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
                 optionPicker(label: "Format",
                              selection: formatSelection,
                              options: formatOptions)
-                optionPicker(label: "Tool",
-                             selection: toolSelection,
-                             options: toolOptions)
 
                 Divider()
 
@@ -51,43 +46,24 @@ struct ArchiveOptionsPane: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
         }
-        .onAppear {
-            installed = ToolRegistry().locateAll()
-        }
     }
 
-    // MARK: - Format / tool pickers
-
-    private var formatOptions: [(id: String, label: String)] {
-        ArchiveFormat.allCases.filter(\.isCreatable).map {
-            (id: $0.rawValue, label: $0.displayName)
-        }
-    }
-
-    private var toolOptions: [(id: String, label: String)] {
-        FormatToolSupport.tools(for: model.selectedFormat).map { descriptor in
-            let detected = installed.first { $0.key.id == descriptor.id }?.value
-            if let detected {
-                return (id: descriptor.id,
-                        label: "\(detected.binaryName) \(detected.shortVersion ?? "") (\(detected.provenance.displayName)) — \(detected.path)")
-            }
-            return (id: descriptor.id, label: "\(descriptor.displayName) (not installed)")
-        }
-    }
+    // MARK: - Format picker
 
     private var formatSelection: Binding<String> {
         Binding(
             get: { model.selectedFormat.rawValue },
-            set: { raw in
-                if let format = ArchiveFormat(rawValue: raw) {
+            set: { rawValue in
+                if let format = ArchiveFormat(rawValue: rawValue) {
                     model.selectFormat(format)
                 }
             })
     }
 
-    private var toolSelection: Binding<String> {
-        Binding(get: { model.selectedToolID },
-                set: { model.selectTool($0) })
+    private var formatOptions: [(id: String, label: String)] {
+        ArchiveFormat.allCases.filter(\.isCreatable).map {
+            (id: $0.rawValue, label: $0.displayName)
+        }
     }
 
     private func optionPicker(label: String,
@@ -116,13 +92,13 @@ struct ArchiveOptionsPane: View {
     private var emptyPairMessage: String {
         let format = model.selectedFormat
         let toolName = FormatToolSupport.tools(for: format)
-            .first { $0.id == model.selectedToolID }?.displayName
-            ?? model.selectedToolID
+            .first?.displayName ?? "the bundled tool"
         if model.isReadOnly {
             return "'\(format.displayName)' archives are read-only in this version of honeyBundle. Extraction options are available in the Extract dialog."
         }
         if ArchiveCapabilities.operations(for: format,
-                                          toolID: model.selectedToolID)
+                                          toolID: FormatToolSupport.tools(for: format)
+                                              .first?.id ?? "")
             .contains(.create) {
             return "\(toolName) offers no configurable options for \(format.displayName) archives."
         }

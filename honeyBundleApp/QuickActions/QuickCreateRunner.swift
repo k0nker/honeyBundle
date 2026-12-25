@@ -30,25 +30,6 @@ enum QuickArchiveDefaults {
         formats.first { $0.rawValue == HoneyBundleSettings().quickArchiveFormat } ?? .zip
     }
 
-    /// The tool to run with: the stored id when it is still installed and
-    /// still offered for the format, otherwise the first installed tool in
-    /// the FormatToolSupport preference order (the "best installed"
-    /// meaning of an empty stored id).
-    static func resolvedToolID(for format: ArchiveFormat) -> String? {
-        let settings = HoneyBundleSettings()
-        // Existence-only scan: version probes spawn a subprocess per tool
-        // and would stall the Settings pane's refresh loop.
-        let installedIDs = ToolRegistry().installedToolIDs()
-        let offered = FormatToolSupport.tools(for: format)
-        let saved = settings.quickArchiveTool
-        if !saved.isEmpty,
-           installedIDs.contains(saved),
-           offered.contains(where: { $0.id == saved }) {
-            return saved
-        }
-        return offered.first(where: { installedIDs.contains($0.id) })?.id
-    }
-
     /// The folder the finished archive lands in: the user's chosen folder
     /// when set, otherwise ~/Documents (HoneyBundleSettings fallback chain).
     static func resolvedFolder() -> URL {

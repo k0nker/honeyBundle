@@ -379,10 +379,12 @@ final class QuickActionJobRouter {
         if wasColdLaunched { ownsQuickLaunch = true }
 
         let format = QuickArchiveDefaults.resolvedFormat()
-        guard let toolID = QuickArchiveDefaults.resolvedToolID(for: format),
-              let tool = ToolCatalog.all.first(where: { $0.id == toolID }) else {
+        // Existence-only scan: version probes spawn a subprocess per tool
+        // and would stall the Settings pane's refresh loop.
+        guard let tool = FormatToolSupport.tools(for: format).first,
+              ToolRegistry().installedToolIDs().contains(tool.id) else {
             present(title: "Quick Create Archive",
-                    message: "No installed tool can create \(format.displayName) archives. Install one from the Tools pane, or pick another format in Settings → Quick Archive.")
+                    message: "No installed tool can create \(format.displayName) archives. Pick another format in Settings → Quick Archive.")
             return
         }
 
@@ -402,8 +404,7 @@ final class QuickActionJobRouter {
         // Quick Archive deliberately offers no password option; restrict
         // the stored blob to what this format×tool pair actually offers.
         let options = QuickArchiveDefaults.loadOptions()
-            .restricted(to: OptionSchema.schemas(for: format,
-                                                 toolID: toolID).map(\.key))
+            .restricted(to: OptionSchema.schemas(for: format).map(\.key))
 
         let cancel = CancelFlag()
         let stripMacOSFiles = HoneyBundleSettings().stripMacOSFiles

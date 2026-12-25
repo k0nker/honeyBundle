@@ -117,8 +117,14 @@ public enum ArchiveCapabilities {
         // Plain tar: 7-Zip can create and update tar archives directly.
         t[.tar]?["7z"] = Entry([.list, .extract, .create, .modify, .test])
 
+        // 7-Zip extension aliases: read-only through 7-Zip; creation is
+        // always routed to the format's own tool by the tools(for:) table.
+        t[.sevenZipAlias] = [
+            "7z": Entry(readOps),
+            "libarchive": Entry(readOps),
+        ]
+
         t[.cab] = [
-            "cabextract": Entry(listExtractTest),
             "libarchive": Entry([.list, .extract, .test]),
             "7z": Entry(listExtractTest),
         ]
@@ -136,8 +142,7 @@ public enum ArchiveCapabilities {
         ]
 
         t[.rar] = [
-            // The Unarchiver's exclusive domain: read-only by policy.
-            "unar": Entry(listExtractTest),
+            "7z": Entry(listExtractTest),
             "libarchive": Entry([.list, .extract, .test]),
         ]
 
@@ -185,8 +190,9 @@ public enum ArchiveCapabilities {
         ]
 
         t[.wim] = [
-            "wimlib": Entry(allOps),
-            "7z": Entry(listExtractTest),
+            // 7-Zip packs and unpacks WIM directly (-twim); no NTFS
+            // ACLs, reparse points, or bootable-image flags.
+            "7z": Entry([.list, .extract, .create, .test]),
         ]
         t[.squashfs] = [
             // Matrix row 21: no modify (mksquashfs cannot update in place).
@@ -211,15 +217,13 @@ public enum ArchiveCapabilities {
             "tar": Entry([.list, .extract, .create, .modify, .test]),
             "7z": Entry(listExtractTest),
         ]
-        t[.stuffIt] = [
-            "unar": Entry(listExtractTest),
-        ]
 
         // Virtual disks and installer containers: 7-Zip read fallback only.
         for f in [ArchiveFormat.vhd, .vhdx, .qcow, .qcow2, .vmdk, .vdi,
                   .msi, .msp, .nsis] {
             t[f] = ["7z": Entry(listExtractTest)]
         }
+
 
         return t
     }()

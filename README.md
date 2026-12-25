@@ -43,12 +43,13 @@
 ---
 
 > [!NOTE]
-> **honeyBundle ships no archive or package binaries.** For reading archives,
-> containers, and installer packages, honeyBundle leans on Apple's own system
-> tooling (`pkgutil`, `xar`, `ditto`, …) first, and detects third-party tools
-> (7-Zip, The Unarchiver, libarchive, …) that **you install independently** —
-> nothing external is bundled. See the [Tools](#settings) settings pane to see
-> what honeyBundle found on your system.
+> **honeyBundle bundles its archive and package binaries.** Third-party tools
+> (7-Zip, libarchive, xorriso, squashfs-tools, pigz, pbzip2, xz, zstd,
+> brotli) ship inside the app and are SHA-256 validated against pinned
+> expected versions; Apple-provided tools (`ditto`, `pkgutil`, `ar`, `aa`,
+> plus `gzip`/`bzip2` fallbacks) fill the remaining roles. The [Tools](#settings)
+> settings pane shows each format's single tool, expected version, and hash
+> validation.
 
 ## Why honeyBundle?
 
@@ -72,7 +73,7 @@ first.
   <tr>
     <td width="50%" valign="top">
       <h3>Apple-First Tooling</h3>
-      <p>macOS-native binaries (<code>pkgutil</code>, <code>xar</code>, <code>ditto</code>, <code>codesign</code>, and more) are used whenever they already provide the capability; third-party tools are detected on your system, never bundled.</p>
+      <p>macOS-native binaries (<code>pkgutil</code>, <code>xar</code>, <code>ditto</code>, <code>codesign</code>, and more) are used whenever they already provide the capability; third-party tools are bundled inside the app and validated by SHA-256.</p>
     </td>
     <td width="50%" valign="top">
       <h3>Finder-Native Workflows</h3>
@@ -181,7 +182,7 @@ through `.honeypkg` projects.
 | :--- | :--- |
 | **Modern containers** | 7-Zip, ZIP, TAR and compressed TAR variants (`.tar.gz`, `.tar.zst`, `.tar.xz`, `.tar.bz2`) |
 | **Disk/container formats** | ISO, DMG, XAR, PKG, Apple Archive, WIM, SquashFS, CPIO, RPM, Unix AR/DEB |
-| **Legacy read support** | RAR and StuffIt through The Unarchiver |
+| **Legacy read support** | RAR through bundled 7zz |
 | **Compression streams** | gzip, bzip2, xz/lzma, zstandard, and Brotli |
 | **Read-only fallback** | Proprietary or non-writable formats can still be listed and extracted where a supported binary provides that capability |
 
@@ -212,11 +213,11 @@ honeyBundle adds native Finder services for:
 
 ### Optional: external tools
 
-honeyBundle works out of the box with the Apple-provided binaries already on your
-Mac. For formats that need them (7-Zip, The Unarchiver, libarchive, and
-friends), honeyBundle detects tools installed on your system and shows each
-format's tool, version, and capability in the **Tools** settings pane. Nothing
-external is bundled.
+honeyBundle bundles the binaries it needs (7-Zip, libarchive, xorriso,
+squashfs tools, pigz, pbzip2, xz, zstd, brotli) inside the app and validates
+each against a pinned SHA-256. Apple-provided `ditto`, `pkgutil`, `gzip`,
+and `bzip2` fill the rest. The **Tools** settings pane shows each format's
+single tool, expected version, and hash validation.
 
 ---
 
@@ -240,35 +241,25 @@ open honeyBundle.xcodeproj
 
 ## Credits
 
-honeyBundle does not bundle the external command-line tools listed below. They are
-detected on the user's system and invoked with the permissions and installation
-method the user chose. We are grateful to their maintainers and contributors.
+honeyBundle bundles the command-line tools below inside the app and validates
+each against a pinned SHA-256. We are grateful to their maintainers and
+contributors. See [BUNDLED_LICENSING.md](BUNDLED_LICENSING.md) for each
+binary's license text and obligations.
 
-| Project | Source |
-|---|---|
-| 7-Zip | https://github.com/ip7z/7zip |
-| The Unarchiver (`unar`/`lsar`) | https://github.com/MacPaw/unarchiver |
-| libarchive / bsdtar | https://github.com/libarchive/libarchive |
-| Info-ZIP | https://infozip.sourceforge.net/ |
-| GNU tar | https://www.gnu.org/software/tar/ |
-| GNU gzip | https://www.gnu.org/software/gzip/ |
-| bzip2 | https://sourceware.org/bzip2/ |
-| XZ Utils | https://github.com/tukaani-project/xz |
-| Zstandard | https://github.com/facebook/zstd |
-| Brotli | https://github.com/google/brotli |
-| pigz | https://github.com/madler/pigz |
-| pbzip2 | https://launchpad.net/pbzip2 |
-| xorriso | https://www.gnu.org/software/xorriso/ |
-| wimlib | https://github.com/ericap/wimlib |
-| SquashFS | https://github.com/plougher/squashfs-tools |
-| cabextract | https://www.cabextract.org.uk/ |
-| rpm2cpio / RPM | https://github.com/rpm-software-management/rpm |
-| CPIO | https://www.gnu.org/software/cpio/ |
-| GNU AR | https://www.gnu.org/software/binutils/ |
-| Sparkle | https://github.com/sparkle-project/Sparkle |
+| Project | Binaries | License | Source |
+|---|---|---|---|
+| 7-Zip | `7zz` | LGPL-2.0 | https://github.com/ip7z/7zip |
+| libarchive | `bsdtar`, `bsdcpio`, `bsdcat`, `bsdunzip` | BSD-2-Clause | https://github.com/libarchive/libarchive |
+| XZ Utils | `xz` | Public domain | https://github.com/tukaani-project/xz |
+| pigz | `pigz` | GPL-2.0-or-later | https://github.com/madler/pigz |
+| pbzip2 | `pbzip2` | GPL-2.0-or-later | https://launchpad.net/pbzip2 |
+| Zstandard | `zstd` | Zlib | https://github.com/facebook/zstd |
+| Brotli | `brotli` | MIT | https://github.com/google/brotli |
+| xorriso | `xorriso` | GPL-2.0-or-later | https://www.gnu.org/software/xorriso/ |
+| SquashFS Tools | `mksquashfs`, `unsquashfs` | GPL-2.0-or-later | https://github.com/plougher/squashfs-tools |
 
-Apple-provided tools such as `diskutil`, `hdiutil`, `ditto`, `tar`, `cpio`,
-`ar`, `xar`, `pkgutil`, and `aa` remain system components and are credited to
+Apple-provided tools such as `ditto`, `ar`, `aa`, `pkgutil`, `xar`, and the
+`gzip`/`bzip2` fallbacks remain system components and are credited to
 Apple:
 https://developer.apple.com/
 

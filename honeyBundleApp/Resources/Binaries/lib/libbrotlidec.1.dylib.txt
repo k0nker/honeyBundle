@@ -1,0 +1,5 @@
+Placeholder for the bundled libbrotlidec.1.dylib library.
+
+build_and_notarize.sh copies the real file from _NonRepoFiles/Binaries/lib into
+this folder before building and removes it again after the build, restoring
+this .txt file. The real libraries live only in _NonRepoFiles/Binaries/lib.

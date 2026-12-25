@@ -26,6 +26,11 @@ public struct ExtractRequest: Sendable {
     public var keepOldFiles: Bool
     public var keepNewerFiles: Bool
     public var safeWrites: Bool
+    /// Prefer macOS-native extraction paths (ditto for unencrypted
+    /// `.zip`) so xattrs and resource forks survive. Defaults to true:
+    /// extraction flags are not shown to the user, so metadata
+    /// preservation is always on.
+    public var preferMacMetadata: Bool
 
     public init(archiveURL: URL,
                 destinationURL: URL,
@@ -33,7 +38,8 @@ public struct ExtractRequest: Sendable {
                 password: String? = nil,
                 keepOldFiles: Bool = false,
                 keepNewerFiles: Bool = false,
-                safeWrites: Bool = false) {
+                safeWrites: Bool = false,
+                preferMacMetadata: Bool = true) {
         self.archiveURL = archiveURL
         self.destinationURL = destinationURL
         self.existingFileMode = existingFileMode
@@ -41,6 +47,7 @@ public struct ExtractRequest: Sendable {
         self.keepOldFiles = keepOldFiles
         self.keepNewerFiles = keepNewerFiles
         self.safeWrites = safeWrites
+        self.preferMacMetadata = preferMacMetadata
     }
 }
 
@@ -98,9 +105,8 @@ public enum ExtractError: Error, LocalizedError {
         case .unsupportedFormat(let name):
             return "Unsupported archive format: \(name)"
         case .missingTool(let format):
-            return "No installed tool can extract \(format). Install 7-Zip "
-                + "(brew install sevenzip), The Unarchiver "
-                + "(brew install unar), or the matching system tool."
+            return "No installed tool can extract \(format); the bundled "
+                + "tool for the format is missing."
         case .toolFailed(let tool, let exitCode, let message):
             return "\(tool) failed (exit \(exitCode)): \(message)"
         case .writeFailed(let path):

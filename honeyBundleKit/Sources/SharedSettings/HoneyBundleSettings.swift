@@ -83,7 +83,6 @@ public struct HoneyBundleSettings: @unchecked Sendable {
         // reason as quickArchiveOptions.
         static let quickArchiveSymlinkPolicy = "settings.quickArchiveSymlinkPolicy"
         static let extraSearchDirectories = "settings.extraSearchDirectories"
-        static let toolSearchPath = "settings.toolSearchPath"
         static let exploreWindowWidth = "settings.exploreWindowWidth"
         static let exploreWindowHeight = "settings.exploreWindowHeight"
         static let packageWindowWidth = "settings.packageWindowWidth"
@@ -95,9 +94,6 @@ public struct HoneyBundleSettings: @unchecked Sendable {
         static let hideWelcomeOnArchiveOpen = "settings.hideWelcomeOnArchiveOpen"
         static let showExtractionDetails = "settings.showExtractionDetails"
         static let stripMacOSFiles = "settings.stripMacOSFiles"
-        // Mirrors ToolRegistry.ToolPreferences.defaultsKey (the SharedSettings
-        // target deliberately does not depend on ToolRegistry).
-        static let preferredTools = "settings.preferredTools"
         static let includeBetaUpdates = "settings.includeBetaUpdates"
     }
 
@@ -439,35 +435,11 @@ public struct HoneyBundleSettings: @unchecked Sendable {
     /// User-configured extra directories searched for tool binaries before
     /// the standard locations (Homebrew, MacPorts, system, CLT).
     ///
-    /// Superseded by `toolSearchPath`; kept only so the one-shot migration
-    /// at first launch can prepend its entries to the new unified list.
+    /// Legacy search directories from the pre-bundle tool discovery.
+    /// Kept for migration; no longer consulted at runtime.
     public var extraSearchDirectories: [String] {
         get { defaults.stringArray(forKey: Keys.extraSearchDirectories) ?? [] }
         set { defaults.set(newValue, forKey: Keys.extraSearchDirectories) }
-    }
-
-    /// The full directory list honeyBundle searches for tool binaries *and*
-    /// hands to spawned tools as their `PATH` (Settings → Tools → Search
-    /// paths). Ordered: the first entry that contains a tool wins,
-    /// POSIX-style.
-    ///
-    /// `nil` means "never configured" — the app seeds the list from a
-    /// discovery scan on first launch. An empty (non-nil) array is a
-    /// deliberate user choice and is respected as-is.
-    public var toolSearchPath: [String]? {
-        get { defaults.stringArray(forKey: Keys.toolSearchPath) }
-        set { defaults.set(newValue, forKey: Keys.toolSearchPath) }
-    }
-
-    // MARK: - Per-format tool preferences
-
-    /// Per-format tool choices (Settings → Tools) as
-    /// `ArchiveFormat.rawValue → ToolDescriptor.id`. Engines read the same
-    /// store via `ToolPreferences`; consult `FormatToolSupport` for the
-    /// valid tool ids per format.
-    public var preferredTools: [String: String] {
-        get { defaults.dictionary(forKey: Keys.preferredTools) as? [String: String] ?? [:] }
-        set { defaults.set(newValue, forKey: Keys.preferredTools) }
     }
 
     // MARK: - Update channel
@@ -494,7 +466,6 @@ public struct HoneyBundleSettings: @unchecked Sendable {
         defaults.removeObject(forKey: Keys.quickArchiveOptions)
         defaults.removeObject(forKey: Keys.quickArchiveSymlinkPolicy)
         defaults.removeObject(forKey: Keys.extraSearchDirectories)
-        defaults.removeObject(forKey: Keys.toolSearchPath)
         defaults.removeObject(forKey: Keys.exploreWindowWidth)
         defaults.removeObject(forKey: Keys.exploreWindowHeight)
         defaults.removeObject(forKey: Keys.packageWindowWidth)
@@ -506,7 +477,6 @@ public struct HoneyBundleSettings: @unchecked Sendable {
         defaults.removeObject(forKey: Keys.hideWelcomeOnArchiveOpen)
         defaults.removeObject(forKey: Keys.showExtractionDetails)
         defaults.removeObject(forKey: Keys.stripMacOSFiles)
-        defaults.removeObject(forKey: Keys.preferredTools)
         defaults.removeObject(forKey: Keys.includeBetaUpdates)
     }
 }

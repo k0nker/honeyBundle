@@ -308,15 +308,6 @@ final class SettingsModel: ObservableObject {
     @Published var packageIdentifierDomain: String {
         didSet { settings.packageIdentifierDomain = packageIdentifierDomain }
     }
-    /// The unified tool search path (Tools pane → Search paths…). Every
-    /// mutation persists, applies to the process environment, and updates
-    /// `ToolSearchPath` so discovery and spawned-tool PATH stay in sync.
-    @Published var toolSearchPath: [String] {
-        didSet {
-            settings.toolSearchPath = toolSearchPath
-            ToolPathManager.apply(toolSearchPath)
-        }
-    }
     @Published var hideWelcomeOnArchiveOpen: Bool {
         didSet { settings.hideWelcomeOnArchiveOpen = hideWelcomeOnArchiveOpen }
     }
@@ -326,19 +317,10 @@ final class SettingsModel: ObservableObject {
     @Published var stripMacOSFiles: Bool {
         didSet { settings.stripMacOSFiles = stripMacOSFiles }
     }
-    /// Per-format tool choices (`ArchiveFormat.rawValue → tool id`).
-    @Published var preferredTools: [String: String] {
-        didSet { settings.preferredTools = preferredTools }
-    }
     /// Quick Create defaults: the ArchiveFormat rawValue the
     /// "honeyBundle: Quick Create Archive" service builds with.
     @Published var quickArchiveFormatRaw: String {
         didSet { settings.quickArchiveFormat = quickArchiveFormatRaw }
-    }
-    /// Quick Create tool id; empty means "best installed tool", resolved
-    /// at run time in the FormatToolSupport preference order.
-    @Published var quickArchiveTool: String {
-        didSet { settings.quickArchiveTool = quickArchiveTool }
     }
     /// Quick Create options blob. The password never participates —
     /// QuickArchiveDefaults strips it on both write and read.
@@ -364,13 +346,10 @@ final class SettingsModel: ObservableObject {
         packageWindowHeight = Double(settings.packageWindowHeight)
         packageSigningIdentityHash = settings.packageSigningIdentity ?? ""
         packageIdentifierDomain = settings.packageIdentifierDomain
-        toolSearchPath = ToolPathManager.currentDirectories
         hideWelcomeOnArchiveOpen = settings.hideWelcomeOnArchiveOpen
         showExtractionDetails = settings.showExtractionDetails
         stripMacOSFiles = settings.stripMacOSFiles
-        preferredTools = settings.preferredTools
         quickArchiveFormatRaw = settings.quickArchiveFormat
-        quickArchiveTool = settings.quickArchiveTool
         quickArchiveOptions = QuickArchiveDefaults.loadOptions()
         quickArchiveSymlinkPolicy = settings.quickArchiveSymlinkPolicy
     }
@@ -397,13 +376,12 @@ final class SettingsModel: ObservableObject {
     var quickArchiveFolder: URL? { settings.quickArchiveFolder }
 
     /// The options the Quick Archive pane offers for the current
-    /// format × resolved tool, minus the password (Quick Create never
-    /// stores or runs with one).
+    /// format, minus the password (Quick Create never stores or runs
+    /// with one).
     var quickArchiveOfferedOptions: [ToolOption] {
         let format = QuickArchiveDefaults.formats
             .first { $0.rawValue == quickArchiveFormatRaw } ?? .zip
-        let toolID = QuickArchiveDefaults.resolvedToolID(for: format) ?? ""
-        return OptionSchema.schemas(for: format, toolID: toolID)
+        return OptionSchema.schemas(for: format)
             .filter { $0.key != .password }
     }
 }
@@ -777,19 +755,9 @@ struct QuickArchiveSettingsPane: View {
             .first { $0.rawValue == model.quickArchiveFormatRaw } ?? .zip
     }
 
-    /// Tools that can actually create the chosen format, in the
-    /// FormatToolSupport preference order.
-    private var toolChoices: [ToolDescriptor] {
-        FormatToolSupport.tools(for: format).filter {
-            ArchiveCapabilities.operations(for: format, toolID: $0.id)
-                .contains(.create)
-        }
-    }
-
     var body: some View {
         SettingsPaneScaffold(onReset: {
             model.quickArchiveFormatRaw = ArchiveFormat.zip.rawValue
-            model.quickArchiveTool = ""
             model.quickArchiveOptions = OperationOptions()
             model.quickArchiveSymlinkPolicy = SymlinkPolicy.retainAsFile.rawValue
             model.clearQuickArchiveFolder()
@@ -801,18 +769,6 @@ struct QuickArchiveSettingsPane: View {
                     Picker("", selection: formatSelection) {
                         ForEach(QuickArchiveDefaults.formats, id: \.rawValue) { format in
                             Text(format.displayName).tag(format.rawValue)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                    .fixedSize()
-                }
-
-                SettingsRow(label: "Tool") {
-                    Picker("", selection: $model.quickArchiveTool) {
-                        Text("Best installed").tag("")
-                        ForEach(toolChoices, id: \.id) { tool in
-                            Text(tool.displayName).tag(tool.id)
                         }
                     }
                     .pickerStyle(.menu)
@@ -881,21 +837,10 @@ struct QuickArchiveSettingsPane: View {
         .onAppear { quickFolderName = model.quickArchiveFolder?.path }
     }
 
-    /// Changing the format snaps a stale tool choice back to "Best
-    /// installed" when the picked tool cannot create the new format.
     private var formatSelection: Binding<String> {
         Binding(
             get: { model.quickArchiveFormatRaw },
-            set: { raw in
-                model.quickArchiveFormatRaw = raw
-                let newFormat = QuickArchiveDefaults.formats
-                    .first { $0.rawValue == raw } ?? .zip
-                let stillOffered = FormatToolSupport.tools(for: newFormat)
-                    .contains { $0.id == model.quickArchiveTool }
-                if !model.quickArchiveTool.isEmpty, !stillOffered {
-                    model.quickArchiveTool = ""
-                }
-            })
+            set: { model.quickArchiveFormatRaw = $0 })
     }
 
     private func pickQuickFolder() {
@@ -928,7 +873,7 @@ struct DefaultHandlerHelpSheet: View {
             2. Choose Open With → Other…
             3. Select honeyBundle and check “Always Open With”.
 
-            honeyBundle declares support for zip, 7z, tar and companions, Cab/ISO, plain compression streams, disk images, and installer packages. RAR archives open read-only via The Unarchiver (brew install unar); honeyBundle never creates them.
+            honeyBundle declares support for zip, 7z, tar and companions, Cab/ISO, plain compression streams, disk images, and installer packages. RAR archives open read-only via bundled 7zz; honeyBundle never creates them.
             """)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -1045,6 +990,9 @@ struct PackagesSettingsPane: View {
 @MainActor
 final class ToolsModel: ObservableObject {
     @Published var installed: [ToolDescriptor: InstalledTool] = [:]
+    /// SHA-256 validation per descriptor: `true`/`false` when pinned,
+    /// `nil` for unpinned (macOS-native) tools.
+    @Published var hashResults: [ToolDescriptor: Bool?] = [:]
     @Published var isScanning = false
     /// A rescan requested while one is running; honored when it finishes so
     /// rapid edits (e.g. reordering paths in the search-path sheet) are
@@ -1061,8 +1009,13 @@ final class ToolsModel: ObservableObject {
             // Built against the currently configured search path.
             let registry = ToolRegistry()
             let found = registry.locateAll()
+            var hashes: [ToolDescriptor: Bool?] = [:]
+            for descriptor in found.keys {
+                hashes[descriptor] = registry.sha256Matches(descriptor)
+            }
             await MainActor.run {
                 self?.installed = found
+                self?.hashResults = hashes
                 self?.isScanning = false
                 if self?.pendingRescan == true {
                     self?.pendingRescan = false
@@ -1075,19 +1028,19 @@ final class ToolsModel: ObservableObject {
 
 struct ToolsSettingsPane: View {
     @StateObject private var model = ToolsModel()
-    @StateObject private var settingsModel = SettingsModel()
     @State private var currentPage = 0
-    @State private var showSearchPathSheet = false
 
     /// Width of the left "Archive Format" column.
     static let formatColumnWidth: CGFloat = 110
-    /// Width of the middle "Tool" picker column.
+    /// Width of the middle "Tool" column (the single bundled tool).
     static let toolColumnWidth: CGFloat = 134
     /// Width of the resolved-installation column.
     static let installedColumnWidth: CGFloat = 144
     /// Width of the version column (short version token; the tooltip
     /// carries the tool's full version line).
     static let versionColumnWidth: CGFloat = 120
+    /// Width of the SHA-256 validation column.
+    static let hashColumnWidth: CGFloat = 56
     /// Width of the format/tool capability summary at the end.
     static let capabilityColumnWidth: CGFloat = 116
     /// Keep the Tools tab compact even as the format catalog grows.
@@ -1108,7 +1061,7 @@ struct ToolsSettingsPane: View {
     }
 
     var body: some View {
-        SettingsPaneScaffold(onReset: resetToolChoices) {
+        SettingsPaneScaffold(onReset: { currentPage = 0; model.rescan() }) {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Button {
@@ -1152,6 +1105,8 @@ struct ToolsSettingsPane: View {
                     .frame(width: Self.installedColumnWidth, alignment: .leading)
                 Text("Version")
                     .frame(width: Self.versionColumnWidth, alignment: .leading)
+                Text("Hash")
+                    .frame(width: Self.hashColumnWidth, alignment: .leading)
                 Text("Capability")
                     .frame(width: Self.capabilityColumnWidth, alignment: .leading)
             }
@@ -1161,15 +1116,14 @@ struct ToolsSettingsPane: View {
 
             Divider()
 
-            // One row per archive format: the tool dropdown lists only the
-            // tools that can handle the format (FormatToolSupport), the
-            // right column shows the resolved tool's path or — in red —
-            // install commands when the chosen tool is not discovered.
-            // A plain VStack (instead of Table) so the pane has a real
-            // intrinsic height: Table is scroll-view backed and never
-            // reports a natural height, which pinned the window at the
-            // min-height floor and forced an internal scroll (the title
-            // bar flicker during pane transitions).
+            // One row per archive format: the single bundled tool that
+            // handles it, its resolved path, expected vs detected
+            // version, and SHA-256 validation. A plain VStack (instead
+            // of Table) so the pane has a real intrinsic height: Table
+            // is scroll-view backed and never reports a natural height,
+            // which pinned the window at the min-height floor and forced
+            // an internal scroll (the title bar flicker during pane
+            // transitions).
             ForEach(Array(formatPages[safePageIndex].enumerated()), id: \.element.rawValue) { index, format in
                 if index > 0 {
                     Divider()
@@ -1177,14 +1131,13 @@ struct ToolsSettingsPane: View {
                 }
                 FormatToolRow(format: format,
                               installed: model.installed,
-                              preferredTools: settingsModel.preferredTools,
+                              hashResults: model.hashResults,
                               formatColumnWidth: Self.formatColumnWidth,
                               toolColumnWidth: Self.toolColumnWidth,
                               installedColumnWidth: Self.installedColumnWidth,
                               versionColumnWidth: Self.versionColumnWidth,
-                              capabilityColumnWidth: Self.capabilityColumnWidth) { toolID in
-                    settingsModel.preferredTools[format.rawValue] = toolID
-                }
+                              hashColumnWidth: Self.hashColumnWidth,
+                              capabilityColumnWidth: Self.capabilityColumnWidth)
             }
 
             HStack {
@@ -1196,13 +1149,11 @@ struct ToolsSettingsPane: View {
                 .disabled(model.isScanning)
 
                 Spacer()
-
-                Button("Search paths…") { showSearchPathSheet = true }
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
 
-            Text("* Premier choice for this archive format")
+            Text("Bundled binaries are SHA-256 validated against the expected version on re-scan.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 16)
@@ -1215,255 +1166,28 @@ struct ToolsSettingsPane: View {
                 model.rescan()
             }
         }
-        .onChange(of: showSearchPathSheet) { _, isPresented in
-            // Every edit in the sheet is persisted and applied as it
-            // happens; refresh the installed-tool list once it closes.
-            if !isPresented { model.rescan() }
-        }
-        .sheet(isPresented: $showSearchPathSheet) {
-            ToolSearchPathSheet(directories: settingsModel.toolSearchPath) { updated in
-                settingsModel.toolSearchPath = updated
-            }
-        }
-    }
-
-    /// Footer "Reset to Defaults": every format goes back to the detected
-    /// premier tool for what is installed on this machine.
-    private func resetToolChoices() {
-        var reset: [String: String] = [:]
-        for format in ArchiveFormat.allCases {
-            if let toolID = FormatToolSupport.detectedDefaultToolID(
-                for: format, installed: model.installed) {
-                reset[format.rawValue] = toolID
-            }
-        }
-        settingsModel.preferredTools = reset
-        currentPage = 0
     }
 }
 
-/// Backing state for the search-path sheet. Every mutation persists and
-/// applies through `onCommit` immediately; the pane re-scans when the
-/// sheet closes.
-@MainActor
-final class ToolSearchPathEditor: ObservableObject {
-    @Published var directories: [String]
-    @Published var selection: String?
-    @Published var newDirectory = ""
-
-    private let onCommit: ([String]) -> Void
-
-    init(directories: [String], onCommit: @escaping ([String]) -> Void) {
-        self.directories = directories
-        self.onCommit = onCommit
-    }
-
-    var canRemove: Bool {
-        selection.map { directories.contains($0) } ?? false
-    }
-
-    func canMove(_ offset: Int) -> Bool {
-        guard let selection,
-              let index = directories.firstIndex(of: selection) else { return false }
-        return directories.indices.contains(index + offset)
-    }
-
-    /// Expand `~` and resolve to a standard absolute path. Nonexistent
-    /// directories are allowed (the list shows a warning icon) — they may
-    /// be created later.
-    private func normalized(_ raw: String) -> String? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        let expanded = (trimmed as NSString).expandingTildeInPath
-        return (expanded as NSString).standardizingPath
-    }
-
-    func addDirectory() {
-        guard let dir = normalized(newDirectory) else { return }
-        newDirectory = ""
-        if directories.contains(dir) {
-            // Already present: select it instead of duplicating.
-            selection = dir
-            return
-        }
-        // Shell-profile mental model: new entries go on top.
-        directories.insert(dir, at: 0)
-        selection = dir
-        commit()
-    }
-
-    func removeSelected() {
-        guard let selection,
-              let index = directories.firstIndex(of: selection) else { return }
-        directories.remove(at: index)
-        // Keep the selection on a sensible neighbor after removal.
-        self.selection = directories.indices.contains(index)
-            ? directories[index]
-            : directories.last
-        commit()
-    }
-
-    func moveSelected(by offset: Int) {
-        guard let selection,
-              let index = directories.firstIndex(of: selection) else { return }
-        let target = index + offset
-        guard directories.indices.contains(target) else { return }
-        directories.swapAt(index, target)
-        commit()
-    }
-
-    /// "Reset to defaults": restore the built-in default search order.
-    func resetToDefaults() {
-        directories = ToolRegistry.defaultExtraDirectories
-        selection = directories.first
-        commit()
-    }
-
-    private func commit() {
-        onCommit(directories)
-    }
-}
-
-/// Editor for the unified tool search path (Tools pane → Search paths…).
-/// One ordered list of directories that drives both tool discovery and
-/// the `PATH` handed to spawned tools. "+" inserts at the top — the
-/// mental model of a shell profile prepending to `$PATH`.
-private struct ToolSearchPathSheet: View {
-    @StateObject private var editor: ToolSearchPathEditor
-    @State private var showAddPrompt = false
-    @Environment(\.dismiss) private var dismiss
-
-    init(directories: [String], onCommit: @escaping ([String]) -> Void) {
-        _editor = StateObject(
-            wrappedValue: ToolSearchPathEditor(directories: directories,
-                                               onCommit: onCommit))
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 16) {
-                Text("honeyBundle searches these directories for tool binaries — first match wins — and passes them to archive tools as their PATH.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Spacer(minLength: 8)
-
-                Button("Reset to defaults") { editor.resetToDefaults() }
-            }
-
-            // System-bordered table: ListStyle.bordered draws the frame as
-            // part of the table itself (the SwiftUI face of AppKit's
-            // NSTableView), so the selection highlight can never paint
-            // over it. The classic +/− footer strip sits below the box,
-            // as in pre-Tahoe system preference panes.
-            List(selection: $editor.selection) {
-                ForEach(editor.directories, id: \.self) { dir in
-                    HStack(spacing: 6) {
-                        Text(dir)
-                        if !FileManager.default.fileExists(atPath: dir) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.yellow)
-                                .help("This directory does not exist")
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .tag(dir)
-                }
-            }
-            .listStyle(.bordered)
-            .frame(minWidth: 460, minHeight: 200)
-
-            HStack(spacing: 16) {
-                footerButton("plus", help: "Add a path…") {
-                    showAddPrompt = true
-                }
-                footerButton("minus", help: "Remove selected",
-                             enabled: editor.canRemove) {
-                    editor.removeSelected()
-                }
-                footerButton("arrow.up", help: "Move selected up",
-                             enabled: editor.canMove(-1)) {
-                    editor.moveSelected(by: -1)
-                }
-                footerButton("arrow.down", help: "Move selected down",
-                             enabled: editor.canMove(1)) {
-                    editor.moveSelected(by: 1)
-                }
-                Spacer()
-            }
-
-            HStack {
-                Spacer()
-                Button("Done") { dismiss() }
-                    .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(20)
-        .alert("New Search Path", isPresented: $showAddPrompt) {
-            TextField("e.g. /opt/homebrew/bin or ~/bin",
-                      text: $editor.newDirectory)
-            Button("Add") { editor.addDirectory() }
-            Button("Cancel", role: .cancel) { editor.newDirectory = "" }
-        } message: {
-            Text("The path is added to the top of the list.")
-        }
-    }
-
-    /// Flat footer-strip button: borderless glyph on a uniform hit area,
-    /// matching the classic table footer (System Settings → Wi-Fi → DNS).
-    private func footerButton(_ systemImage: String,
-                              help: String,
-                              enabled: Bool = true,
-                              action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 12, weight: .semibold))
-                .frame(width: 24, height: 20)
-                // Inside the label so the hit area covers the full cell,
-                // not just the glyph.
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(enabled
-            ? Color(nsColor: .controlTextColor)
-            : Color(nsColor: .disabledControlTextColor))
-        .disabled(!enabled)
-        .help(help)
-    }
-}
-
-/// One row of the Tools list: format name, tool dropdown (only tools that
-/// can handle the format), and the resolved tool's status — path when
-/// discovered, red "Not found" plus Homebrew/MacPorts install commands
-/// when the chosen tool is missing. Plain stacked views so the row — and
-/// therefore the whole pane — has a natural intrinsic height.
+/// One row of the Tools list: format name, the single bundled tool
+/// that handles it, and the resolved tool's status — path when
+/// discovered, red "Not found" when the tool is missing, expected vs
+/// detected version, and SHA-256 validation. Plain stacked views so
+/// the row — and therefore the whole pane — has a natural intrinsic
+/// height.
 private struct FormatToolRow: View {
     let format: ArchiveFormat
     let installed: [ToolDescriptor: InstalledTool]
-    let preferredTools: [String: String]
+    let hashResults: [ToolDescriptor: Bool?]
     let formatColumnWidth: CGFloat
     let toolColumnWidth: CGFloat
     let installedColumnWidth: CGFloat
     let versionColumnWidth: CGFloat
+    let hashColumnWidth: CGFloat
     let capabilityColumnWidth: CGFloat
-    let onToolChange: (String) -> Void
 
-    private var tools: [ToolDescriptor] {
-        FormatToolSupport.tools(for: format)
-    }
-
-    /// Stored choice when still valid, otherwise the default (first).
-    private var selectedID: String {
-        if let stored = preferredTools[format.rawValue],
-           tools.contains(where: { $0.id == stored }) {
-            return stored
-        }
-        return tools.first?.id ?? ""
-    }
-
-    private var selectedDescriptor: ToolDescriptor? {
-        tools.first { $0.id == selectedID }
+    private var descriptor: ToolDescriptor? {
+        FormatToolSupport.tools(for: format).first
     }
 
     var body: some View {
@@ -1471,40 +1195,18 @@ private struct FormatToolRow: View {
             Text(format.displayName)
                 .frame(width: formatColumnWidth, alignment: .leading)
 
-            Group {
-                if tools.count > 1 {
-                    Picker("", selection: Binding(
-                        get: { selectedID },
-                        set: { onToolChange($0) }
-                    )) {
-                        ForEach(tools) { descriptor in
-                            Text(FormatToolSupport.isPremier(descriptor,
-                                                             for: format)
-                                 ? descriptor.displayName + " *"
-                                 : descriptor.displayName)
-                                .tag(descriptor.id)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                } else {
-                    // Single-tool format (RAR, 7-Zip, ISO): no choice to make.
-                    Text(tools.first.map {
-                        FormatToolSupport.isPremier($0, for: format)
-                            ? $0.displayName + " *"
-                            : $0.displayName
-                    } ?? "—")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .frame(width: toolColumnWidth, alignment: .leading)
+            Text(descriptor?.displayName ?? "—")
+                .foregroundStyle(.secondary)
+                .frame(width: toolColumnWidth, alignment: .leading)
 
             statusCell
                 .frame(width: installedColumnWidth, alignment: .leading)
 
             versionCell
                 .frame(width: versionColumnWidth, alignment: .leading)
+
+            hashCell
+                .frame(width: hashColumnWidth, alignment: .leading)
 
             capabilityText
                 .frame(width: capabilityColumnWidth, alignment: .leading)
@@ -1517,7 +1219,7 @@ private struct FormatToolRow: View {
 
     @ViewBuilder
     private var statusCell: some View {
-        if let descriptor = selectedDescriptor,
+        if let descriptor,
            let tool = installed[descriptor] {
             Text(tool.path)
                 .lineLimit(1)
@@ -1529,18 +1231,11 @@ private struct FormatToolRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Not found")
                     .foregroundStyle(.red)
-                if let brew = selectedDescriptor?.brewInstallCommand {
-                    Text(brew)
+                if descriptor?.isBundled ?? false {
+                    Text("Bundled binary missing")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                }
-                if let macports = selectedDescriptor?.macportsInstallCommand {
-                    Text(macports)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                if selectedDescriptor?.brewInstallCommand == nil,
-                   selectedDescriptor?.macportsInstallCommand == nil {
+                } else {
                     Text("Included with macOS")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -1561,7 +1256,7 @@ private struct FormatToolRow: View {
 
     @ViewBuilder
     private var versionCell: some View {
-        if let descriptor = selectedDescriptor,
+        if let descriptor,
            let tool = installed[descriptor],
            let line = tool.versionLine, !line.isEmpty {
             Text(Self.shortVersion(from: line))
@@ -1577,8 +1272,26 @@ private struct FormatToolRow: View {
     }
 
     @ViewBuilder
+    private var hashCell: some View {
+        if let descriptor, let result = hashResults[descriptor] {
+            if result ?? false {
+                Label("OK", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                    .font(.caption)
+            } else {
+                Label("Mismatch", systemImage: "xmark.circle.fill")
+                    .foregroundStyle(.red)
+                    .font(.caption)
+            }
+        } else {
+            Text("—")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
     private var capabilityText: some View {
-        if let descriptor = selectedDescriptor {
+        if let descriptor {
             let summary = ArchiveCapabilities.summary(for: format,
                                                       toolID: descriptor.id)
             Text(summary.isEmpty ? "—" : summary)
@@ -1590,10 +1303,7 @@ private struct FormatToolRow: View {
                 .foregroundStyle(.secondary)
         }
     }
-
 }
-
-// MARK: - Updates pane (Sparkle, §6.1)
 
 struct UpdatesSettingsPane: View {
     @ObservedObject private var updater = SparkleUpdaterViewModel.shared

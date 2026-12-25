@@ -130,11 +130,12 @@ public struct ProcessRunner: Sendable {
         }
 
         if let standardInput, let inputPipe = process.standardInput as? Pipe {
+            // Write synchronously: the payload is tiny and the pipe
+            // buffer holds it, so a detached write could land after
+            // the child already read EOF on its first prompt.
             let handle = inputPipe.fileHandleForWriting
-            startDetachedThread {
-                handle.write(standardInput)
-                handle.closeFile()
-            }
+            handle.write(standardInput)
+            handle.closeFile()
         }
 
         // Drain both pipes concurrently to avoid deadlock on large outputs.
@@ -222,6 +223,7 @@ public struct ProcessRunner: Sendable {
                              timeout: Duration? = nil,
                              streamStderr: Bool = false,
                              onText: @escaping (String) -> Void,
+                             standardInput: Data? = nil,
                              shouldCancel: @escaping @Sendable () -> Bool) throws -> StreamingProcessResult {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
@@ -235,11 +237,24 @@ public struct ProcessRunner: Sendable {
         process.standardOutput = stdout
         process.standardError = stderr
 
+        if standardInput != nil {
+            process.standardInput = Pipe()
+        }
+
         do {
             try process.run()
         } catch {
             throw ProcessRunnerError.launchFailed(executable,
                                                   underlying: error.localizedDescription)
+        }
+
+        if let standardInput, let inputPipe = process.standardInput as? Pipe {
+            // Write synchronously: the payload is tiny and the pipe
+            // buffer holds it, so a detached write could land after
+            // the child already read EOF on its first prompt.
+            let handle = inputPipe.fileHandleForWriting
+            handle.write(standardInput)
+            handle.closeFile()
         }
 
         let start = ContinuousClock.now

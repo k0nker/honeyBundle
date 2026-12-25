@@ -774,13 +774,6 @@ final class WelcomeModel: ObservableObject {
     @Published var statusMessage: String?
     @Published var createFormats: [CreateFormatOption] = []
     @Published var selectedFormatID: CreateFormatOption.ID?
-    /// Installed tools from the last scan, keyed by descriptor — the
-    /// Tool picker shows the resolved binary, provenance, and version
-    /// for each candidate instead of a bare display name.
-    @Published var createTools: [ToolDescriptor: InstalledTool] = [:]
-    /// Tool id picked in the create sheet. Defaults to Quick Archive's
-    /// tool for the picked format; the picker may override it.
-    @Published var selectedToolID: String?
 
     /// Items pre-staged for the create sheet by the "honeyBundle: Create Archive"
     /// quick action; empty when the sheet is opened from the welcome window.
@@ -824,11 +817,10 @@ final class WelcomeModel: ObservableObject {
     }
 
     /// Stores a detection scan and (re)seeds the create sheet from Quick
-    /// Archive: format and tool only, never the stored options. With
+    /// Archive: format only, never the stored options. With
     /// `preserveExisting`, a still-valid user pick survives a rescan.
     private func applyCreateScan(_ found: [ToolDescriptor: InstalledTool],
                                  preserveExisting: Bool) {
-        createTools = found
         createFormats = CreateFormatOption.allAvailable(in: found)
         let quickFormat = QuickArchiveDefaults.resolvedFormat()
         let quickFormatID = createFormats.first {
@@ -839,53 +831,12 @@ final class WelcomeModel: ObservableObject {
             return
         }
         selectedFormatID = quickFormatID ?? createFormats.first?.id
-        guard let id = selectedFormatID,
-              let format = createFormats.first(where: { $0.id == id }),
-              let archiveFormat = Self.archiveFormat(forCreateID: format.id)
-        else {
-            selectedToolID = nil
-            return
-        }
-        selectedToolID = QuickArchiveDefaults.resolvedToolID(for: archiveFormat)
-            ?? firstInstalledToolID(for: archiveFormat, in: found)
     }
 
-    /// First installed tool for `format` in FormatToolSupport order,
-    /// against an already-collected detection snapshot.
-    private func firstInstalledToolID(for format: ArchiveFormat,
-                                      in found: [ToolDescriptor: InstalledTool]) -> String? {
-        FormatToolSupport.tools(for: format).first { found[$0] != nil }?.id
-    }
-
-    /// Tool picker rows for the currently picked format: only installed
-    /// tools that can create it, labeled with the resolved binary,
-    /// provenance, version, and path so Apple vs Homebrew builds of the
-    /// same frontend are distinguishable.
-    var createToolOptions: [(id: String, label: String)] {
-        guard let format = createFormats.first(where: { $0.id == selectedFormatID }),
-              let archiveFormat = Self.archiveFormat(forCreateID: format.id)
-        else { return [] }
-        return FormatToolSupport.tools(for: archiveFormat).compactMap { descriptor in
-            guard let tool = createTools[descriptor] else { return nil }
-            let version = tool.shortVersion.map { " \($0)" } ?? ""
-            let label = "\(tool.binaryName)\(version) (\(tool.provenance.displayName)) — \(tool.path)"
-            return (id: descriptor.id, label: label)
-        }
-    }
-
-    /// Format picker change: retargets the tool pick to Quick Archive's
-    /// tool for the new format when it is still offered, otherwise the
-    /// first installed tool for the format.
+    /// Format picker change: the picked format's single tool is used;
+    /// there is no separate tool choice.
     func selectCreateFormat(_ id: CreateFormatOption.ID?) {
         selectedFormatID = id
-        guard let format = createFormats.first(where: { $0.id == id }),
-              let archiveFormat = Self.archiveFormat(forCreateID: format.id)
-        else {
-            selectedToolID = nil
-            return
-        }
-        selectedToolID = QuickArchiveDefaults.resolvedToolID(for: archiveFormat)
-            ?? firstInstalledToolID(for: archiveFormat, in: createTools)
     }
 
     func dismissSevenZipBanner() {
@@ -1030,12 +981,9 @@ final class WelcomeModel: ObservableObject {
             : base + ".\(format.fileExtension)"
     }
 
-    /// The first installed tool that can create `format`, in the
-    /// FormatToolSupport preference order (7zz first for zip).
-    private func bestInstalledToolID(for format: ArchiveFormat) -> String? {
-        let installedIDs = Set(ToolRegistry().locateAll().values.map { $0.descriptor.id })
-        return FormatToolSupport.tools(for: format)
-            .first(where: { installedIDs.contains($0.id) })?.id
+    /// The single tool that creates `format` (bundled, always present).
+    private func toolID(for format: ArchiveFormat) -> String? {
+        FormatToolSupport.tools(for: format).first?.id
     }
 
     /// "Explore" — pick a location, then open the archive builder window
@@ -1056,19 +1004,13 @@ final class WelcomeModel: ObservableObject {
             return
         }
 
-        // The picked tool wins; fall back to the first installed tool
-        // when the pick no longer resolves (e.g. tool uninstalled).
-        let toolID = selectedToolID ?? bestInstalledToolID(for: archiveFormat) ?? ""
-
-        // When the picked pair is exactly Quick Archive's, the builder
-        // starts with Quick Archive's options prefilled; any other pair
-        // starts from tool defaults and the user tunes in the explorer.
+        // When the picked format is Quick Archive's, the builder starts
+        // with Quick Archive's options prefilled; any other format starts
+        // from tool defaults and the user tunes in the explorer.
         var initialOptions = OperationOptions()
-        if archiveFormat == QuickArchiveDefaults.resolvedFormat(),
-           toolID == QuickArchiveDefaults.resolvedToolID(for: archiveFormat) {
+        if archiveFormat == QuickArchiveDefaults.resolvedFormat() {
             initialOptions = QuickArchiveDefaults.loadOptions()
-                .restricted(to: OptionSchema.schemas(for: archiveFormat,
-                                                     toolID: toolID)
+                .restricted(to: OptionSchema.schemas(for: archiveFormat)
                     .map(\.key))
         }
 
@@ -1079,13 +1021,12 @@ final class WelcomeModel: ObservableObject {
         stagedFiles = []
         ExploreWindowManager.shared.openNewArchive(url: url,
                                                    format: archiveFormat,
-                                                   toolID: toolID,
                                                    initialFiles: initialFiles,
                                                    initialOptions: initialOptions)
     }
 
-    /// "Create" — build directly with the format's default options and the
-    /// best installed tool: no builder window, no option tuning. The sheet
+    /// "Create" — build directly with the format's default options and its
+    /// single bundled tool: no builder window, no option tuning. The sheet
     /// shows a progress panel while the run is in flight, then the finished
     /// archive is revealed in Finder.
     func createArchiveNow() {
@@ -1099,7 +1040,7 @@ final class WelcomeModel: ObservableObject {
         panel.message = "Choose where to create the \(format.displayName) archive containing \(stagedFiles.count) items."
         guard panel.runModal() == .OK, let destination = panel.url else { return }
 
-        guard let toolID = selectedToolID ?? bestInstalledToolID(for: archiveFormat),
+        guard let toolID = toolID(for: archiveFormat),
               let tool = ToolCatalog.all.first(where: { $0.id == toolID }) else {
             reportStatus("No tool is installed that can create \(format.displayName) archives.")
             return
@@ -1354,10 +1295,10 @@ struct CreateFormatOption: Identifiable, Hashable {
                                               fileExtension: "aar",
                                               provider: "via aa", isAvailable: true))
         }
-        if has("wimlib") {
+        if has("7z") {
             options.append(CreateFormatOption(id: "wim", displayName: "Windows Imaging",
                                               fileExtension: "wim",
-                                              provider: "via wimlib-imagex", isAvailable: true))
+                                              provider: "via 7z", isAvailable: true))
         }
         if has("mksquashfs") {
             options.append(CreateFormatOption(id: "squashfs", displayName: "SquashFS",
@@ -1531,11 +1472,6 @@ struct CreateArchiveSheet: View {
                     }
                 }
 
-                Picker("Tool", selection: $model.selectedToolID) {
-                    ForEach(model.createToolOptions, id: \.id) { option in
-                        Text(option.label).tag(Optional(option.id))
-                    }
-                }
 
                 if case .failed(let message) = model.createRunPhase {
                     Label(message, systemImage: "exclamationmark.triangle")
@@ -1553,12 +1489,10 @@ struct CreateArchiveSheet: View {
                     }
                     .keyboardShortcut(.cancelAction)
                     Button("Explore") { model.createArchive() }
-                        .disabled(model.selectedFormatID == nil
-                                  || model.selectedToolID == nil)
+                        .disabled(model.selectedFormatID == nil)
                     Button("Create") { model.createArchiveNow() }
                         .keyboardShortcut(.defaultAction)
                         .disabled(model.selectedFormatID == nil
-                                  || model.selectedToolID == nil
                                   || model.stagedFiles.isEmpty)
                 }
             }

@@ -105,19 +105,6 @@ struct HoneyBundleSettingsTests {
         #expect(settings.extraSearchDirectories == [])
     }
 
-    @Test func toolSearchPathRoundTripAndReset() {
-        let defaults = makeDefaults()
-        var settings = HoneyBundleSettings(defaults: defaults)
-        #expect(settings.toolSearchPath == nil) // never configured
-        settings.toolSearchPath = ["/tmp/a", "/tmp/b"]
-        #expect(HoneyBundleSettings(defaults: defaults).toolSearchPath == ["/tmp/a", "/tmp/b"])
-        // An explicitly empty list is a deliberate user choice, not "unset".
-        settings.toolSearchPath = []
-        #expect(HoneyBundleSettings(defaults: defaults).toolSearchPath == [])
-        settings.resetToDefaults()
-        #expect(settings.toolSearchPath == nil)
-    }
-
     @Test func themeRoundTripAndReset() {
         let defaults = makeDefaults()
         var settings = HoneyBundleSettings(defaults: defaults)

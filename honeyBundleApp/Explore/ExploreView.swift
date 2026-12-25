@@ -17,11 +17,11 @@ struct ExploreView: View {
     }
 
     /// Builder mode for the New Archive flow: no file on disk yet.
-    init(newArchiveAt url: URL, format: ArchiveFormat, toolID: String,
+    init(newArchiveAt url: URL, format: ArchiveFormat,
          initialFiles: [URL] = [],
          initialOptions: OperationOptions = OperationOptions()) {
         _model = State(initialValue:
-            ExploreModel(newArchiveAt: url, format: format, toolID: toolID,
+            ExploreModel(newArchiveAt: url, format: format,
                          initialFiles: initialFiles,
                          initialOptions: initialOptions))
     }

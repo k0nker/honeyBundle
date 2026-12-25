@@ -11,9 +11,22 @@ struct ArchiveVolumeTests {
         #expect(ArchiveVolume.baseName(ofFile: "/some/dir/bundle.7z.003") == "bundle")
         #expect(ArchiveVolume.baseName(ofFile: "data.zip.012") == "data")
         #expect(ArchiveVolume.baseName(ofFile: "disk.z02") == "disk")
+        #expect(ArchiveVolume.baseName(ofFile: "backup.001") == "backup")
+        #expect(ArchiveVolume.baseName(ofFile: "backup.002") == "backup")
+        #expect(ArchiveVolume.baseName(ofFile: "archive.split.002")
+                == "archive")
+        #expect(ArchiveVolume.baseName(ofFile: "bundle.part2.7z")
+                == "bundle")
+        #expect(ArchiveVolume.baseName(ofFile: "photos.part3.zip")
+                == "photos")
+        #expect(ArchiveVolume.baseName(ofFile: "photos.part2") == "photos")
+        #expect(ArchiveVolume.baseName(ofFile: "photos.ab") == "photos")
+        #expect(ArchiveVolume.baseName(ofFile: "photos.aa") == "photos")
         #expect(ArchiveVolume.baseName(ofFile: "plain.rar") == nil)
         #expect(ArchiveVolume.baseName(ofFile: "plain.zip") == nil)
         #expect(ArchiveVolume.baseName(ofFile: ".part1.rar") == nil)
+        #expect(ArchiveVolume.baseName(ofFile: "notes.2024") == nil)
+        #expect(ArchiveVolume.baseName(ofFile: "data.1") == nil)
     }
 
     // MARK: - Detection & validation (temp directories)
@@ -93,6 +106,101 @@ struct ArchiveVolumeTests {
         }
     }
 
+    @Test func bareNumeric001Set() throws {
+        try withTempDir { dir in
+            try touch(dir, "backup.001")
+            try touch(dir, "backup.002")
+            let set = ArchiveVolume.detect(
+                url: dir.appendingPathComponent("backup.002"))
+            #expect(set?.format == .sevenZip)
+            #expect(set?.missingVolumes.isEmpty == true)
+            #expect(set?.firstVolumeURL.lastPathComponent == "backup.001")
+        }
+    }
+
+    @Test func splitExtensionSet() throws {
+        try withTempDir { dir in
+            try touch(dir, "archive.split.001")
+            try touch(dir, "archive.split.002")
+            let set = ArchiveVolume.detect(
+                url: dir.appendingPathComponent("archive.split.002"))
+            #expect(set?.format == .sevenZip)
+            #expect(set?.missingVolumes.isEmpty == true)
+            #expect(set?.firstVolumeURL.lastPathComponent
+                    == "archive.split.001")
+        }
+    }
+
+    @Test func partNumberedSevenZipSet() throws {
+        try withTempDir { dir in
+            try touch(dir, "bundle.part1.7z")
+            try touch(dir, "bundle.part2.7z")
+            let set = ArchiveVolume.detect(
+                url: dir.appendingPathComponent("bundle.part2.7z"))
+            #expect(set?.format == .sevenZip)
+            #expect(set?.missingVolumes.isEmpty == true)
+            #expect(set?.firstVolumeURL.lastPathComponent
+                    == "bundle.part1.7z")
+        }
+    }
+
+    @Test func partNumberedZipSet() throws {
+        try withTempDir { dir in
+            try touch(dir, "photos.part1.zip")
+            try touch(dir, "photos.part2.zip")
+            let set = ArchiveVolume.detect(
+                url: dir.appendingPathComponent("photos.part1.zip"))
+            #expect(set?.format == .zip)
+            #expect(set?.missingVolumes.isEmpty == true)
+            #expect(set?.firstVolumeURL.lastPathComponent
+                    == "photos.part1.zip")
+        }
+    }
+
+    @Test func barePartSet() throws {
+        try withTempDir { dir in
+            try touch(dir, "photos.part1")
+            try touch(dir, "photos.part2")
+            let set = ArchiveVolume.detect(
+                url: dir.appendingPathComponent("photos.part2"))
+            #expect(set?.format == .zip)
+            #expect(set?.missingVolumes.isEmpty == true)
+            #expect(set?.firstVolumeURL.lastPathComponent == "photos.part1")
+        }
+    }
+
+    @Test func barePartMissingFirstVolume() throws {
+        try withTempDir { dir in
+            try touch(dir, "photos.part2")
+            let set = ArchiveVolume.detect(
+                url: dir.appendingPathComponent("photos.part2"))
+            #expect(set?.missingVolumes == ["photos.part1"])
+        }
+    }
+
+    @Test func alphaSplitSet() throws {
+        try withTempDir { dir in
+            try touch(dir, "photos.aa")
+            try touch(dir, "photos.ab")
+            try touch(dir, "photos.ac")
+            let set = ArchiveVolume.detect(
+                url: dir.appendingPathComponent("photos.ac"))
+            #expect(set?.format == .zip)
+            #expect(set?.missingVolumes.isEmpty == true)
+            #expect(set?.firstVolumeURL.lastPathComponent == "photos.aa")
+        }
+    }
+
+    @Test func alphaSplitMissingMiddleVolume() throws {
+        try withTempDir { dir in
+            try touch(dir, "photos.aa")
+            try touch(dir, "photos.ac")
+            let set = ArchiveVolume.detect(
+                url: dir.appendingPathComponent("photos.ac"))
+            #expect(set?.missingVolumes == ["photos.ab"])
+        }
+    }
+
     @Test func plainArchiveIsNotAVolumeSet() throws {
         try withTempDir { dir in
             try touch(dir, "solo.zip")
@@ -116,6 +224,12 @@ struct ArchiveVolumeTests {
                 == "bundle")
         #expect(ArchiveFormat.subfolderName(forPath: "/x/disk.z02")
                 == "disk")
+        #expect(ArchiveFormat.subfolderName(forPath: "/x/backup.002")
+                == "backup")
+        #expect(ArchiveFormat.subfolderName(forPath: "/x/archive.split.003")
+                == "archive")
+        #expect(ArchiveFormat.subfolderName(forPath: "/x/bundle.part2.7z")
+                == "bundle")
     }
 
     // MARK: - RAR magic

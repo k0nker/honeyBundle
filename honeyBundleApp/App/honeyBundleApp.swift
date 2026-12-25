@@ -122,27 +122,16 @@ private struct CreditsView: View {
     @Environment(\.openURL) private var openURL
 
     private let projects: [CreditProject] = [
-        CreditProject(name: "7-Zip", detail: "Archive engine", url: URL(string: "https://github.com/ip7z/7zip")!),
-        CreditProject(name: "The Unarchiver", detail: "unar / lsar and legacy archives", url: URL(string: "https://github.com/MacPaw/unarchiver")!),
-        CreditProject(name: "libarchive", detail: "bsdtar, CPIO, and Apple-compatible archive support", url: URL(string: "https://github.com/libarchive/libarchive")!),
-        CreditProject(name: "Info-ZIP", detail: "ZIP archive tools", url: URL(string: "https://infozip.sourceforge.net/")!),
-        CreditProject(name: "GNU tar", detail: "TAR archive tool", url: URL(string: "https://www.gnu.org/software/tar/")!),
-        CreditProject(name: "gzip", detail: "GZip compression", url: URL(string: "https://www.gnu.org/software/gzip/")!),
-        CreditProject(name: "bzip2", detail: "BZip2 compression", url: URL(string: "https://sourceware.org/bzip2/")!),
-        CreditProject(name: "XZ Utils", detail: "XZ / LZMA", url: URL(string: "https://github.com/tukaani-project/xz")!),
-        CreditProject(name: "Zstandard", detail: "Zstandard compression", url: URL(string: "https://github.com/facebook/zstd")!),
-        CreditProject(name: "Brotli", detail: "Brotli compression", url: URL(string: "https://github.com/google/brotli")!),
-        CreditProject(name: "pigz", detail: "Parallel GZip", url: URL(string: "https://github.com/madler/pigz")!),
-        CreditProject(name: "pbzip2", detail: "Parallel BZip2", url: URL(string: "https://launchpad.net/pbzip2")!),
-        CreditProject(name: "xorriso", detail: "ISO 9660 / Joliet / UDF authoring", url: URL(string: "https://www.gnu.org/software/xorriso/")!),
-        CreditProject(name: "wimlib", detail: "Windows Imaging Format", url: URL(string: "https://github.com/ericap/wimlib")!),
-        CreditProject(name: "SquashFS Tools", detail: "SquashFS images", url: URL(string: "https://github.com/plougher/squashfs-tools")!),
-        CreditProject(name: "cabextract", detail: "Microsoft Cabinet extraction", url: URL(string: "https://www.cabextract.org.uk/")!),
-        CreditProject(name: "RPM", detail: "RPM package tooling", url: URL(string: "https://github.com/rpm-software-management/rpm")!),
-        CreditProject(name: "GNU CPIO", detail: "CPIO archive support", url: URL(string: "https://www.gnu.org/software/cpio/")!),
-        CreditProject(name: "GNU Binutils", detail: "Unix AR archive tooling", url: URL(string: "https://www.gnu.org/software/binutils/")!),
-        CreditProject(name: "Sparkle", detail: "Secure macOS software updates", url: URL(string: "https://github.com/sparkle-project/Sparkle")!),
-        CreditProject(name: "Apple macOS tools", detail: "ditto, tar, cpio, ar, pkgutil, aa", url: URL(string: "https://developer.apple.com/")!)
+        CreditProject(name: "7-Zip", detail: "7zz archive engine — LGPL-2.0", url: URL(string: "https://github.com/ip7z/7zip")!),
+        CreditProject(name: "libarchive", detail: "bsdtar, bsdcpio, bsdcat, bsdunzip — BSD-2-Clause", url: URL(string: "https://github.com/libarchive/libarchive")!),
+        CreditProject(name: "XZ Utils", detail: "xz compression — Public domain", url: URL(string: "https://github.com/tukaani-project/xz")!),
+        CreditProject(name: "pigz", detail: "Parallel GZip — GPL-2.0-or-later", url: URL(string: "https://github.com/madler/pigz")!),
+        CreditProject(name: "pbzip2", detail: "Parallel BZip2 — GPL-2.0-or-later", url: URL(string: "https://launchpad.net/pbzip2")!),
+        CreditProject(name: "Zstandard", detail: "zstd compression — Zlib", url: URL(string: "https://github.com/facebook/zstd")!),
+        CreditProject(name: "Brotli", detail: "brotli compression — MIT", url: URL(string: "https://github.com/google/brotli")!),
+        CreditProject(name: "xorriso", detail: "ISO 9660 / Joliet / UDF authoring — GPL-2.0-or-later", url: URL(string: "https://www.gnu.org/software/xorriso/")!),
+        CreditProject(name: "SquashFS Tools", detail: "mksquashfs, unsquashfs — GPL-2.0-or-later", url: URL(string: "https://github.com/plougher/squashfs-tools")!),
+        CreditProject(name: "Apple macOS tools", detail: "ditto, pkgutil, ar, aa, gzip, bzip2 fallbacks", url: URL(string: "https://developer.apple.com/")!)
     ]
 
     var body: some View {
@@ -150,7 +139,7 @@ private struct CreditsView: View {
             Text("Credits")
                 .font(.title2.weight(.semibold))
 
-            Text("honeyBundle uses external open-source tools when they are installed on the user's system. These binaries are not bundled by honeyBundle.")
+            Text("honeyBundle bundles the open-source tools below inside the app and validates each against a pinned SHA-256. Apple-provided tools fill the remaining roles.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -279,7 +268,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // port before the timeout" (this is what Hammerspoon/BBEdit do too).
         NSApp.servicesProvider = self
         AppThemeManager.applyStored()
-        ToolPathManager.configureAtLaunch()
         installNoAutoFocusPolicy()
         scheduleWelcomeWindowIfLaunchedAlone()
     }

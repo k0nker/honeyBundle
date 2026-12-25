@@ -1,0 +1,5 @@
+Placeholder for the bundled mksquashfs binary.
+
+build_and_notarize.sh copies the real file from _NonRepoFiles/Binaries into this
+folder before building and removes it again after the build, restoring this
+.txt file. The real binaries live only in _NonRepoFiles/Binaries (git-ignored).

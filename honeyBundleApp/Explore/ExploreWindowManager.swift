@@ -45,7 +45,7 @@ final class ExploreWindowManager {
     /// Opens the builder window for a brand-new archive — no file on disk
     /// yet. The New Archive sheet picked the location; the user builds the
     /// contents up there and the first Save writes the archive.
-    func openNewArchive(url: URL, format: ArchiveFormat, toolID: String,
+    func openNewArchive(url: URL, format: ArchiveFormat,
                         initialFiles: [URL] = [],
                         initialOptions: OperationOptions = OperationOptions()) {
         activateAppAndMaybeCloseWelcome()
@@ -53,7 +53,6 @@ final class ExploreWindowManager {
                       title: url.lastPathComponent,
                       view: ExploreView(newArchiveAt: url,
                                         format: format,
-                                        toolID: toolID,
                                         initialFiles: initialFiles,
                                         initialOptions: initialOptions))
     }

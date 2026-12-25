@@ -54,6 +54,7 @@
       "children": [
         { "path": "honeyBundleApp/Assets.xcassets", "index": true, "target-membership": [ "honeyBundleApp/resources" ] },
         { "path": "honeyBundleApp/AppIcon.icon", "index": true, "target-membership": [ "honeyBundleApp/resources" ] },
+        { "path": "honeyBundleApp/Resources/Binaries", "index": true, "target-membership": [ "honeyBundleApp/resources" ] },
         { "path": "honeyBundleApp/Resources/HoneyBundle7z001File.pdf", "index": true, "target-membership": [ "honeyBundleApp/resources" ] },
         { "path": "honeyBundleApp/Resources/HoneyBundle7zFile.pdf", "index": true, "target-membership": [ "honeyBundleApp/resources" ] },
         { "path": "honeyBundleApp/Resources/HoneyBundle7zaFile.pdf", "index": true, "target-membership": [ "honeyBundleApp/resources" ] },
@@ -105,7 +106,6 @@
         { "path": "honeyBundleApp/Resources/HoneyBundleZstFile.pdf", "index": true, "target-membership": [ "honeyBundleApp/resources" ] },
         { "path": "honeyBundleApp/App/AppTheme.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
         { "path": "honeyBundleApp/App/SparkleUpdater.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
-        { "path": "honeyBundleApp/App/ToolPathManager.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
         { "path": "honeyBundleApp/App/honeyBundleApp.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
         { "path": "honeyBundleApp/Design/HoneyDesign.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
         { "path": "honeyBundleApp/Design/OperationProgressView.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },

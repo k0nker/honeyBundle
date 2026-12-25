@@ -451,7 +451,8 @@ public struct ArchiveWriter: Sendable {
                                     + [target.path] + targets,
                                 currentDirectory: workDir,
                                 action: "remove \(targets.count) entr"
-                                    + "ies")
+                                    + "ies",
+                                standardInput: Self.sevenZipPasswordInput(password))
                 index = next
                 continue
             }
@@ -473,10 +474,9 @@ public struct ArchiveWriter: Sendable {
         // again when the verify pass could not produce one.
         if after.isEmpty {
             let verify = try runner.run(executable: sevenZipPath,
-                                        arguments: ["l"]
-                                            + Self.sevenZipPasswordArgs(password)
-                                            + [target.path],
-                                        timeout: .seconds(120))
+                                        arguments: ["l", target.path],
+                                        timeout: .seconds(120),
+                                        standardInput: Self.sevenZipReadPasswordInput(password))
             guard verify.succeeded else {
                 throw ArchiveWriteError.failed(
                     "The modified archive could not be read back: "
@@ -560,10 +560,10 @@ public struct ArchiveWriter: Sendable {
                 }
                 // An encrypted original needs its password here, or 7zz
                 // stalls on an interactive prompt ("Break signaled").
+                // No `-p` flag: any `-p` form sets a password silently,
+                // so the prompt would never happen.
                 extractArguments = (sevenZip.path,
-                                    ["x", "-y", "-o" + stagingDir.path]
-                                        + Self.sevenZipPasswordArgs(sourcePassword)
-                                        + [archiveURL.path],
+                                    ["x", "-y", "-o" + stagingDir.path, archiveURL.path],
                                     nil)
             }
             do {
@@ -571,6 +571,7 @@ public struct ArchiveWriter: Sendable {
                                              arguments: extractArguments.args,
                                              currentDirectory: extractArguments.currentDirectory,
                                              timeout: .seconds(600),
+                                             standardInput: Self.sevenZipReadPasswordInput(sourcePassword),
                                              shouldCancel: shouldCancel)
                 guard extract.succeeded else {
                     throw ArchiveWriteError.failed(
@@ -593,10 +594,9 @@ public struct ArchiveWriter: Sendable {
         // source tree (symlinkPolicies != nil) always takes the staging
         // path: the policies may transform links, and 7-Zip would trip
         // over broken ones on its own.
-        // Tar variants never take the direct-inputs path: when the plan
-        // targets one with 7-Zip selected, `recreateArchive` delegates
-        // to bsdtar, which would store absolute inputs by their full
-        // path instead of their base name.
+        // Tar variants never take the direct-inputs path: `recreateArchive`
+        // builds them with bsdtar, which would store absolute inputs by
+        // their full path instead of their base name.
         let directInputs = symlinkPolicies == nil
             && !plan.targetFormat.isTarVariant
             ? Self.directAddInputs(
@@ -702,35 +702,31 @@ public struct ArchiveWriter: Sendable {
         }
         let output = workDir.appendingPathComponent("rebuilt-" + outputName)
 
-        // 7-Zip reads tar variants but cannot rebuild them: delegate to
-        // bsdtar, which writes the compression from the format. Handled
-        // before the `installed` guard so a missing 7-Zip does not block
-        // a tar rebuild the user asked for via the 7-Zip selection.
-        if plan.targetFormat.isTarVariant,
-           plan.tool.id == ToolCatalog.sevenZip.id {
-            guard let tar = registry.locate(ToolCatalog.tar),
-                  let arguments = ArchiveOptionCommand.tarArguments(
-                    format: plan.targetFormat,
-                    output: output.path,
-                    inputs: topLevelNames,
-                    options: plan.options) else {
+        // Resolve the single bundled tool for the format. .zip is the
+        // one format with a metadata-driven tool choice: unless the
+        // "Retain macOS File Features" toggle is explicitly off, ditto
+        // writes AppleDouble forks; otherwise 7-Zip. Extraction detects
+        // encryption first and picks the same way (Phase 4).
+        let format = plan.targetFormat
+        let options = plan.options
+        let descriptor: ToolDescriptor
+        if format == .zip, options.macMetadata != false {
+            descriptor = ToolCatalog.ditto
+        } else {
+            guard let resolved = FormatToolSupport.tools(for: format).first else {
                 throw ArchiveWriteError.failed(
-                    "bsdtar cannot create "
-                    + plan.targetFormat.displayName + " archives.")
+                    "No bundled tool handles \(format.displayName).")
             }
-            try runTool(path: tar.path, arguments: arguments,
-                        currentDirectory: stagingDir,
-                        action: "re-create '\(outputName)'",
-                        shouldCancel: shouldCancel)
-            return output
+            descriptor = resolved
+        }
+        guard let installed = registry.locate(descriptor) else {
+            throw ArchiveWriteError.failed(
+                "\(descriptor.displayName) is not installed.")
         }
 
-        guard let installed = registry.locate(plan.tool) else {
-            throw ArchiveWriteError.failed(
-                "\(plan.tool.displayName) is not installed.")
-        }
-        switch plan.tool.id {
-        case ToolCatalog.sevenZip.id:
+        // Shared 7-Zip create path: exclusion switches, -bb3 progress
+        // feed, password on stdin, non-fatal exit-1 warning surfacing.
+        let runSevenZip: () throws -> Void = {
             var extraSwitches: [String] = []
             // The macOS-metadata strip rides along as 7-Zip exclusion
             // patterns — required on the no-staging fast path (the sources
@@ -740,7 +736,7 @@ public struct ArchiveWriter: Sendable {
                 extraSwitches.append(contentsOf:
                     Self.macOSMetadataExclusionPatterns.map { "-xr!" + $0 })
             }
-            for pattern in plan.options.excludedPaths where !pattern.isEmpty {
+            for pattern in options.excludedPaths where !pattern.isEmpty {
                 extraSwitches.append("-xr!" + pattern)
             }
             if onProgress != nil {
@@ -749,14 +745,14 @@ public struct ArchiveWriter: Sendable {
                 extraSwitches.append("-bb3")
             }
             guard let arguments = ArchiveOptionCommand.sevenZipArguments(
-                    format: plan.targetFormat,
+                    format: format,
                     output: output.path,
                     inputs: topLevelNames,
-                    options: plan.options,
+                    options: options,
                     extraSwitches: extraSwitches) else {
                 throw ArchiveWriteError.failed(
-                    "\(plan.tool.displayName) cannot create "
-                    + plan.targetFormat.displayName + " archives.")
+                    "\(descriptor.displayName) cannot create "
+                    + format.displayName + " archives.")
             }
             let parser = onProgress.map { CreateOutputParser(report: $0) }
             let result = try runTool(
@@ -767,6 +763,7 @@ public struct ArchiveWriter: Sendable {
                 onTextLine: parser == nil
                     ? nil
                     : { line in parser?.consume(line) },
+                standardInput: Self.sevenZipPasswordInput(options.password),
                 shouldCancel: shouldCancel)
             if result.exitCode != 0 {
                 // 7-Zip exited with a non-fatal warning (exit 1), e.g. an
@@ -777,206 +774,280 @@ public struct ArchiveWriter: Sendable {
                     + "'\(outputName)'"
                     + (detail.isEmpty ? "." : ": " + detail))
             }
-        case ToolCatalog.zip.id:
-            guard let arguments = ArchiveOptionCommand.infoZipArguments(
-                    output: output.path,
-                    inputs: topLevelNames,
-                    options: plan.options) else {
-                throw ArchiveWriteError.failed(
-                    "\(plan.tool.displayName) cannot create "
-                    + plan.targetFormat.displayName + " archives.")
-            }
-            let parser = onProgress.map { CreateOutputParser(report: $0) }
-            try runTool(path: installed.path, arguments: arguments,
-                        currentDirectory: stagingDir,
-                        action: "re-create '\(outputName)'",
-                        onTextLine: parser == nil
-                            ? nil
-                            : { line in parser?.consume(line) },
-                        shouldCancel: shouldCancel)
-        case ToolCatalog.ditto.id:
-            guard let arguments = ArchiveOptionCommand.dittoZipArguments(
-                    output: output.path,
-                    inputs: topLevelNames,
-                    options: plan.options) else {
-                throw ArchiveWriteError.failed(
-                    "\(plan.tool.displayName) cannot create "
-                    + plan.targetFormat.displayName + " archives.")
-            }
-            try runTool(path: installed.path, arguments: arguments,
-                        currentDirectory: stagingDir,
-                        action: "re-create '\(outputName)'",
-                        shouldCancel: shouldCancel)
-        case ToolCatalog.libarchive.id:
-            let arguments: [String]? = {
-                switch plan.targetFormat {
-                case .tar, .tarGz, .tarBz2, .tarXz, .tarZst:
-                    return ArchiveOptionCommand.tarArguments(
-                        format: plan.targetFormat,
-                        output: output.path,
-                        inputs: topLevelNames,
-                        options: plan.options)
-                case .zip:
-                    return ArchiveOptionCommand.libarchiveZipArguments(
-                        output: output.path,
-                        inputs: topLevelNames,
-                        options: plan.options)
-                case .sevenZip:
-                    return ArchiveOptionCommand.libarchiveSevenZipArguments(
-                        output: output.path,
-                        inputs: topLevelNames,
-                        options: plan.options)
-                case .iso:
-                    return ArchiveOptionCommand.libarchiveIsoArguments(
-                        output: output.path,
-                        inputs: topLevelNames,
-                        options: plan.options)
-                case .cpio:
-                    return ArchiveOptionCommand.cpioArguments(
-                        format: plan.targetFormat,
-                        output: output.path,
-                        inputs: topLevelNames,
-                        options: plan.options)
-                default:
-                    return nil
+        }
+
+        switch format {
+        case .sevenZip, .wim:
+            try runSevenZip()
+        case .zip:
+            if descriptor.id == ToolCatalog.ditto.id {
+                // macOS 27 ditto accepts only a single source for `-c`
+                // ("Can't archive multiple sources"). A single entry
+                // goes straight to ditto, as before. Multi-entry staged
+                // builds archive the staging directory itself — ditto
+                // stores a directory's contents at the archive's top
+                // level, recursing real directories and preserving
+                // top-level symlinks. Multi-entry direct-input builds
+                // stage a parent of symlinks, with real copies for
+                // directories (a symlink to a directory would be stored
+                // as a symlink entry instead of recursed).
+                var dittoInputs = topLevelNames
+                var stagedParent: URL?
+                if topLevelNames.count > 1, directInputs == nil {
+                    dittoInputs = ["."]
+                } else if topLevelNames.count > 1 {
+                    let parent = stagingDir.appendingPathComponent(
+                        "__honeyBundleZipRoot__")
+                    do {
+                        try fileManager.createDirectory(
+                            at: parent,
+                            withIntermediateDirectories: true)
+                        for name in topLevelNames {
+                            let source = URL(fileURLWithPath: name)
+                            var isDirectory: ObjCBool = false
+                            let isSymlink = (try? fileManager
+                                .destinationOfSymbolicLink(atPath: name)) != nil
+                            fileManager.fileExists(
+                                atPath: name, isDirectory: &isDirectory)
+                            if !isSymlink, isDirectory.boolValue {
+                                try fileManager.copyItem(
+                                    at: source,
+                                    to: parent.appendingPathComponent(name))
+                            } else {
+                                try fileManager.createSymbolicLink(
+                                    at: parent.appendingPathComponent(name),
+                                    withDestinationURL: source)
+                            }
+                        }
+                    } catch {
+                        throw ArchiveWriteError.failed(
+                            "could not stage a single parent for ditto: "
+                            + error.localizedDescription)
+                    }
+                    stagedParent = parent
+                    dittoInputs = [parent.path]
                 }
-            }()
-            guard let arguments else {
-                throw ArchiveWriteError.failed(
-                    "\(plan.tool.displayName) cannot create "
-                    + plan.targetFormat.displayName + " archives.")
+                // Remove the staging parent after the run; a `defer`
+                // inside the `if` would fire at the block's end, before
+                // ditto ran.
+                defer {
+                    if let stagedParent {
+                        try? fileManager.removeItem(at: stagedParent)
+                    }
+                }
+                guard let arguments = ArchiveOptionCommand.dittoZipArguments(
+                        output: output.path,
+                        inputs: dittoInputs,
+                        options: options,
+                        parentStaged: topLevelNames.count > 1) else {
+                    throw ArchiveWriteError.failed(
+                        "\(descriptor.displayName) cannot create "
+                        + format.displayName + " archives.")
+                }
+                try runTool(path: installed.path, arguments: arguments,
+                            currentDirectory: stagingDir,
+                            action: "re-create '\(outputName)'",
+                            shouldCancel: shouldCancel)
+            } else {
+                try runSevenZip()
             }
-            try runTool(path: installed.path, arguments: arguments,
-                        currentDirectory: stagingDir,
-                        action: "re-create '\(outputName)'",
-                        shouldCancel: shouldCancel)
-        case ToolCatalog.xorriso.id:
-            guard let arguments = ArchiveOptionCommand.xorrisoArguments(
-                    format: plan.targetFormat,
+        case .tar, .tarGz, .tarBz2, .tarXz, .tarZst:
+            guard let arguments = ArchiveOptionCommand.tarArguments(
+                    format: format,
                     output: output.path,
                     inputs: topLevelNames,
-                    options: plan.options) else {
+                    options: options) else {
                 throw ArchiveWriteError.failed(
-                    "\(plan.tool.displayName) cannot create "
-                    + plan.targetFormat.displayName + " archives.")
+                    "\(descriptor.displayName) cannot create "
+                    + format.displayName + " archives.")
             }
             try runTool(path: installed.path, arguments: arguments,
                         currentDirectory: stagingDir,
                         action: "re-create '\(outputName)'",
                         shouldCancel: shouldCancel)
-        case ToolCatalog.cpio.id:
+        case .iso:
+            guard let arguments = ArchiveOptionCommand.xorrisoArguments(
+                    format: format,
+                    output: output.path,
+                    inputs: topLevelNames,
+                    options: options) else {
+                throw ArchiveWriteError.failed(
+                    "\(descriptor.displayName) cannot create "
+                    + format.displayName + " archives.")
+            }
+            try runTool(path: installed.path, arguments: arguments,
+                        currentDirectory: stagingDir,
+                        action: "re-create '\(outputName)'",
+                        shouldCancel: shouldCancel)
+        case .cpio:
             // bsdcpio does not recurse into directory arguments; bsdtar
             // writes cpio dialects recursively (see cpioArguments).
             guard let tar = registry.locate(ToolCatalog.tar),
                   let arguments = ArchiveOptionCommand.cpioArguments(
-                    format: plan.targetFormat,
+                    format: format,
                     output: output.path,
                     inputs: topLevelNames,
-                    options: plan.options) else {
+                    options: options) else {
                 throw ArchiveWriteError.failed(
-                    "\(plan.tool.displayName) cannot create "
-                    + plan.targetFormat.displayName + " archives.")
+                    "\(descriptor.displayName) cannot create "
+                    + format.displayName + " archives.")
             }
             try runTool(path: tar.path, arguments: arguments,
                         currentDirectory: stagingDir,
                         action: "re-create '\(outputName)'",
                         shouldCancel: shouldCancel)
-        case ToolCatalog.ar.id:
+        case .arDeb:
+            // A valid .deb is an ar archive with exactly three members,
+            // in order: debian-binary ("2.0"), control.tar.gz, and
+            // data.tar.gz. The tar members are built with bsdtar
+            // (ustar, --no-mac-metadata, root ownership) so dpkg on
+            // Linux unpacks clean files owned by root, then `ar -rcS`
+            // assembles them (no symbol table).
+            guard let tar = registry.locate(ToolCatalog.tar),
+                  let ar = registry.locate(ToolCatalog.ar) else {
+                throw ArchiveWriteError.failed(
+                    "\(ToolCatalog.tar.displayName) and "
+                    + "\(ToolCatalog.ar.displayName) are required to "
+                    + "create \(format.displayName) archives.")
+            }
+            let buildDir = workDir.appendingPathComponent("deb-build")
+            try fileManager.createDirectory(at: buildDir,
+                                            withIntermediateDirectories: true)
+            let packageName = (outputName as NSString)
+                .deletingPathExtension
+            try Data("2.0\n".utf8).write(
+                to: buildDir.appendingPathComponent("debian-binary"))
+            let control = """
+            Package: \(packageName)
+            Version: 1.0
+            Architecture: all
+            Maintainer: honeyBundle
+            Description: honeyBundle-generated package.
+            """
+            try Data((control + "\n").utf8).write(
+                to: buildDir.appendingPathComponent("control"))
+            _ = try runTool(
+                path: tar.path,
+                arguments: ArchiveOptionCommand.debMemberArguments(
+                    output: buildDir.appendingPathComponent(
+                        "control.tar.gz").path) + ["control"],
+                currentDirectory: buildDir,
+                action: "build control.tar.gz for '\(outputName)'",
+                shouldCancel: shouldCancel)
+            _ = try runTool(
+                path: tar.path,
+                arguments: ArchiveOptionCommand.debMemberArguments(
+                    output: buildDir.appendingPathComponent(
+                        "data.tar.gz").path) + topLevelNames,
+                currentDirectory: stagingDir,
+                action: "build data.tar.gz for '\(outputName)'",
+                shouldCancel: shouldCancel)
             guard let arguments = ArchiveOptionCommand.arArguments(
                     output: output.path,
-                    inputs: topLevelNames,
-                    options: plan.options) else {
+                    inputs: ["debian-binary", "control.tar.gz",
+                             "data.tar.gz"],
+                    options: options) else {
                 throw ArchiveWriteError.failed(
-                    "\(plan.tool.displayName) cannot create "
-                    + plan.targetFormat.displayName + " archives.")
+                    "\(ToolCatalog.ar.displayName) cannot create "
+                    + format.displayName + " archives.")
             }
-            try runTool(path: installed.path, arguments: arguments,
-                        currentDirectory: stagingDir,
+            try runTool(path: ar.path, arguments: arguments,
+                        currentDirectory: buildDir,
                         action: "re-create '\(outputName)'",
                         shouldCancel: shouldCancel)
-        case ToolCatalog.aa.id:
-            guard let arguments = ArchiveOptionCommand.aaArguments(
-                    format: plan.targetFormat,
+        case .aar:
+            guard let aa = registry.locate(ToolCatalog.aa),
+                  let arguments = ArchiveOptionCommand.aaArguments(
+                    format: format,
                     output: output.path,
                     inputs: topLevelNames,
-                    options: plan.options) else {
+                    options: options) else {
                 throw ArchiveWriteError.failed(
-                    "\(plan.tool.displayName) cannot create "
-                    + plan.targetFormat.displayName + " archives.")
+                    "\(ToolCatalog.aa.displayName) cannot create "
+                    + format.displayName + " archives.")
             }
-            try runTool(path: installed.path, arguments: arguments,
+            try runTool(path: aa.path, arguments: arguments,
                         currentDirectory: stagingDir,
                         action: "re-create '\(outputName)'",
                         shouldCancel: shouldCancel)
-        case ToolCatalog.mksquashfs.id:
+        case .squashfs:
             guard let arguments = ArchiveOptionCommand.squashfsArguments(
-                    format: plan.targetFormat,
+                    format: format,
                     output: output.path,
                     source: stagingDir.path,
-                    options: plan.options) else {
+                    options: options) else {
                 throw ArchiveWriteError.failed(
-                    "\(plan.tool.displayName) cannot create "
-                    + plan.targetFormat.displayName + " archives.")
+                    "\(descriptor.displayName) cannot create "
+                    + format.displayName + " archives.")
             }
             try runTool(path: installed.path, arguments: arguments,
                         currentDirectory: workDir,
                         action: "re-create '\(outputName)'",
                         shouldCancel: shouldCancel)
-        case ToolCatalog.wimlib.id:
-            guard let arguments = ArchiveOptionCommand.wimArguments(
-                    format: plan.targetFormat,
-                    output: output.path,
-                    source: stagingDir.path,
-                    options: plan.options) else {
-                throw ArchiveWriteError.failed(
-                    "\(plan.tool.displayName) cannot create "
-                    + plan.targetFormat.displayName + " archives.")
-            }
-            try runTool(path: installed.path, arguments: arguments,
-                        currentDirectory: workDir,
-                        action: "re-create '\(outputName)'",
-                        shouldCancel: shouldCancel)
-        default:
-            // Dedicated stream compressor: compress the single entry.
+        case .gzip, .bzip2, .xz, .zstd, .brotli, .lzma:
+            // Stream formats compress a single entry. 7-Zip writes the
+            // archive directly to the output path; the dedicated
+            // compressors stream to stdout and the caller captures it.
             guard topLevelNames.count == 1 else {
                 throw ArchiveWriteError.failed(
-                    "\(plan.tool.displayName) compresses a single file — a "
+                    "\(descriptor.displayName) compresses a single file — a "
                     + "multi-entry archive needs a tar.* or container "
                     + "format. Pick one of those instead.")
             }
             let input = directInputs?.first
                 ?? stagingDir.appendingPathComponent(topLevelNames[0]).path
-            guard let arguments = ArchiveOptionCommand.streamArguments(
-                    format: plan.targetFormat,
-                    toolID: plan.tool.id,
-                    input: input,
-                    options: plan.options) else {
-                throw ArchiveWriteError.failed(
-                    "\(plan.tool.displayName) cannot create "
-                    + plan.targetFormat.displayName + " archives.")
-            }
-            do {
-                let result = try runner.run(executable: installed.path,
-                                            arguments: arguments,
-                                            currentDirectory: stagingDir.path,
-                                            timeout: nil,
-                                            shouldCancel: shouldCancel)
-                guard result.succeeded else {
+            if descriptor.id == ToolCatalog.sevenZip.id {
+                guard let arguments = ArchiveOptionCommand.sevenZipStreamArguments(
+                        format: format,
+                        output: output.path,
+                        input: input,
+                        options: options) else {
                     throw ArchiveWriteError.failed(
-                        "re-create '\(outputName)': "
-                        + result.errorText.trimmedTail)
+                        "\(descriptor.displayName) cannot create "
+                        + format.displayName + " archives.")
                 }
-                try result.standardOutput.write(to: output)
-            } catch let error as ArchiveWriteError {
-                throw error
-            } catch let error as ProcessRunnerError {
-                if case .cancelled = error { throw ArchiveWriteError.cancelled }
-                throw ArchiveWriteError.failed(
-                    "re-create '\(outputName)': \(error.localizedDescription)")
-            } catch {
-                throw ArchiveWriteError.failed(
-                    "re-create '\(outputName)': \(error.localizedDescription)")
+                try runTool(path: installed.path, arguments: arguments,
+                            currentDirectory: stagingDir,
+                            action: "re-create '\(outputName)'",
+                            standardInput: Self.sevenZipPasswordInput(options.password),
+                            shouldCancel: shouldCancel)
+            } else {
+                guard let arguments = ArchiveOptionCommand.streamArguments(
+                        format: format,
+                        toolID: descriptor.id,
+                        input: input,
+                        options: options) else {
+                    throw ArchiveWriteError.failed(
+                        "\(descriptor.displayName) cannot create "
+                        + format.displayName + " archives.")
+                }
+                do {
+                    let result = try runner.run(executable: installed.path,
+                                                arguments: arguments,
+                                                currentDirectory: stagingDir.path,
+                                                timeout: nil,
+                                                shouldCancel: shouldCancel)
+                    guard result.succeeded else {
+                        throw ArchiveWriteError.failed(
+                            "re-create '\(outputName)': "
+                            + result.errorText.trimmedTail)
+                    }
+                    try result.standardOutput.write(to: output)
+                } catch let error as ArchiveWriteError {
+                    throw error
+                } catch let error as ProcessRunnerError {
+                    if case .cancelled = error { throw ArchiveWriteError.cancelled }
+                    throw ArchiveWriteError.failed(
+                        "re-create '\(outputName)': \(error.localizedDescription)")
+                } catch {
+                    throw ArchiveWriteError.failed(
+                        "re-create '\(outputName)': \(error.localizedDescription)")
+                }
             }
+        default:
+            throw ArchiveWriteError.failed(
+                "\(descriptor.displayName) cannot create "
+                + format.displayName + " archives.")
         }
         return output
     }
@@ -988,6 +1059,7 @@ public struct ArchiveWriter: Sendable {
                          action: String,
                          toleratedExitCodes: Set<Int> = [],
                          onTextLine: ((String) -> Void)? = nil,
+                         standardInput: Data? = nil,
                          shouldCancel: @escaping @Sendable () -> Bool = { false }) throws -> ProcessResult {
         let result: ProcessResult
         do {
@@ -1004,6 +1076,7 @@ public struct ArchiveWriter: Sendable {
                     timeout: nil,
                     streamStderr: true,
                     onText: onTextLine,
+                    standardInput: standardInput,
                     shouldCancel: shouldCancel)
                 if streaming.cancelledByCaller {
                     throw ArchiveWriteError.cancelled
@@ -1014,6 +1087,7 @@ public struct ArchiveWriter: Sendable {
                                         arguments: arguments,
                                         currentDirectory: currentDirectory.path,
                                         timeout: nil,
+                                        standardInput: standardInput,
                                         shouldCancel: shouldCancel)
             }
         } catch let error as ProcessRunnerError {
@@ -1281,7 +1355,8 @@ public struct ArchiveWriter: Sendable {
                         ["d"] + Self.sevenZipPasswordArgs(password)
                             + [archive.path] + junk,
                         currentDirectory: workDir,
-                        action: "strip macOS metadata")
+                        action: "strip macOS metadata",
+                        standardInput: Self.sevenZipPasswordInput(password))
     }
 
     // MARK: - Mutation dispatch
@@ -1310,12 +1385,14 @@ public struct ArchiveWriter: Sendable {
             try runSevenZip(sevenZipPath,
                             ["d"] + pwd + [archivePath, targetPath],
                             currentDirectory: workDir,
-                            action: "remove '\(targetPath)'")
+                            action: "remove '\(targetPath)'",
+                            standardInput: Self.sevenZipPasswordInput(password))
         case .rename(let fromPath, let toPath):
             try runSevenZip(sevenZipPath,
                             ["rn"] + pwd + [archivePath, fromPath, toPath],
                             currentDirectory: workDir,
-                            action: "rename '\(fromPath)' → '\(toPath)'")
+                            action: "rename '\(fromPath)' → '\(toPath)'",
+                            standardInput: Self.sevenZipPasswordInput(password))
         case .createFolder(let targetPath):
             try runCreateFolder(sevenZipPath: sevenZipPath,
                                 workDir: workDir,
@@ -1347,7 +1424,8 @@ public struct ArchiveWriter: Sendable {
                         ["a"] + Self.sevenZipPasswordArgs(password)
                             + [archive, targetPath],
                         currentDirectory: stageRoot,
-                        action: "create folder '\(targetPath)'")
+                        action: "create folder '\(targetPath)'",
+                        standardInput: Self.sevenZipPasswordInput(password))
     }
 
     /// 7-Zip stores added paths exactly as passed, so stage the source into
@@ -1400,16 +1478,40 @@ public struct ArchiveWriter: Sendable {
                         ["a"] + Self.sevenZipPasswordArgs(password)
                             + [archive, targetPath],
                         currentDirectory: stageRoot,
-                        action: "add '\(finalName)'")
+                        action: "add '\(finalName)'",
+                        standardInput: Self.sevenZipPasswordInput(password))
     }
 
-    /// `-p<password>` for 7z calls against an encrypted archive; empty for
-    /// unencrypted ones (a bare `-p` would mean "prompt", which stalls).
+    /// Bare `-p` for write commands (`a`/`u`/`d`/`rn`) against an
+    /// encrypted archive: 7-Zip 26.06 takes the rest of the argument
+    /// as a literal password, so `-pi` would mean the password `"i"`.
+    /// A bare `-p` prompts on stdin instead — twice for write
+    /// commands (open, then update) — and the password itself
+    /// travels via `sevenZipPasswordInput`, never in the arguments.
+    /// Read commands (`x`/`l`/`t`) prompt only when no `-p` flag is
+    /// present at all; see `sevenZipReadPasswordInput`.
     static func sevenZipPasswordArgs(_ password: String?) -> [String] {
         if let password, !password.isEmpty {
-            return ["-p" + password]
+            return ["-p"]
         }
         return []
+    }
+
+    /// Password bytes for stdin delivery alongside bare `-p` on write
+    /// commands: the password written twice, newline-terminated, so
+    /// both prompts are answered. `nil` when no password is set.
+    public static func sevenZipPasswordInput(_ password: String?) -> Data? {
+        guard let password, !password.isEmpty else { return nil }
+        return Data((password + "\n" + password + "\n").utf8)
+    }
+
+    /// Password bytes for stdin delivery on read commands (`x`/`l`/
+    /// `t`): a single newline-terminated write, with no `-p` flag —
+    /// any `-p` flag, even bare, sets an empty password silently and
+    /// the prompt never happens. `nil` when no password is set.
+    public static func sevenZipReadPasswordInput(_ password: String?) -> Data? {
+        guard let password, !password.isEmpty else { return nil }
+        return Data((password + "\n").utf8)
     }
 
     /// One 7-Zip exit-code convention for every call site: 0 is success,
@@ -1421,12 +1523,14 @@ public struct ArchiveWriter: Sendable {
     private func runSevenZip(_ path: String,
                              _ arguments: [String],
                              currentDirectory: URL,
-                             action: String) throws {
+                             action: String,
+                             standardInput: Data? = nil) throws {
         _ = try runTool(path: path,
                         arguments: arguments,
                         currentDirectory: currentDirectory,
                         action: action,
-                        toleratedExitCodes: Self.sevenZipToleratedExits)
+                        toleratedExitCodes: Self.sevenZipToleratedExits,
+                        standardInput: standardInput)
     }
 
     // MARK: - Placement
@@ -1444,7 +1548,8 @@ public struct ArchiveWriter: Sendable {
                     at: originalURL.deletingLastPathComponent(),
                     withIntermediateDirectories: true)
                 do {
-                    try fileManager.moveItem(at: workingCopy, to: originalURL)
+                    try moveWorkingCopyAndParts(from: workingCopy,
+                                                 to: originalURL)
                     return originalURL
                 } catch {
                     throw ArchiveWriteError.failed(
@@ -1453,20 +1558,37 @@ public struct ArchiveWriter: Sendable {
             }
             // Replace the original, rollback-safe: rename the original out
             // of the way, move the new archive in, delete the backup on
-            // success or restore on failure.
+            // success or restore on failure. Split parts of the original
+            // (.001, .002, …) ride the same backup.
             let backup = originalURL.deletingLastPathComponent()
                 .appendingPathComponent(
                     ".\(originalURL.lastPathComponent).honeybundle-backup")
+            var partBackups: [(URL, URL)] = []
+            for part in ArchiveVolume.splitParts(of: originalURL) {
+                let partBackup = originalURL.deletingLastPathComponent()
+                    .appendingPathComponent(
+                        ".\(part.lastPathComponent).honeybundle-backup")
+                try? fileManager.removeItem(at: partBackup)
+                try fileManager.moveItem(at: part, to: partBackup)
+                partBackups.append((part, partBackup))
+            }
             try? fileManager.removeItem(at: backup)
             try fileManager.moveItem(at: originalURL, to: backup)
             do {
-                try fileManager.moveItem(at: workingCopy, to: originalURL)
+                try moveWorkingCopyAndParts(from: workingCopy,
+                                             to: originalURL)
                 try? fileManager.removeItem(at: backup)
+                for (_, partBackup) in partBackups {
+                    try? fileManager.removeItem(at: partBackup)
+                }
                 return originalURL
             } catch {
                 // Restore the original and rethrow.
                 try? fileManager.removeItem(at: originalURL)
                 try? fileManager.moveItem(at: backup, to: originalURL)
+                for (part, partBackup) in partBackups {
+                    try? fileManager.moveItem(at: partBackup, to: part)
+                }
                 throw ArchiveWriteError.failed(
                     "Replacing the archive failed: \(error.localizedDescription)")
             }
@@ -1479,8 +1601,49 @@ public struct ArchiveWriter: Sendable {
         if fileManager.fileExists(atPath: destinationURL.path) {
             try fileManager.removeItem(at: destinationURL)
         }
-        try fileManager.copyItem(at: workingCopy, to: destinationURL)
+        for part in ArchiveVolume.splitParts(of: destinationURL) {
+            try? fileManager.removeItem(at: part)
+        }
+        try copyWorkingCopyAndParts(from: workingCopy, to: destinationURL)
         return destinationURL
+    }
+
+    /// Moves the working copy — and any `.NNN` split parts beside it —
+    /// to `destination`, preserving each part's numeric suffix. A split
+    /// create leaves only `.001` parts beside the base name, so the base
+    /// moves only when it exists.
+    private func moveWorkingCopyAndParts(from workingCopy: URL,
+                                         to destination: URL) throws {
+        let fileManager = FileManager.default
+        if fileManager.fileExists(atPath: workingCopy.path) {
+            try fileManager.moveItem(at: workingCopy, to: destination)
+        }
+        for part in ArchiveVolume.splitParts(of: workingCopy) {
+            let suffix = String(part.lastPathComponent.dropFirst(
+                workingCopy.lastPathComponent.count + 1))
+            let target = destination.deletingLastPathComponent()
+                .appendingPathComponent(
+                    destination.lastPathComponent + "." + suffix)
+            try fileManager.moveItem(at: part, to: target)
+        }
+    }
+
+    /// Copies the working copy — and any `.NNN` split parts beside it —
+    /// to `destination`, preserving each part's numeric suffix.
+    private func copyWorkingCopyAndParts(from workingCopy: URL,
+                                         to destination: URL) throws {
+        let fileManager = FileManager.default
+        if fileManager.fileExists(atPath: workingCopy.path) {
+            try fileManager.copyItem(at: workingCopy, to: destination)
+        }
+        for part in ArchiveVolume.splitParts(of: workingCopy) {
+            let suffix = String(part.lastPathComponent.dropFirst(
+                workingCopy.lastPathComponent.count + 1))
+            let target = destination.deletingLastPathComponent()
+                .appendingPathComponent(
+                    destination.lastPathComponent + "." + suffix)
+            try fileManager.copyItem(at: part, to: target)
+        }
     }
 }
 

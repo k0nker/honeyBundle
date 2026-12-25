@@ -32,9 +32,12 @@ struct OptionSchemaTests {
         #expect(keys.contains(.updateMode))
     }
 
-    @Test func sevenZipZipFormatHasNoSolidHeaderEncOrSplit() {
+    @Test func sevenZipZipFormatHasSplitButNoSolidOrHeaderEnc() {
         let keys = Set(OptionSchema.schemas(for: .zip, toolID: "7z").map(\.key))
-        #expect(keys == [.compressionLevel, .password, .encryptionMethod])
+        // .macMetadata rides along for the ditto write path; the 7-Zip
+        // write itself ignores it.
+        #expect(keys == [.compressionLevel, .volumeSize, .password,
+                         .encryptionMethod, .macMetadata])
     }
 
     @Test func infoZipExitsRealOptionSet() {
@@ -62,9 +65,9 @@ struct OptionSchemaTests {
     }
 
     @Test func readOnlyPairsOfferNoOptions() {
-        // unar/cabextract are read-only (D6 + matrix §6).
-        #expect(OptionSchema.schemas(for: .rar, toolID: "unar").isEmpty)
-        #expect(OptionSchema.schemas(for: .cab, toolID: "cabextract").isEmpty)
+        // 7z reads RAR and CAB but offers no create options.
+        #expect(OptionSchema.schemas(for: .rar, toolID: "7z").isEmpty)
+        #expect(OptionSchema.schemas(for: .cab, toolID: "7z").isEmpty)
         // 7z cannot write tar variants in one step.
         #expect(OptionSchema.schemas(for: .tarGz, toolID: "7z").isEmpty)
     }
@@ -97,7 +100,7 @@ struct ArchiveOptionCommandTests {
             format: .sevenZip, output: "out.7z", inputs: ["a", "b"],
             options: opts)
             == ["a", "out.7z", "-mx7", "-ms=on", "-md16m",
-                "-psecret", "-mhe=on", "a", "b"])
+                "-p", "-mhe=on", "a", "b"])
     }
 
     @Test func sevenZipVolumesAndDefaultSolidOff() {
@@ -107,6 +110,14 @@ struct ArchiveOptionCommandTests {
         #expect(ArchiveOptionCommand.sevenZipArguments(
             format: .sevenZip, output: "out.7z", inputs: ["a"], options: opts)
             == ["a", "out.7z", "-ms=off", "-v4g", "a"])
+    }
+
+    @Test func sevenZipZipFormatEmitsSplitVolume() {
+        var opts = OperationOptions()
+        opts.volumeSize = 1_457_424_000
+        #expect(ArchiveOptionCommand.sevenZipArguments(
+            format: .zip, output: "out.zip", inputs: ["f"], options: opts)
+            == ["a", "-tzip", "out.zip", "-v1g", "f"])
     }
 
     @Test func sevenZipZipFormatNoSolidOrHeaderEncryption() {
@@ -120,7 +131,7 @@ struct ArchiveOptionCommandTests {
         opts = opts.restricted(to: offered)
         #expect(ArchiveOptionCommand.sevenZipArguments(
             format: .zip, output: "out.zip", inputs: ["f"], options: opts)
-            == ["a", "-tzip", "out.zip", "-mx9", "-ppw", "f"])
+            == ["a", "-tzip", "out.zip", "-mx9", "-p", "f"])
     }
 
     @Test func infoZipArgumentOrder() {
@@ -143,6 +154,7 @@ struct ArchiveOptionCommandTests {
         #expect(ArchiveOptionCommand.tarArguments(
             format: .tarGz, output: "out.tar.gz", inputs: ["d"], options: opts)
             == ["-c", "-z", "--format", "pax",
+                "--mac-metadata",
                 "--options", "gzip:compression-level=6",
                 "-f", "out.tar.gz", "d"])
     }
@@ -308,6 +320,14 @@ struct ArchiveOptionCommandTests {
             == ["-rcS", "out.a", "a.o", "b.o"])
     }
 
+    @Test func debMemberBuildsUstarRootOwnedNoMacMetadata() {
+        #expect(ArchiveOptionCommand.debMemberArguments(
+            output: "data.tar.gz") == [
+            "-c", "--format=ustar", "--no-mac-metadata",
+            "--uid", "0", "--gid", "0", "--uname", "root",
+            "--gname", "root", "-cz", "-f", "data.tar.gz"])
+    }
+
     @Test func aaCapturesCwdWithOptionalAlgorithm() {
         var opts = OperationOptions()
         opts.compressionAlgorithm = "lzma"
@@ -329,19 +349,6 @@ struct ArchiveOptionCommandTests {
             == ["/stage", "out.squashfs", "-noappend", "-comp", "zstd", "-b", "131072"])
     }
 
-    @Test func wimCaptureNamesImageAndPreservesUnixData() {
-        var opts = OperationOptions()
-        opts.compressionAlgorithm = "maximum"
-        opts.threads = 2
-        #expect(ArchiveOptionCommand.wimArguments(
-            format: .wim, output: "out.wim", source: "/stage", options: opts)
-            == ["capture", "/stage", "out.wim", "honeyBundle",
-                "--compress=maximum", "--threads=2", "--unix-data"])
-        #expect(ArchiveOptionCommand.wimArguments(
-            format: .wim, output: "o.wim", source: "s", options: OperationOptions())
-            == ["capture", "s", "o.wim", "honeyBundle", "--unix-data"])
-    }
-
     @Test func libarchiveSchemasExposeSupportedCreationKnobs() {
         let zipKeys = Set(OptionSchema.schemas(for: .zip, toolID: "libarchive").map(\.key))
         #expect(zipKeys.contains(.compressionLevel))
@@ -360,34 +367,63 @@ struct ArchiveOptionCommandTests {
         #expect(cpioKeys.contains(.compressionAlgorithm))
     }
 
-    @Test func libarchiveCommandArgumentsMatchVerifiedForms() {
+    @Test func isoSchemasAreXorrisoOnly() {
+        // ISO is xorriso-only; non-xorriso tools expose no create options.
+        #expect(OptionSchema.schemas(for: .iso, toolID: "libarchive").isEmpty)
+        #expect(OptionSchema.schemas(for: .iso, toolID: "7z").isEmpty)
+    }
+
+    @Test func sevenZipStreamArguments() {
         var opts = OperationOptions()
-        opts.compressionLevel = 6
+        opts.compressionLevel = 9
+        opts.threads = 4
         opts.password = "secret"
+        let gz = ArchiveOptionCommand.sevenZipStreamArguments(
+            format: .gzip, output: "out.gz", input: "in.txt", options: opts)!
+        #expect(gz == ["a", "-tgzip", "out.gz", "in.txt",
+                       "-mx9", "-mmt=4", "-p"])
+        let zst = ArchiveOptionCommand.sevenZipStreamArguments(
+            format: .zstd, output: "out.zst", input: "in.txt",
+            options: OperationOptions())!
+        #expect(zst == ["a", "-tZstd", "out.zst", "in.txt"])
+        // .lzma stays on xz (a -tlzma is E_NOTIMPL); .br has no
+        // standalone 7-Zip type.
+        #expect(ArchiveOptionCommand.sevenZipStreamArguments(
+            format: .lzma, output: "out.lzma", input: "in.txt",
+            options: OperationOptions()) == nil)
+        #expect(ArchiveOptionCommand.sevenZipStreamArguments(
+            format: .brotli, output: "out.br", input: "in.txt",
+            options: OperationOptions()) == nil)
+    }
+
+    @Test func singleToolSchemasCarryMacMetadataAndWimKnobs() {
+        // .zip resolves to 7-Zip, but the macMetadata toggle still
+        // surfaces so the writer can route to ditto by default.
+        let zipKeys = Set(OptionSchema.schemas(for: .zip).map(\.key))
+        #expect(zipKeys.contains(.macMetadata))
+        #expect(zipKeys.contains(.compressionLevel))
+        // tar variants expose the opt-out toggle; default stays on
+        // in tarArguments/dittoZipArguments.
+        let tarKeys = Set(OptionSchema.schemas(for: .tar).map(\.key))
+        #expect(tarKeys.contains(.macMetadata))
+        // WIM packs through 7-Zip (-twim); ar takes no knobs.
+        let wimKeys = Set(OptionSchema.schemas(for: .wim).map(\.key))
+        #expect(wimKeys.contains(.compressionLevel))
+        #expect(wimKeys.contains(.password))
+        #expect(OptionSchema.schemas(for: .arDeb).isEmpty)
+    }
+
+    @Test func dittoZipAddsRsrcOnlyWithMacMetadata() {
+        var opts = OperationOptions()
         opts.macMetadata = true
-        opts.excludeVCS = true
-        let zipArgs = ArchiveOptionCommand.libarchiveZipArguments(
-            output: "out.zip", inputs: ["a"], options: opts)!
-        #expect(zipArgs.contains("--passphrase"))
-        #expect(zipArgs.contains("--mac-metadata"))
-        #expect(zipArgs.contains("--exclude-vcs"))
-        #expect(zipArgs.last == "a")
-        // F5: the level option is emitted once, in the combined
-        // --options value — never as a second --options argument.
-        #expect(zipArgs.filter { $0 == "--options" }.count == 1)
-        #expect(zipArgs.contains("zip:compression-level=6"))
-
-        let sevenArgs = ArchiveOptionCommand.libarchiveSevenZipArguments(
-            output: "out.7z", inputs: ["a"], options: opts)!
-        #expect(sevenArgs.contains("--format"))
-        #expect(sevenArgs.contains("7zip"))
-        #expect(sevenArgs.last == "a")
-
-        let isoArgs = ArchiveOptionCommand.libarchiveIsoArguments(
-            output: "out.iso", inputs: ["a"], options: opts)!
-        #expect(isoArgs.contains("--format"))
-        #expect(isoArgs.contains("iso9660"))
-        #expect(isoArgs.last == "a")
+        let withMeta = ArchiveOptionCommand.dittoZipArguments(
+            output: "out.zip", inputs: ["src"], options: opts)!
+        #expect(withMeta.contains("--rsrc"))
+        var offOpts = OperationOptions()
+        offOpts.macMetadata = false
+        let without = ArchiveOptionCommand.dittoZipArguments(
+            output: "out.zip", inputs: ["src"], options: offOpts)!
+        #expect(!without.contains("--rsrc"))
     }
 
     @Test func dittoZipSchemaAndArguments() {
@@ -400,7 +436,20 @@ struct ArchiveOptionCommandTests {
         let args = ArchiveOptionCommand.dittoZipArguments(
             output: "out.zip", inputs: ["src"], options: opts)!
         #expect(args == ["-c", "-k", "--zlibCompressionLevel", "9",
-                         "--keepParent", "src", "out.zip"])
+                         "--keepParent", "--rsrc", "src", "out.zip"])
+    }
+
+    @Test func dittoZipParentStagedSuppressesKeepParent() {
+        // Multi-entry builds archive a synthetic parent directory of
+        // symlinks; --keepParent would embed the staging parent's
+        // name, so it is dropped for that input shape.
+        var opts = OperationOptions()
+        opts.keepParent = true
+        let args = ArchiveOptionCommand.dittoZipArguments(
+            output: "out.zip", inputs: ["__honeyBundleZipRoot__"],
+            options: opts, parentStaged: true)!
+        #expect(!args.contains("--keepParent"))
+        #expect(args.contains("--rsrc"))
     }
 
     @Test func containerSchemasOfferExpectedKeys() {
@@ -417,12 +466,10 @@ struct ArchiveOptionCommandTests {
         #expect(aarKeys.contains(.aaDedup))
         #expect(aarKeys.contains(.aaHoles))
         #expect(aarKeys.contains(.aaChecksum))
-        let wimKeys = Set(OptionSchema.schemas(for: .wim, toolID: "wimlib").map(\.key))
-        #expect(wimKeys.contains(.compressionAlgorithm))
-        #expect(wimKeys.contains(.wimSolid))
-        #expect(wimKeys.contains(.wimBoot))
-        #expect(wimKeys.contains(.wimVerify))
-        #expect(wimKeys.contains(.wimUnixData))
+        let wimKeys = Set(OptionSchema.schemas(for: .wim, toolID: "7z").map(\.key))
+        #expect(wimKeys.contains(.compressionLevel))
+        #expect(wimKeys.contains(.password))
+        #expect(wimKeys.contains(.volumeSize))
         let sqfsKeys = Set(OptionSchema.schemas(for: .squashfs, toolID: "mksquashfs").map(\.key))
         #expect(sqfsKeys.contains(.compressionAlgorithm))
         #expect(sqfsKeys.contains(.blockSize))

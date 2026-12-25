@@ -121,14 +121,17 @@ final class ExploreModel {
     /// own format; changing it re-renders the option rows and forces the
     /// save-panel flow with the new extension (W7).
     var selectedFormat: ArchiveFormat = .sevenZip
-    /// Tool id the options pane currently targets for `selectedFormat`.
-    var selectedToolID: String = ""
+    /// Tool id the options pane targets for `selectedFormat` — each
+    /// format maps to exactly one tool, so this is derived, never
+    /// chosen independently.
+    var selectedToolID: String {
+        FormatToolSupport.tools(for: selectedFormat).first?.id ?? ""
+    }
     /// Live option values for the selected format×tool pair. Passwords
     /// live here in memory only — never persisted to disk or defaults.
     var options = OperationOptions()
     /// The format/tool/options as loaded; Reset restores these.
     private var baselineFormat: ArchiveFormat?
-    private var baselineToolID: String = ""
     private var baselineOptions = OperationOptions()
     /// Facts read back via `7z l -slt` for 7z/zip archives (D13); nil
     /// when unavailable or not applicable.
@@ -138,7 +141,6 @@ final class ExploreModel {
     /// aside). Consumed by the save flow in W7.
     var optionsDirty: Bool {
         options != baselineOptions || selectedFormat != baselineFormat
-            || selectedToolID != baselineToolID
     }
 
     /// Whether the user re-targeted the format away from the archive's own.
@@ -171,39 +173,26 @@ final class ExploreModel {
     /// Options the selected format×tool pair actually offers (D6 — no
     /// fake options; the pane renders exactly these).
     var offeredOptions: [ToolOption] {
-        OptionSchema.schemas(for: selectedFormat, toolID: selectedToolID)
+        OptionSchema.schemas(for: selectedFormat)
     }
 
-    /// Re-targets the pane at `format`: picks Quick Archive's tool for
-    /// the format when it is still offered (so the pair matches and the
-    /// options prefill from Quick Archive), otherwise the format's
-    /// default tool.
+    /// Re-targets the pane at `format`: the format's single tool is
+    /// selected, and when the format matches Quick Archive's, its stored
+    /// options prefill.
     func selectFormat(_ format: ArchiveFormat) {
         guard format != selectedFormat else { return }
         selectedFormat = format
-        selectedToolID = QuickArchiveDefaults.resolvedToolID(for: format)
-            ?? FormatToolSupport.tools(for: format).first?.id ?? ""
         applyPairOptions()
     }
 
-    /// Re-targets the pane at `toolID` within the current format.
-    func selectTool(_ toolID: String) {
-        guard toolID != selectedToolID else { return }
-        selectedToolID = toolID
-        applyPairOptions()
-    }
-
-    /// Rebuilds `options` for the current format×tool pair. When the
-    /// pair is exactly Quick Archive's, its stored options (restricted
-    /// to what the pair offers) are prefilled; otherwise the current
-    /// values are kept where the pair still offers them.
+    /// Rebuilds `options` for the current format. When the format is
+    /// Quick Archive's, its stored options (restricted to what the
+    /// format offers) are prefilled; otherwise the current values are
+    /// kept where the format still offers them.
     private func applyPairOptions() {
-        let offered = OptionSchema.schemas(for: selectedFormat,
-                                           toolID: selectedToolID)
+        let offered = OptionSchema.schemas(for: selectedFormat)
             .map(\.key)
-        if selectedFormat == QuickArchiveDefaults.resolvedFormat(),
-           selectedToolID == QuickArchiveDefaults.resolvedToolID(
-            for: selectedFormat) {
+        if selectedFormat == QuickArchiveDefaults.resolvedFormat() {
             options = QuickArchiveDefaults.loadOptions()
                 .restricted(to: offered)
         } else {
@@ -527,13 +516,13 @@ final class ExploreModel {
     }
 
     /// Builder-mode initializer for the New Archive flow: `url` is the
-    /// destination picked in the sheet, `format`/`toolID` seed the options
+    /// destination picked in the sheet, `format` seeds the options
     /// pane baseline. An empty synthetic listing lets the tree render like
     /// a loaded archive; the file itself appears only on the first save.
     /// `initialFiles` pre-stages local files/folders as pending adds (the
     /// "honeyBundle: Create Archive" quick action), so they appear in the tree and land
     /// in the archive on the first save.
-    init(newArchiveAt url: URL, format: ArchiveFormat, toolID: String,
+    init(newArchiveAt url: URL, format: ArchiveFormat,
          initialFiles: [URL] = [],
          initialOptions: OperationOptions = OperationOptions()) {
         self.url = url
@@ -541,9 +530,7 @@ final class ExploreModel {
         listing = ArchiveListing(format: format, entries: [], toolPath: "")
         state = .loaded
         selectedFormat = format
-        selectedToolID = toolID
         baselineFormat = format
-        baselineToolID = toolID
         // The caller prefills `initialOptions` from Quick Archive when
         // the picked pair matches it; Reset restores exactly these.
         baselineOptions = initialOptions
@@ -671,10 +658,7 @@ final class ExploreModel {
             // default tool; every option stays unset (tool default) until
             // the user changes it.
             selectedFormat = result.format
-            selectedToolID =
-                FormatToolSupport.tools(for: result.format).first?.id ?? ""
             baselineFormat = result.format
-            baselineToolID = selectedToolID
             baselineOptions = OperationOptions()
             options = OperationOptions()
             await refreshAppliedFacts(rawSevenZipOutput: sevenZipListOutput)
@@ -840,15 +824,23 @@ final class ExploreModel {
                     : nil
             }
         }
-        let compression = lineValue("Compression")
-        let boot = Int(lineValue("Boot Index") ?? "")
-        let chunkText = lineValue("Chunk Size") ?? ""
+        // 7zz -slt reports archive-level Method (e.g. "Copy:15"),
+        // Cluster Size in bytes, and the image index inside the
+        // Comment XML blob (IMAGE INDEX="n").
+        let compression = lineValue("Method")?
+            .split(separator: ":").first.map(String.init)
+        var bootIndex: Int?
+        if let start = text.range(of: "INDEX=\"")?.upperBound,
+           let end = text[start...].firstIndex(where: { $0 == "\"" }) {
+            bootIndex = Int(text[start..<end])
+        }
+        let chunkText = lineValue("Cluster Size") ?? ""
         var chunk: Int64?
         if let number = Int64(chunkText.components(separatedBy: CharacterSet.decimalDigits.inverted).joined()),
            !chunkText.isEmpty {
             chunk = chunkText.lowercased().contains("m") ? number << 20 : number
         }
-        return AppliedArchiveFacts(bootIndex: boot,
+        return AppliedArchiveFacts(bootIndex: bootIndex,
                                    wimCompression: compression,
                                    wimChunkSize: chunk)
     }
@@ -904,16 +896,16 @@ final class ExploreModel {
                 return
             }
             guard let sevenZip = registry.locate(ToolCatalog.sevenZip) else { return }
-            var arguments = ["l", "-slt"]
-            if let password, !password.isEmpty {
-                arguments.append("-p" + password)
-            }
-            arguments.append(archivePath)
+            // No `-p` flag: any `-p` form sets a password silently, so
+            // the prompt never happens. Password travels on stdin,
+            // single-written, via `sevenZipReadPasswordInput`.
+            var arguments = ["l", "-slt", archivePath]
             let result = await Task.detached(priority: .utility) {
                 let runner = ProcessRunner()
                 return try? runner.run(executable: sevenZip.path,
                                        arguments: arguments,
-                                       timeout: .seconds(60))
+                                       timeout: .seconds(60),
+                                       standardInput: ArchiveWriter.sevenZipReadPasswordInput(password))
             }.value
             guard let result, result.succeeded else { return }
             let facts = ArchiveOptionCommand.parseAppliedFacts(listOutput: result.outputText)
@@ -963,11 +955,11 @@ final class ExploreModel {
         }
 
         if format == .wim,
-           let wim = registry.locate(ToolCatalog.wimlib) {
+           let sevenZip = registry.locate(ToolCatalog.sevenZip) {
             let result = await Task.detached(priority: .utility) {
                 let runner = ProcessRunner()
-                return try? runner.run(executable: wim.path,
-                                       arguments: ["info", archivePath],
+                return try? runner.run(executable: sevenZip.path,
+                                       arguments: ["l", "-slt", archivePath],
                                        timeout: .seconds(60))
             }.value
             guard let result, result.succeeded else { return }

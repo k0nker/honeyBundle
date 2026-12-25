@@ -8,11 +8,6 @@ struct ExtractEngineCommandTests {
                                    destination: "/tmp/out",
                                    mode: mode, password: password)
     }
-    private static func unzip(_ mode: FileExistsMode) -> [String] {
-        ExtractEngine.unzipArgs(archive: "/tmp/a.zip",
-                                destination: "/tmp/out",
-                                mode: mode, password: nil)
-    }
     private static func tar(_ mode: FileExistsMode) -> [String] {
         ExtractEngine.tarArgs(archive: "/tmp/a.tar",
                               destination: "/tmp/out", mode: mode)
@@ -23,13 +18,12 @@ struct ExtractEngineCommandTests {
         #expect(Self.sevenZip(.overwrite) == ["x", "/tmp/a.7z", "-o/tmp/out", "-aoa"])
         #expect(Self.sevenZip(.skip) == ["x", "/tmp/a.7z", "-o/tmp/out", "-aos"])
         #expect(Self.sevenZip(.rename) == ["x", "/tmp/a.7z", "-o/tmp/out", "-aot"])
+        // No `-p` flag for reads: any `-p` form sets a password
+        // silently (the suffix becomes the literal password), so the
+        // prompt never happens. The password travels on stdin instead
+        // via `ArchiveWriter.sevenZipReadPasswordInput`.
         #expect(Self.sevenZip(.ask, password: "secret")
-                == ["x", "/tmp/a.7z", "-o/tmp/out", "-psecret"])
-    }
-
-    @Test func unzipArgsModes() {
-        #expect(Self.unzip(.overwrite) == ["/tmp/a.zip", "-d", "/tmp/out", "-o"])
-        #expect(Self.unzip(.skip) == ["/tmp/a.zip", "-d", "/tmp/out", "-n"])
+                == ["x", "/tmp/a.7z", "-o/tmp/out"])
     }
 
     @Test func tarArgsExtractOnlyFlags() {
@@ -39,13 +33,13 @@ struct ExtractEngineCommandTests {
                                       keepNewerFiles: true,
                                       safeWrites: true)
                 == ["--keep-old-files", "--keep-newer-files", "--safe-writes",
-                    "-x", "-p", "-v", "-f", "/tmp/a.tar", "-C", "/tmp/out"])
+                    "-x", "-p", "--mac-metadata", "--xattrs", "-v", "-f", "/tmp/a.tar", "-C", "/tmp/out"])
         // `.skip` implies keep-old-files without duplicating it.
         #expect(ExtractEngine.tarArgs(archive: "/tmp/a.tar",
                                       destination: "/tmp/out", mode: .skip,
                                       keepOldFiles: true)
                 == ["--keep-old-files",
-                    "-x", "-p", "-v", "-f", "/tmp/a.tar", "-C", "/tmp/out"])
+                    "-x", "-p", "--mac-metadata", "--xattrs", "-v", "-f", "/tmp/a.tar", "-C", "/tmp/out"])
     }
 
     @Test func xorrisoArgsEnablesImageToDiskAndExtractsRoot() {
@@ -55,10 +49,20 @@ struct ExtractEngineCommandTests {
                          "-extract", "/", "/tmp/out"])
     }
 
+    @Test func bundledExtractBuilders() {
+        #expect(ExtractEngine.dittoArgs(archive: "/tmp/a.zip",
+                                        destination: "/tmp/out")
+                == ["-x", "-k", "/tmp/a.zip", "/tmp/out"])
+        #expect(ExtractEngine.unsquashfsArgs(archive: "/tmp/a.squashfs",
+                                             destination: "/tmp/out")
+                == ["-d", "/tmp/out", "/tmp/a.squashfs"])
+        #expect(ExtractEngine.cpioExtractArgs() == ["-i", "-d", "-v"])
+    }
+
     @Test func tarArgsModes() {
-        #expect(Self.tar(.ask) == ["-x", "-p", "-v", "-f", "/tmp/a.tar", "-C", "/tmp/out"])
+        #expect(Self.tar(.ask) == ["-x", "-p", "--mac-metadata", "--xattrs", "-v", "-f", "/tmp/a.tar", "-C", "/tmp/out"])
         #expect(Self.tar(.skip)
-                == ["--keep-old-files", "-x", "-p", "-v", "-f", "/tmp/a.tar", "-C", "/tmp/out"])
+                == ["--keep-old-files", "-x", "-p", "--mac-metadata", "--xattrs", "-v", "-f", "/tmp/a.tar", "-C", "/tmp/out"])
     }
 
     @Test func decompressArgsOnlyForStreams() {
