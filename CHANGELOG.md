@@ -15,7 +15,7 @@ H3 Headings in order of appearance must be:
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased]
+## [1.1.4-beta.03] - 2026-12-25
 
 ### Added
 - Bundled binaries: the app now ships and SHA-256-validates its own toolchain inside `Contents/Resources/Binaries/` — 7-Zip (`7zz`/`7za`/`7zr`/`7z` 26.06), libarchive (`bsdtar`, `bsdcpio`, `bsdcat`, `bsdunzip` 3.8.12), `xz` 5.8.5, `pigz` 2.8, `pbzip2` 1.1.13, `zstd` 1.6.0, `brotli` 1.2.1, `xorriso` 1.5.8.pl02, and `mksquashfs`/`unsquashfs` 4.7.5. `build_and_notarize.sh` stages them before the build and restores `.txt` placeholders afterwards; only Apple-native tools (`ditto`, `ar`, `aa`, `pkgutil`, and `gzip`/`bzip2` fallbacks) remain system components
