@@ -15,7 +15,7 @@ H3 Headings in order of appearance must be:
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## [Unreleased]
+## [1.1.5] - 2026-12-27
 
 ### Added
 - Quick Look preview inside the explore window: a Preview action bar button, a "Preview" context-menu item, and Finder-style Space-key preview for a single selected file. Preview stages just that entry into a fresh temp folder (the same extraction as a double-click open, with a password prompt and retry for encrypted archives) and shows it in `QLPreviewPanel` instead of launching an app; the staging folder is cleaned up when the panel closes. Folders and multi-selections have nothing to preview

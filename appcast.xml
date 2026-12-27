@@ -2,6 +2,50 @@
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
     <channel>
         <item>
+            <title>Version 1.1.5</title>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v1.1.5</link>
+            <sparkle:version>33</sparkle:version>
+            <sparkle:shortVersionString>1.1.5</sparkle:shortVersionString>
+
+            <description><![CDATA[
+        <h2>What's New in v1.1.5</h2>
+        <h3>Added</h3>
+        <ul>
+            <li>Quick Look preview inside the explore window: a Preview action bar button, a "Preview" context-menu item, and Finder-style Space-key preview for a single selected file. Preview stages just that entry into a fresh temp folder (the same extraction as a double-click open, with a password prompt and retry for encrypted archives) and shows it in `QLPreviewPanel` instead of launching an app; the staging folder is cleaned up when the panel closes. Folders and multi-selections have nothing to preview</li>
+            <li>`ArchiveFormat.supportsSingleExport` — single-entry extraction support per format, empirically probed against 7zz (member extraction covers zip, 7z, iso, squashfs, cpio, the disk-image family, and the standalone streams; `.aar` has no 7zz handler and `.brotli` has none either). It gates both the new Extract Single action and the Preview actions, with help text explaining the formats that don't support single-file handling</li>
+            <li>An Extract Single action bar button that extracts the selection through the flat single-entry path (parent folders dropped, `name 2.ext` on collisions), replacing the old trailing Export button; the first button is now "Extract All" with the `square.and.arrow.up.on.square` icon, so the action bar reads Extract All → Extract Single → Preview → New Folder → Add</li>
+        </ul>
+        <h3>Changed</h3>
+        <ul>
+            <li>All 16 bundled binary SHA-256 pins now hash the once-signed staged copies in `_NonRepoFiles/Binaries` (Developer ID, hardened runtime, secure timestamp); the build still only signs files that arrive unsigned so a re-sign can't break a pin</li>
+            <li>`ToolRegistry.isExecutableFile` checks the `stat` mode bits instead of `access(X_OK)`, which under App Sandbox denies files outside the appex's own bundle path even when `stat` succeeds, so bundled tools in the host app's `Contents/Resources/Binaries` resolve again</li>
+            <li>Missing-tool messages no longer assume Homebrew: "Install 7-Zip with: brew install sevenzip" became "Please reinstall honeyBundle from: https://github.com/k0nker/honeyBundle/releases" in `ArchiveListing`, `ArchiveWriter`, the Welcome banner, and the Create Archive empty-state (every tool is bundled now)</li>
+            <li>Saving is native: the save prompt splits into a plain Save (writes back to the file that was opened — in place when the format allows it, atomically otherwise) and Save As… (the `NSSavePanel`, which shows its own Replace confirmation), matching what open/save/save-as mean everywhere else on macOS; `ArchiveFormat` now carries a `contentType` UTI per format and a `baseName(forFileName:)` that strips every trailing archive extension, and the Welcome create panels set `allowedContentTypes` before prefilling the name so the panel can't append an extension a second time</li>
+            <li>Opening a large archive in the explore window is no longer dominated by the parse: `parseSevenZipDate` reads the fixed-width `Modified` timestamp by offset instead of constructing a `DateFormatter` per entry (~3.3 s → ~0.3 s across 19,637 entries), the listing folds the settings facts (Method, Block, Solid, Encrypted, Dictionary Size, Header Encryption) into that same pass instead of re-splitting the output, `ArchiveLister` skips the per-tool version probes (~1.1 s of subprocess spawns) since it only needs tool presence, and `buildNode` partitions entries by first segment once instead of rescanning the whole listing at every folder (~0.7 s → ~0.2 s)</li>
+        </ul>
+        <h3>Fixed</h3>
+        <ul>
+            <li>`EntryExporter.export` creates the destination directory before extracting: preview and open staging handed it a fresh temp folder that didn't exist yet, and bsdtar's `-C` failed with "could not chdir"</li>
+            <li>Quick Actions now prompt for the password up front: "Extract Here" / "Extract per settings" and "Extract to…" arm the password retry, await the encryption scan, and show the password prompt before starting — instead of starting extraction with `autoStart` before the scan landed and only discovering encryption on a failed first run (the `.preparing` phase also broke the old synchronous `.running` guard, so the window never opened)</li>
+            <li>The password prompt and the extraction window now stay on top of other windows (floating window level) instead of slipping behind the welcome or explorer window while waiting for input</li>
+            <li>Extraction progress no longer starts with a bare spinner: the session lists each archive once into a shared cache (feeding the encryption scan, the disk check, and per-job progress totals instead of re-listing up to three times), shows a distinct "Preparing…" state before the first child starts and a "Moving into place…" state during the staged move, and the elapsed clock starts when the first child actually runs rather than during pre-flight</li>
+            <li>Save As no longer doubles the extension: picking an existing `test.tar.bz2` and confirming Replace produced `test.tar.bz2.tar.bz2` because the prefill stripped only the last extension and the result was written through verbatim; the prefill now builds on `baseName(forFileName:)` and every Save As destination is normalized the same way before the writer sees it</li>
+        </ul>
+        <h3>Changed</h3>
+        <ul>
+            <li>The extraction window reports real counts everywhere: `ExtractProgress` now carries `filesTotal` and a phase, so tar, ISO, ditto, and SquashFS extractions show a determinate count-based bar ("N of M files · elapsed") instead of an indeterminate spinner, standalone streams show a `filesTotal: 1` progress, and directory lines from tar/cpio/aa listings are shown as the current item without inflating the done count; `ExtractReport` carries `bytesExtracted` so the result summary reads "Extracted N files (3.2 GB) to …" for streams</li>
+            <li>The configuration summary now shows per-archive facts (file count and uncompressed size) once the pre-flight listing lands, instead of filenames alone</li>
+            <li>Progress updates are coalesced (50 ms drain) instead of one main-actor hop per output line, and the progress window uses one height (230) for preparing/running/finished/failed with the resize centered on the window instead of sliding up</li>
+        </ul>
+        <h3>Notes</h3>
+        <ul>
+            <li>Preview only makes sense for formats with single-entry extraction — `.aar` and `.brotli` fall back to Extract All, and folders can't be previewed</li>
+        </ul>
+    ]]></description>
+            <pubDate>Sun, 27 Dec 2026 09:54:45 +0000</pubDate>
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v1.1.5/honeyBundle-1.1.5.dmg" sparkle:version="33" sparkle:shortVersionString="1.1.5" sparkle:edSignature="dOhP28wkgbcJ348A0uDYknoxbYlhU7NLA+Jz/spVVt9VVz6IZhDniyEL+himxsM2e9v/WMcNUKb98NpJ4+XWCQ==" length="10912256" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 1.1.4</title>
             <link>https://github.com/k0nker/honeybundle/releases/tag/v1.1.4</link>
             <sparkle:version>32</sparkle:version>
