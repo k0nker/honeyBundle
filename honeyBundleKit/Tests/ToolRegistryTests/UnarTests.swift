@@ -25,7 +25,7 @@ struct UnarTests {
                               filesDone: &done,
                               currentFile: &current,
                               percent: &percent)
-        #expect(done == 2)
+        #expect(done == 1) // directory lines do not count
         #expect(current == "dir/")
 
         // Empty lines must not advance the counter.
@@ -34,6 +34,6 @@ struct UnarTests {
                               filesDone: &done,
                               currentFile: &current,
                               percent: &percent)
-        #expect(done == 2)
+        #expect(done == 1)
     }
 }

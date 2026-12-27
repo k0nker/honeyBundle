@@ -14,7 +14,7 @@ struct ExtractDialogView: View {
             switch session.phase {
             case .configuring:
                 configForm
-            case .running:
+            case .preparing, .running:
                 progressBody
             case .finished, .failed:
                 resultBody
@@ -82,12 +82,30 @@ struct ExtractDialogView: View {
     private var archiveSummary: some View {
         VStack(alignment: .leading, spacing: 4) {
             ForEach(session.archives, id: \.self) { url in
-                Label(url.lastPathComponent, systemImage: "doc.zipper")
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                VStack(alignment: .leading, spacing: 2) {
+                    Label(url.lastPathComponent, systemImage: "doc.zipper")
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if let fact = session.archiveFacts[url.path] {
+                        Text(Self.factSummary(fact))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(.leading, 20)
+                    }
+                }
             }
         }
         .font(.callout)
+    }
+
+    private static func factSummary(_ fact: ExtractSession.ArchiveFact) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        let noun = fact.fileCount == 1 ? "file" : "files"
+        let suffix = fact.uncompressedBytes.map {
+            ", \(formatter.string(fromByteCount: $0)) uncompressed"
+        } ?? ""
+        return "\(fact.fileCount) \(noun)\(suffix)"
     }
 
     private var destinationSection: some View {
@@ -130,22 +148,31 @@ struct ExtractDialogView: View {
 
     private var progressBody: some View {
         OperationProgressView(
-            title: "Extracting…",
+            title: Self.progressTitle(for: session.progress.phase),
             percent: session.progress.percent,
             currentFile: session.progress.currentFile,
             filesDone: session.progress.filesDone,
+            filesTotal: session.progress.filesTotal,
             startedAt: session.startDate) {
             session.cancel()
         }
     }
 
-    /// Window height per phase: the config form needs room; progress and
-    /// the result summary are compact.
+    private static func progressTitle(for phase: ExtractProgress.Phase) -> String {
+        switch phase {
+        case .preparing: return "Preparing…"
+        case .extracting: return "Extracting…"
+        case .moving: return "Moving into place…"
+        }
+    }
+
+    /// Window height per phase: the config form needs room; the running
+    /// and result phases share one steadier height so the window stops
+    /// sliding between 460, 190, and 300.
     private static func windowHeight(for phase: ExtractSession.Phase) -> CGFloat {
         switch phase {
         case .configuring: return 460
-        case .running: return 190
-        case .finished, .failed: return 300
+        case .preparing, .running, .finished, .failed: return 230
         }
     }
 
@@ -156,8 +183,9 @@ struct ExtractDialogView: View {
         var frame = window.frame
         let delta = height - frame.size.height
         guard abs(delta) > 1 else { return }
-        // Grow from the top edge so the window's title bar stays put.
-        frame.origin.y += delta
+        // Resize about the window's center so it grows or shrinks
+        // symmetrically instead of sliding one way.
+        frame.origin.y -= delta / 2
         frame.size.height = height
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.25

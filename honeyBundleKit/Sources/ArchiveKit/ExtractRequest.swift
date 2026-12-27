@@ -31,6 +31,14 @@ public struct ExtractRequest: Sendable {
     /// extraction flags are not shown to the user, so metadata
     /// preservation is always on.
     public var preferMacMetadata: Bool
+    /// Non-directory entry count from a pre-flight listing, when the
+    /// caller already listed the archive. Threaded into every progress
+    /// update so the UI can render a determinate count-based bar even
+    /// for tools that report no percent.
+    public var filesTotal: Int?
+    /// Whether any entry is encrypted, from a pre-flight listing. Lets
+    /// the `.zip` path skip its own `7zz l -slt` encryption probe.
+    public var knownEncrypted: Bool?
 
     public init(archiveURL: URL,
                 destinationURL: URL,
@@ -39,7 +47,9 @@ public struct ExtractRequest: Sendable {
                 keepOldFiles: Bool = false,
                 keepNewerFiles: Bool = false,
                 safeWrites: Bool = false,
-                preferMacMetadata: Bool = true) {
+                preferMacMetadata: Bool = true,
+                filesTotal: Int? = nil,
+                knownEncrypted: Bool? = nil) {
         self.archiveURL = archiveURL
         self.destinationURL = destinationURL
         self.existingFileMode = existingFileMode
@@ -48,27 +58,48 @@ public struct ExtractRequest: Sendable {
         self.keepNewerFiles = keepNewerFiles
         self.safeWrites = safeWrites
         self.preferMacMetadata = preferMacMetadata
+        self.filesTotal = filesTotal
+        self.knownEncrypted = knownEncrypted
     }
 }
 
 /// Progress updates streamed while an extraction runs.
 public struct ExtractProgress: Sendable {
+    /// Which stage of the extraction is currently visible.
+    public enum Phase: Sendable {
+        /// Pre-flight listing / disk checks before the first child runs.
+        case preparing
+        /// The extract tool is running.
+        case extracting
+        /// Staged entries are being moved into the destination.
+        case moving
+    }
+
+    public var phase: Phase
     /// Overall completion when the tool reports it (0...100), else nil.
     public var percent: Double?
     /// Name of the entry currently being extracted, if known.
     public var currentFile: String?
     /// Entries completed so far (approximate — some tools do not report).
     public var filesDone: Int
+    /// Non-directory entry total from a pre-flight listing, when known.
+    /// Lets the UI render a determinate count-based bar for tools that
+    /// report no percent.
+    public var filesTotal: Int?
     /// The most recent raw output line, for the per-file log.
     public var logLine: String
 
-    public init(percent: Double? = nil,
+    public init(phase: Phase = .extracting,
+                percent: Double? = nil,
                 currentFile: String? = nil,
                 filesDone: Int = 0,
+                filesTotal: Int? = nil,
                 logLine: String = "") {
+        self.phase = phase
         self.percent = percent
         self.currentFile = currentFile
         self.filesDone = filesDone
+        self.filesTotal = filesTotal
         self.logLine = logLine
     }
 }
@@ -79,11 +110,16 @@ public struct ExtractReport: Sendable {
     public var destinationURL: URL
     /// Path of the binary that performed the extraction.
     public var toolPath: String
+    /// Uncompressed bytes produced, when measurable (standalone
+    /// streams: the written output file's size).
+    public var bytesExtracted: Int64
 
-    public init(filesExtracted: Int, destinationURL: URL, toolPath: String) {
+    public init(filesExtracted: Int, destinationURL: URL, toolPath: String,
+                bytesExtracted: Int64 = 0) {
         self.filesExtracted = filesExtracted
         self.destinationURL = destinationURL
         self.toolPath = toolPath
+        self.bytesExtracted = bytesExtracted
     }
 }
 

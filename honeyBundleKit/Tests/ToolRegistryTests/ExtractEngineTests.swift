@@ -107,6 +107,26 @@ struct ProgressObservationTests {
         #expect(current == "docs/notes.md")
     }
 
+    @Test func tarDirectoryLinesDoNotCount() {
+        var done = 0
+        var current: String?
+        var percent: Double?
+        let family = ExtractEngine.ToolFamily.tar
+        ExtractEngine.observe(line: "file.txt", family: family,
+                              filesDone: &done, currentFile: &current, percent: &percent)
+        #expect(done == 1)
+        ExtractEngine.observe(line: "sub/", family: family,
+                              filesDone: &done, currentFile: &current, percent: &percent)
+        #expect(done == 1) // directories shown, not counted
+        #expect(current == "sub/")
+    }
+
+    @Test func progressDefaults() {
+        let progress = ExtractProgress()
+        #expect(progress.phase == .extracting)
+        #expect(progress.filesTotal == nil)
+    }
+
     @Test func percentParsingRejectsNoise() {
         #expect(ArchiveEngineObserve.percent("100%") == 100)
         #expect(ArchiveEngineObserve.percent("0% at 12/19") == 0)

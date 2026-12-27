@@ -12,9 +12,20 @@ import ToolRegistry
 final class ExtractSession: ObservableObject {
     enum Phase: Equatable {
         case configuring
+        /// Pre-flight listing and disk checks, before the first child runs.
+        case preparing
         case running
         case finished
         case failed(String)
+    }
+
+    /// Entry facts from a pre-flight listing, for the configuration
+    /// summary. Keyed by archive path.
+    struct ArchiveFact: Sendable {
+        /// Non-directory entry count.
+        var fileCount: Int
+        /// Uncompressed total in bytes, when the listing reports sizes.
+        var uncompressedBytes: Int64?
     }
 
     let archives: [URL]
@@ -33,6 +44,9 @@ final class ExtractSession: ObservableObject {
     @Published private(set) var progress = ExtractProgress()
     @Published private(set) var startDate: Date?
     @Published private(set) var resultSummary: String?
+    /// Listing facts for the configuration summary; filled off the
+    /// main actor and read by the view as listings arrive.
+    @Published private(set) var archiveFacts: [String: ArchiveFact] = [:]
 
     /// Named-folder extraction from Finder-initiated flows (double-click,
     /// quick actions) renumbers a colliding destination folder with a
@@ -53,6 +67,11 @@ final class ExtractSession: ObservableObject {
     private let engine = ExtractEngine()
     private let lister = ArchiveLister()
     private let cancelFlag = CancelFlag()
+    /// One `ArchiveLister.list` per archive, shared by the encryption
+    /// scan, the configuration facts, the disk check, and the
+    /// per-job progress totals — instead of re-listing the same
+    /// archive three times.
+    private let listingCache = ListingCache()
     private var workTask: Task<Void, Never>?
 
     init(archives: [URL],
@@ -74,8 +93,35 @@ final class ExtractSession: ObservableObject {
         }
         useNamedFolder = settings.extractLayout == .namedFolder
         scanForEncryption()
+        refreshArchiveFacts()
         if autoStart {
             start()
+        }
+    }
+
+    /// Lists one archive through the shared cache; called off the main
+    /// actor so the listing tools never block the UI.
+    func fetchListing(_ url: URL) async -> ArchiveListing? {
+        if let cached = listingCache.get(url) { return cached }
+        let lister = self.lister
+        let listing = await Task.detached(priority: .utility) {
+            try? lister.list(url)
+        }.value
+        if let listing { listingCache.set(url, listing) }
+        return listing
+    }
+
+    /// Populates `archiveFacts` for the configuration summary from the
+    /// same cached listings the run reuses.
+    private func refreshArchiveFacts() {
+        let urls = archives
+        Task { @MainActor [weak self] in
+            for url in urls {
+                guard let self, let listing = await self.fetchListing(url) else { continue }
+                self.archiveFacts[url.path] = ArchiveFact(
+                    fileCount: listing.entries.filter { !$0.isDirectory }.count,
+                    uncompressedBytes: listing.totalUncompressedSize)
+            }
         }
     }
 
@@ -128,10 +174,10 @@ final class ExtractSession: ObservableObject {
             }
         }
 
-        phase = .running
+        phase = .preparing
         cancelFlag.reset()
-        progress = ExtractProgress()
-        startDate = Date()
+        progress = ExtractProgress(phase: .preparing)
+        startDate = nil
         passwordHint = nil
 
         let engine = self.engine
@@ -143,15 +189,31 @@ final class ExtractSession: ObservableObject {
 
         workTask = Task.detached(priority: .utility) { [weak self] in
             var totalFiles = 0
+            var totalBytes: Int64 = 0
             var lastDestination: URL?
             var failureMessage: String?
             var failureIsPasswordRelated = false
+
+            // Pre-flight: list each archive once into the shared cache.
+            // The same listing feeds the disk check, the per-job
+            // progress totals, and the summary bytes, so no archive
+            // is listed more than once.
+            var listings: [String: ArchiveListing] = [:]
+            for job in jobs {
+                if cancelFlag.isCancelled { break }
+                if let cached = self?.listingCache.get(job.archive) {
+                    listings[job.archive.path] = cached
+                } else if let listing = try? lister.list(job.archive) {
+                    self?.listingCache.set(job.archive, listing)
+                    listings[job.archive.path] = listing
+                }
+            }
 
             // Pre-flight disk check: warn (and offer to continue) when a
             // destination volume would drop below the 5 GB reserve after
             // extraction. Capacity is purgeable-aware — see tightSpace.
             let tight = Self.tightSpace(
-                jobs: jobs, lister: lister,
+                jobs: jobs, listings: listings,
                 reserveBytes: 5 * 1024 * 1024 * 1024)
             if !tight.isEmpty {
                 let proceed = await MainActor.run { [weak self] in
@@ -165,6 +227,17 @@ final class ExtractSession: ObservableObject {
                         self.onFinished?(false)
                     }
                     return
+                }
+            }
+
+            // The first child is about to start: now the clock starts
+            // and the running phase takes over from preparing.
+            if !cancelFlag.isCancelled {
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    self.phase = .running
+                    self.startDate = Date()
+                    self.progress = ExtractProgress(phase: .extracting)
                 }
             }
 
@@ -189,22 +262,41 @@ final class ExtractSession: ObservableObject {
                 let jobStaging = stagingRoot.appendingPathComponent(
                     "item-\(index)", isDirectory: true)
                 do {
+                    let listing = listings[job.archive.path]
+                    let filesTotal = listing?
+                        .entries.filter { !$0.isDirectory }.count
+                    let request = ExtractRequest(
+                        archiveURL: job.archive,
+                        destinationURL: jobStaging,
+                        existingFileMode: mode,
+                        password: passwordValue,
+                        filesTotal: filesTotal,
+                        knownEncrypted: listing?.hasEncryptedContent)
+                    let coalescer = ProgressCoalescer()
                     let report = try engine.extract(
-                        ExtractRequest(archiveURL: job.archive,
-                                       destinationURL: jobStaging,
-                                       existingFileMode: mode,
-                                       password: passwordValue),
+                        request,
                         progress: { update in
-                            Task { @MainActor [weak self] in
-                                self?.record(update)
+                            coalescer.submit(update) { [weak self] update in
+                                guard let self else { return }
+                                MainActor.assumeIsolated {
+                                    self.record(update)
+                                }
                             }
                         },
                         shouldCancel: { cancelFlag.isCancelled })
                     totalFiles += report.filesExtracted
+                    totalBytes += report.bytesExtracted
 
                     // First moment the destination is touched: move the
                     // staged tree into place, honoring the file-exists
                     // mode and cancel requests along the way.
+                    await MainActor.run { [weak self] in
+                        guard let self else { return }
+                        self.record(ExtractProgress(
+                            phase: .moving,
+                            filesDone: self.progress.filesDone,
+                            filesTotal: self.progress.filesTotal))
+                    }
                     let scoped = job.destination.startAccessingSecurityScopedResource()
                     defer {
                         if scoped { job.destination.stopAccessingSecurityScopedResource() }
@@ -263,8 +355,11 @@ final class ExtractSession: ObservableObject {
                     self.phase = .finished
                     let noun = totalFiles == 1 ? "file" : "files"
                     let destinationPath = lastDestination?.path ?? ""
-                    self.resultSummary =
-                        "Extracted \(totalFiles) \(noun) to \(destinationPath)"
+                    let formatter = ByteCountFormatter()
+                    formatter.countStyle = .file
+                    self.resultSummary = totalBytes > 0
+                        ? "Extracted \(totalFiles) \(noun) (\(formatter.string(fromByteCount: totalBytes))) to \(destinationPath)"
+                        : "Extracted \(totalFiles) \(noun) to \(destinationPath)"
                     // Every successful extract, however it was triggered,
                     // brings its destination folders to the front in Finder.
                     // The hand-off is delayed a beat: opening the folder the
@@ -303,7 +398,7 @@ final class ExtractSession: ObservableObject {
 
     nonisolated static func tightSpace(
             jobs: [(archive: URL, destination: URL, replaceExisting: Bool)],
-            lister: ArchiveLister,
+            listings: [String: ArchiveListing],
             reserveBytes: Int64) -> [(base: URL, needed: Int64, available: Int64)] {
         var neededByBase: [String: (url: URL, needed: Int64)] = [:]
         for job in jobs {
@@ -312,7 +407,7 @@ final class ExtractSession: ObservableObject {
                Int64(onDisk) > tightSpaceListingThreshold {
                 continue
             }
-            guard let size = try? lister.list(job.archive).totalUncompressedSize else { continue }
+            guard let size = listings[job.archive.path]?.totalUncompressedSize else { continue }
             let base = job.destination.deletingLastPathComponent().standardizedFileURL
             var entry = neededByBase[base.path] ?? (base, 0)
             entry.needed += size
@@ -516,32 +611,34 @@ final class ExtractSession: ObservableObject {
     }
 
     /// True when any archive in the job is encrypted — or the lister failed
-    /// in a password-looking way. Listing runs off the main actor.
+    /// in a password-looking way. Goes through the shared listing cache
+    /// so the scan never re-lists an archive the run already listed.
     func archivesEncrypted() async -> Bool {
-        let lister = self.lister
-        let urls = archives
-        return await Task.detached(priority: .utility) {
-            for url in urls {
-                do {
-                    let listing = try lister.list(url)
-                    if listing.hasEncryptedContent {
-                        return true
-                    }
-                } catch let error as ArchiveListError {
-                    // For header-encrypted (or fully encrypted) 7z archives
-                    // the lister cannot even read the file list without a
-                    // password — 7zz prompts on stdout, which the failure
-                    // message now carries. Treat that as "encrypted".
-                    if case .toolFailed(_, _, let message) = error,
-                       ExtractError.messageLooksPasswordRelated(message) {
-                        return true
-                    }
-                } catch {
-                    // Other failures: not treated as encrypted.
-                }
+        for url in archives {
+            if let listing = await fetchListing(url) {
+                if listing.hasEncryptedContent { return true }
+                continue
             }
-            return false
-        }.value
+            // A failed listing may still mean a password-looking
+            // failure (header-encrypted 7z archives list no file list
+            // without a password). Re-list once for the error message.
+            let lister = self.lister
+            let passwordRelated = await Task.detached(priority: .utility) {
+                do {
+                    _ = try lister.list(url)
+                    return false
+                } catch let error as ArchiveListError {
+                    if case .toolFailed(_, _, let message) = error {
+                        return ExtractError.messageLooksPasswordRelated(message)
+                    }
+                    return false
+                } catch {
+                    return false
+                }
+            }.value
+            if passwordRelated { return true }
+        }
+        return false
     }
 
     /// Shows the password field when any archive in the job is encrypted.
@@ -549,6 +646,57 @@ final class ExtractSession: ObservableObject {
         Task { @MainActor [weak self] in
             guard let self, await self.archivesEncrypted() else { return }
             self.needsPassword = true
+        }
+    }
+}
+
+/// Lock-protected per-archive listing cache. The same listing feeds
+/// the encryption scan, the configuration facts, the disk check, and
+/// the per-job progress totals, so each archive is listed once.
+final class ListingCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cache: [String: ArchiveListing] = [:]
+
+    func get(_ url: URL) -> ArchiveListing? {
+        lock.lock(); defer { lock.unlock() }
+        return cache[url.path]
+    }
+
+    func set(_ url: URL, _ listing: ArchiveListing) {
+        lock.lock(); defer { lock.unlock() }
+        cache[url.path] = listing
+    }
+}
+
+/// Coalesces bursts of progress callbacks into at most one main-actor
+/// hop per 50 ms, instead of one `Task { @MainActor }` per output
+/// line. The callback runs on the main actor.
+final class ProgressCoalescer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var pending: ExtractProgress?
+    private var drainScheduled = false
+
+    func submit(_ update: ExtractProgress, apply: @escaping @Sendable (ExtractProgress) -> Void) {
+        lock.lock()
+        pending = update
+        if drainScheduled {
+            lock.unlock()
+            return
+        }
+        drainScheduled = true
+        lock.unlock()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            let latest = self.pending
+            self.pending = nil
+            self.drainScheduled = false
+            self.lock.unlock()
+            if let latest {
+                MainActor.assumeIsolated {
+                    apply(latest)
+                }
+            }
         }
     }
 }
@@ -590,7 +738,9 @@ final class ExtractWindowManager {
         window?.close()
 
         let newWindow = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 480),
+            // Open at the config height; the view resizes about the
+            // center if the phase moves first.
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 460),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false)

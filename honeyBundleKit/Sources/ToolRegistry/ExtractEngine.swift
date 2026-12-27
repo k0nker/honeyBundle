@@ -112,7 +112,10 @@ public struct ExtractEngine: Sendable {
             if request.existingFileMode == .overwrite,
                request.preferMacMetadata,
                let ditto = registry.locate(ToolCatalog.ditto),
-               !zipHasEncryption(archive: request.archiveURL.path) {
+               // A pre-flight listing already answers the encryption
+               // question; only probe when the caller did not list.
+               request.knownEncrypted.map({ !$0 })
+                   ?? !zipHasEncryption(archive: request.archiveURL.path) {
                 return try runExtract(
                     toolPath: ditto.path,
                     arguments: Self.dittoArgs(archive: request.archiveURL.path,
@@ -303,6 +306,7 @@ public struct ExtractEngine: Sendable {
                 progress?(ExtractProgress(percent: percent,
                                           currentFile: currentFile,
                                           filesDone: filesDone,
+                                          filesTotal: request.filesTotal,
                                           logLine: line))
             },
             standardInput: standardInput,
@@ -349,7 +353,8 @@ public struct ExtractEngine: Sendable {
             forPath: request.archiveURL.lastPathComponent)
         let outURL = request.destinationURL.appendingPathComponent(outName)
 
-        progress?(ExtractProgress(currentFile: outName, logLine: "Decompressing \(outName)"))
+        progress?(ExtractProgress(currentFile: outName, filesTotal: 1,
+                                  logLine: "Decompressing \(outName)"))
         let result = try runner.runStreaming(
             executable: tool.path,
             arguments: args,
@@ -368,10 +373,14 @@ public struct ExtractEngine: Sendable {
             throw ExtractError.writeFailed(outURL.path)
         }
         progress?(ExtractProgress(percent: 100, currentFile: outName,
-                                  filesDone: 1, logLine: "Wrote \(outURL.path)"))
+                                  filesDone: 1, filesTotal: 1,
+                                  logLine: "Wrote \(outURL.path)"))
+        let writtenBytes = (try? outURL.resourceValues(
+            forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
         return ExtractReport(filesExtracted: 1,
                              destinationURL: request.destinationURL,
-                             toolPath: tool.path)
+                             toolPath: tool.path,
+                             bytesExtracted: writtenBytes)
     }
 
     // MARK: - Progress parsing (pure)
@@ -400,16 +409,19 @@ public struct ExtractEngine: Sendable {
                 }
             }
         case .tar:
-            // `tar -x -v` prints one line per extracted entry.
+            // `tar -x -v` prints one line per extracted entry. Directory
+            // markers (trailing `/`) are shown as the current item but
+            // do not advance the file counter, so it never exceeds the
+            // non-directory total.
             if !line.trimmingCharacters(in: .whitespaces).isEmpty {
                 currentFile = line.trimmingCharacters(in: .whitespaces)
-                filesDone += 1
+                if !currentFile!.hasSuffix("/") { filesDone += 1 }
             }
         case .aa:
             // `aa extract` prints one line per top-level entry.
             if !line.trimmingCharacters(in: .whitespaces).isEmpty {
                 currentFile = line.trimmingCharacters(in: .whitespaces)
-                filesDone += 1
+                if !currentFile!.hasSuffix("/") { filesDone += 1 }
             }
         case .iso, .ditto, .squashfs:
             // xorriso, ditto and unsquashfs log chatter is not
@@ -419,7 +431,7 @@ public struct ExtractEngine: Sendable {
             // `bsdcpio -v` prints one line per extracted file.
             if !line.trimmingCharacters(in: .whitespaces).isEmpty {
                 currentFile = line.trimmingCharacters(in: .whitespaces)
-                filesDone += 1
+                if !currentFile!.hasSuffix("/") { filesDone += 1 }
             }
         }
     }

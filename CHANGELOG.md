@@ -29,6 +29,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 - `EntryExporter.export` creates the destination directory before extracting: preview and open staging handed it a fresh temp folder that didn't exist yet, and bsdtar's `-C` failed with "could not chdir"
+- Extraction progress no longer starts with a bare spinner: the session lists each archive once into a shared cache (feeding the encryption scan, the disk check, and per-job progress totals instead of re-listing up to three times), shows a distinct "Preparing…" state before the first child starts and a "Moving into place…" state during the staged move, and the elapsed clock starts when the first child actually runs rather than during pre-flight
+
+### Changed
+- The extraction window reports real counts everywhere: `ExtractProgress` now carries `filesTotal` and a phase, so tar, ISO, ditto, and SquashFS extractions show a determinate count-based bar ("N of M files · elapsed") instead of an indeterminate spinner, standalone streams show a `filesTotal: 1` progress, and directory lines from tar/cpio/aa listings are shown as the current item without inflating the done count; `ExtractReport` carries `bytesExtracted` so the result summary reads "Extracted N files (3.2 GB) to …" for streams
+- The configuration summary now shows per-archive facts (file count and uncompressed size) once the pre-flight listing lands, instead of filenames alone
+- Progress updates are coalesced (50 ms drain) instead of one main-actor hop per output line, and the progress window uses one height (230) for preparing/running/finished/failed with the resize centered on the window instead of sliding up
 
 ### Notes
 - Preview only makes sense for formats with single-entry extraction — `.aar` and `.brotli` fall back to Extract All, and folders can't be previewed

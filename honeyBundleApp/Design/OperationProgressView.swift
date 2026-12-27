@@ -15,6 +15,10 @@ struct OperationProgressView: View {
     var currentFile: String?
     /// Entries completed so far (approximate — some tools do not report).
     var filesDone: Int
+    /// Total entries, when known from a pre-flight listing. Lets the
+    /// bar and counter show a determinate count even when the tool
+    /// reports no percent.
+    var filesTotal: Int? = nil
     /// When the operation began; drives the elapsed-time readout.
     var startedAt: Date?
     /// Label for the cancel button.
@@ -28,6 +32,12 @@ struct OperationProgressView: View {
 
             if let percent, (0...100).contains(percent) {
                 ProgressView(value: percent, total: 100)
+            } else if let total = filesTotal, total > 0 {
+                // Count-based determinate bar: the tool reports no
+                // percent, but the pre-flight listing knows the total.
+                ProgressView(
+                    value: Double(min(filesDone, total)),
+                    total: Double(total))
 
                 if let currentFile, !currentFile.isEmpty {
                     Text(currentFile)
@@ -89,9 +99,16 @@ struct OperationProgressView: View {
 
     private func counterText(elapsed: TimeInterval?) -> String {
         var parts: [String] = []
-        // Creation flows do not know the entry count up front, so the
-        // count is only shown once the tool has reported progress.
-        if filesDone > 0 {
+        if let total = filesTotal, total > 0 {
+            // With a pre-flight total, say how many of them there are
+            // even before the first file lands.
+            let noun = total == 1 ? "file" : "files"
+            parts.append(filesDone > 0
+                         ? "\(min(filesDone, total)) of \(total) \(noun)"
+                         : "\(total) \(noun) to extract")
+        } else if filesDone > 0 {
+            // Creation flows do not know the entry count up front, so
+            // the count is only shown once the tool has reported progress.
             parts.append(filesDone == 1 ? "1 file done" : "\(filesDone) files done")
         }
         if let elapsed {
