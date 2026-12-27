@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import PackageKit
 
 /// Scripts & Actions pane (honeypkg-window-plan.md §5.4, inspo3): pill tabs
 /// per script, a code card with line-number gutter and light shell syntax
@@ -48,6 +49,9 @@ struct ScriptsPane: View {
 
     var body: some View {
         VStack(spacing: 14) {
+            if model.isEditable, let component = model.scopedProjectComponent {
+                projectScriptCard(component)
+            }
             tabRow
             if selectedTabID == Self.otherTabID {
                 otherFilesView
@@ -59,6 +63,74 @@ struct ScriptsPane: View {
         .padding(.top, 8)
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Schema-backed script list for a project component: role, path
+    /// mode, and the missing-link detector. Scripts get chmod +x at
+    /// build time (§4.4); adding registers a bundled stub.
+    private func projectScriptCard(_ component: HoneyComponent) -> some View {
+        ZimSection("Scripts — \(component.name)") {
+            VStack(spacing: 0) {
+                if component.scripts.isEmpty {
+                    Text("No scripts yet.")
+                        .font(.callout)
+                        .foregroundStyle(HoneyPalette.textSecondary)
+                        .padding(.vertical, 8)
+                } else {
+                    ForEach(Array(component.scripts.enumerated()), id: \.offset) {
+                        index, script in
+                        let check = model.projectLinkChecks.first {
+                            $0.path == script.path && $0.mode == script.sourceMode
+                        }
+                        HStack(spacing: 10) {
+                            Text(script.role.rawValue)
+                                .font(.system(.callout, design: .monospaced))
+                            Text(script.path)
+                                .font(.system(.caption, design: .monospaced))
+                                .foregroundStyle(HoneyPalette.textSecondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer(minLength: 0)
+                            if check?.isBroken == true {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.orange)
+                            }
+                            Text(script.sourceMode.rawValue)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(HoneyPalette.textSecondary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(HoneyPalette.wellFill, in: Capsule())
+                            Button("Remove") {
+                                model.removeProjectScript(script.role)
+                            }
+                            .buttonStyle(.plain)
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(.red)
+                        }
+                        .padding(.vertical, 7)
+                        if index < component.scripts.count - 1 {
+                            Divider().opacity(0.5)
+                        }
+                    }
+                }
+                HStack(spacing: 10) {
+                    ForEach(ScriptRole.allCases, id: \.self) { role in
+                        if !component.scripts.contains(where: { $0.role == role }) {
+                            Button("Add \(role.rawValue)") {
+                                model.addProjectScript(role)
+                            }
+                            .buttonStyle(.plain)
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(HoneyBrand.start)
+                        }
+                    }
+                    Spacer()
+                }
+                .padding(.vertical, 8)
+            }
+        }
     }
 
     // MARK: Tabs

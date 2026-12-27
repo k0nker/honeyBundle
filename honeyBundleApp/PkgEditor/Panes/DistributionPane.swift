@@ -14,6 +14,10 @@ struct DistributionPane: View {
     }
     @State private var previewMode: PreviewMode = .dark
     @State private var showsRawXML = false
+    /// Project form fields (editor); synced from the schema on appear.
+    @State private var projectTitle = ""
+    @State private var projectOrganization = ""
+    @State private var projectRawXML = ""
     /// User-reordered view of the pkg-refs. Empty until the user drags;
     /// reordering is display-only until the build pipeline persists the
     /// order back into the distribution XML.
@@ -26,29 +30,156 @@ struct DistributionPane: View {
     }
 
     var body: some View {
+        content
+            .task(id: distribution?.components.count) {
+                // Reconcile a stale drag order when a different document
+                // (or a reloaded one) lands in the window.
+                if let comps = distribution?.components,
+                   choiceOrder.count != comps.count {
+                    choiceOrder = comps
+                }
+            }
+    }
+
+    private var content: some View {
+        Group {
+            if model.isEditable, model.isDistributionProject, let schema = model.schema {
+                projectDistributionView(schema)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        if let distribution {
+                            headerControls(distribution)
+                            twoColumnBody(distribution)
+                            commentsCard(distribution)
+                            rawXMLDisclosure(distribution)
+                        } else {
+                            noDistributionState
+                        }
+                    }
+                    .padding(24)
+                    .frame(maxWidth: 1040, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+    }
+
+    // MARK: Project distribution (editor)
+
+    /// §5 distribution editing: a clone's Distribution.xml is verbatim
+    /// (read, never rewritten); the first form edit marks it generated
+    /// and forms rewrite it; the raw-XML editor marks it hand-edited
+    /// and forms become read-only summaries.
+    private func projectDistributionView(_ schema: HoneySchema) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if let distribution {
-                    headerControls(distribution)
-                    twoColumnBody(distribution)
-                    commentsCard(distribution)
-                    rawXMLDisclosure(distribution)
-                } else {
-                    noDistributionState
+                ZimSection("Distribution — \(schema.distributionState ?? "verbatim")") {
+                    VStack(spacing: 0) {
+                        ZimFieldRow("State",
+                                    value: stateLabel(schema.distributionState),
+                                    showsDivider: true)
+                        ZimFieldRow("Distribution File",
+                                    value: schema.productDistribution ?? "—",
+                                    mono: true, showsDivider: true)
+                        ZimFieldRow("Resources",
+                                    value: schema.productResources ?? "—",
+                                    mono: true, showsDivider: false)
+                    }
+                }
+
+                ZimSection("Form") {
+                    if schema.distributionState == "hand-edited" {
+                        Text("Hand-edited: forms are read-only summaries. Use the raw XML editor below to keep editing.")
+                            .font(.callout)
+                            .foregroundStyle(HoneyPalette.textSecondary)
+                            .padding(.vertical, 8)
+                    } else {
+                        formField("Title", text: $projectTitle) {
+                            model.updateSchema { s in
+                                s.setProductTitle(projectTitle)
+                                s.setDistributionState("generated")
+                            }
+                        }
+                        formField("Organization", text: $projectOrganization,
+                                  showsDivider: false) {
+                            model.updateSchema { s in
+                                s.setProductOrganization(projectOrganization)
+                                s.setDistributionState("generated")
+                            }
+                        }
+                    }
+                }
+
+                ZimSection("Raw Distribution.xml") {
+                    TextEditor(text: $projectRawXML)
+                        .font(.system(.caption, design: .monospaced))
+                        .frame(minHeight: 220)
+                        .zimWell()
+                        .padding(.vertical, 8)
+                    Button("Save Raw XML") {
+                        model.saveDistributionXML(projectRawXML)
+                        model.updateSchema { $0.setDistributionState("hand-edited") }
+                    }
+                    .buttonStyle(.plain)
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(HoneyBrand.start)
                 }
             }
             .padding(24)
-            .frame(maxWidth: 1040, alignment: .leading)
+            .frame(maxWidth: 780, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: distribution?.components.count) {
-            // Reconcile a stale drag order when a different document
-            // (or a reloaded one) lands in the window.
-            if let comps = distribution?.components,
-               choiceOrder.count != comps.count {
-                choiceOrder = comps
+        .onAppear {
+            projectTitle = schema.productTitle ?? model.projectDistribution?.title ?? ""
+            projectOrganization = schema.productOrganization
+                ?? model.projectDistribution?.organization ?? ""
+            projectRawXML = model.projectDistribution?.rawText ?? ""
+        }
+    }
+
+    private func stateLabel(_ state: String?) -> String {
+        switch state {
+        case "verbatim": return "Verbatim (from clone — not rewritten)"
+        case "generated": return "Generated (forms rewrite the file)"
+        case "hand-edited": return "Hand-edited (forms are summaries)"
+        default: return "Verbatim (from clone — not rewritten)"
+        }
+    }
+
+    struct ProjectFormField: View {
+        let label: String
+        @Binding var text: String
+        let showsDivider: Bool
+        let onCommit: () -> Void
+        @FocusState private var isFocused: Bool
+
+        var body: some View {
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    Text(label)
+                        .foregroundStyle(HoneyPalette.textSecondary)
+                    Spacer(minLength: 12)
+                    TextField("", text: $text)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(minWidth: 220)
+                        .focused($isFocused)
+                        .onSubmit(onCommit)
+                        .onChange(of: isFocused) { _, focused in
+                            if !focused { onCommit() }
+                        }
+                }
+                .padding(.vertical, 7)
+                if showsDivider { Divider().opacity(0.5) }
             }
         }
+    }
+
+    private func formField(_ label: String, text: Binding<String>,
+                           showsDivider: Bool = true,
+                           onCommit: @escaping () -> Void) -> some View {
+        ProjectFormField(label: label, text: text, showsDivider: showsDivider,
+                         onCommit: onCommit)
     }
 
     // MARK: Header controls

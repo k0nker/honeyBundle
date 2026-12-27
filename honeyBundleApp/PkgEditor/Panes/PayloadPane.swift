@@ -74,22 +74,113 @@ struct PayloadPane: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            filterRow
-                .padding(.horizontal, 24)
-                .padding(.top, 8)
-                .padding(.bottom, 10)
+        if model.isEditable, let component = model.scopedProjectComponent {
+            projectPayloadView(component)
+        } else {
+            VStack(spacing: 0) {
+                filterRow
+                    .padding(.horizontal, 24)
+                    .padding(.top, 8)
+                    .padding(.bottom, 10)
 
-            HStack(spacing: 14) {
-                treeCard
-                inspectorCard
-                    .frame(width: Self.inspectorWidth)
+                HStack(spacing: 14) {
+                    treeCard
+                    inspectorCard
+                        .frame(width: Self.inspectorWidth)
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 16)
             }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .task(id: model.componentScope) { seedExpansion() }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: model.componentScope) { seedExpansion() }
+    }
+
+    // MARK: Project payload items (editor)
+
+    /// Schema-backed payload items for a project component: destination,
+    /// path mode, and the missing-link detector (§4.3). Relocate…
+    /// re-points a broken link at a picked file; Remove drops the item.
+    private func projectPayloadView(_ component: HoneyComponent) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                ZimSection("Payload Items — \(component.name)") {
+                    if component.payloadItems.isEmpty {
+                        Text("No payload items yet. Add files at build time (WP4) or clone a package.")
+                            .font(.callout)
+                            .foregroundStyle(HoneyPalette.textSecondary)
+                            .padding(.vertical, 8)
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(Array(component.payloadItems.enumerated()),
+                                    id: \.offset) { index, item in
+                                projectPayloadRow(item, isLast: index == component.payloadItems.count - 1)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: 780, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func projectPayloadRow(_ item: HoneyPayloadItem, isLast: Bool) -> some View {
+        let check = model.projectLinkChecks.first {
+            $0.path == item.path && $0.mode == item.sourceMode
+        }
+        return VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.destination)
+                        .font(.system(.callout, design: .monospaced))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(item.path)
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(HoneyPalette.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
+                Text(item.sourceMode.rawValue)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(HoneyPalette.textSecondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(HoneyPalette.wellFill, in: Capsule())
+                if check?.isBroken == true {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.orange)
+                        .help("Source missing: \(item.path)")
+                    Button("Relocate…") {
+                        let panel = NSOpenPanel()
+                        panel.canChooseFiles = true
+                        panel.canChooseDirectories = true
+                        panel.allowsMultipleSelection = false
+                        panel.prompt = "Relocate"
+                        panel.message = "Choose the file for \(item.destination)."
+                        if panel.runModal() == .OK, let url = panel.url {
+                            model.relocateProjectPayloadItem(destination: item.destination,
+                                                            to: url)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(HoneyBrand.start)
+                }
+                Button("Remove") {
+                    model.removeProjectPayloadItem(destination: item.destination)
+                }
+                .buttonStyle(.plain)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(.red)
+            }
+            .padding(.vertical, 7)
+            if !isLast { Divider().opacity(0.5) }
+        }
     }
 
     // MARK: Filter row
@@ -446,11 +537,13 @@ struct PayloadPane: View {
                         .padding(.leading, 2)
 
                     VStack(spacing: 0) {
-                        ZimFieldRow("Modified",
-                                   value: entry.modifiedAt.map { Self.detailDateFormatter.string(from: $0) } ?? "—",
-                                   plain: true)
-                        ZimFieldRow("Version", value: detailFacts.version ?? "—", plain: true)
                         ZimFieldRow("Requires", value: detailFacts.requires ?? "—", plain: true)
+
+                        detailValueRow("Version", value: detailFacts.version)
+                        detailValueRow("Modified",
+                                       value: entry.modifiedAt.map {
+                                           Self.detailDateFormatter.string(from: $0)
+                                       })
 
                         entitlementsRow
                     }
@@ -464,19 +557,42 @@ struct PayloadPane: View {
         }
     }
 
+    /// §11 details layout: the field name sits on its own row and the
+    /// value on the next row, right-aligned across the full row width.
+    /// An empty value keeps the inline `-`.
+    @ViewBuilder
+    private func detailValueRow(_ label: String, value: String?) -> some View {
+        if let value, !value.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label)
+                    .font(.callout)
+                    .foregroundStyle(HoneyPalette.textSecondary)
+                Text(value)
+                    .font(.system(.callout, design: .monospaced))
+                    .foregroundStyle(HoneyPalette.textSecondary)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .padding(.vertical, 7)
+            Divider().opacity(0.5)
+        } else {
+            ZimFieldRow(label, value: "—", plain: true)
+        }
+    }
+
     /// Entitlement keys are one-per-line; a single truncated row would
-    /// hide them, so this gets its own row.
+    /// hide them. §11: label on its own row, keys on the next row,
+    /// right-aligned.
     private var entitlementsRow: some View {
-        HStack(alignment: .top, spacing: 12) {
+        VStack(alignment: .leading, spacing: 2) {
             Text("Entitlements")
                 .font(.callout)
                 .foregroundStyle(HoneyPalette.textSecondary)
-                .padding(.top, 7)
-            Spacer(minLength: 12)
             if detailFacts.entitlementKeys.isEmpty {
                 Text("—")
                     .font(.system(.callout, design: .monospaced))
                     .foregroundStyle(HoneyPalette.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             } else {
                 VStack(alignment: .trailing, spacing: 2) {
                     ForEach(detailFacts.entitlementKeys, id: \.self) { key in
@@ -487,6 +603,7 @@ struct PayloadPane: View {
                             .help(key)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .padding(.vertical, 7)

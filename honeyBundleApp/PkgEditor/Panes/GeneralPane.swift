@@ -17,12 +17,15 @@ struct GeneralPane: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if model.isEditable, let schema = model.schema {
+                    projectIdentityCard(schema)
+                }
                 if model.isProductLevelGeneral,
                    let distribution = model.document?.distribution {
                     productIdentityCard(distribution)
                     componentListCard
                     productStatRow
-                } else {
+                } else if !model.isEditable {
                     componentIdentityCard
                     componentStatRow
                 }
@@ -198,6 +201,97 @@ struct GeneralPane: View {
     private var formatLabel: String {
         if model.isProduct { return "Product Archive" }
         return model.document?.distribution != nil ? "Distribution" : "Flat Package"
+    }
+
+    // MARK: Project identity (editor)
+
+    /// Editable identity for a .honeypkg project. Fields commit on
+    /// end-editing through the schema; the per-project install
+    /// location (§8.2) defaults to "/".
+    private func projectIdentityCard(_ schema: HoneySchema) -> some View {
+        ZimSection("Project Identity") {
+            VStack(spacing: 0) {
+                editableField("Name", value: schema.projectName ?? "") { value in
+                    model.updateSchema { $0.setProjectName(value) }
+                }
+                editableField("Identifier", value: schema.identifier ?? "",
+                              mono: true) { value in
+                    model.updateSchema { $0.setIdentifier(value) }
+                }
+                editableField("Version", value: schema.version ?? "",
+                              mono: true) { value in
+                    model.updateSchema { $0.setVersion(value) }
+                }
+                editableField("Install Location", value: schema.installLocation,
+                              mono: true) { value in
+                    model.updateSchema { $0.setInstallLocation(value) }
+                }
+                if let component = model.scopedProjectComponent {
+                    editableField("Component Identifier",
+                                  value: component.identifier, mono: true) { value in
+                        model.updateSchema { $0.setComponentIdentity(
+                            component.name, identifier: value,
+                            version: component.version) }
+                    }
+                    editableField("Component Version", value: component.version,
+                                  mono: true, showsDivider: false) { value in
+                        model.updateSchema { $0.setComponentIdentity(
+                            component.name, identifier: component.identifier,
+                            version: value) }
+                    }
+                } else {
+                    ZimFieldRow("Kind",
+                                value: schema.kind?.rawValue ?? "—",
+                                mono: true, showsDivider: false)
+                }
+            }
+        }
+    }
+
+    private struct EditableField: View {
+        let label: String
+        let mono: Bool
+        let showsDivider: Bool
+        let onCommit: (String) -> Void
+        @State private var text: String
+        @FocusState private var isFocused: Bool
+
+        init(_ label: String, initialValue: String, mono: Bool = false,
+             showsDivider: Bool = true, onCommit: @escaping (String) -> Void) {
+            self.label = label
+            self.mono = mono
+            self.showsDivider = showsDivider
+            self.onCommit = onCommit
+            _text = State(initialValue: initialValue)
+        }
+
+        var body: some View {
+            VStack(spacing: 0) {
+                HStack(spacing: 12) {
+                    Text(label)
+                        .foregroundStyle(HoneyPalette.textSecondary)
+                    Spacer(minLength: 12)
+                    TextField("", text: $text)
+                        .font(mono ? .system(.callout, design: .monospaced) : .callout)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(minWidth: 220)
+                        .focused($isFocused)
+                        .onSubmit { onCommit(text) }
+                        .onChange(of: isFocused) { _, focused in
+                            if !focused { onCommit(text) }
+                        }
+                }
+                .padding(.vertical, 7)
+                if showsDivider { Divider().opacity(0.5) }
+            }
+        }
+    }
+
+    private func editableField(_ label: String, value: String, mono: Bool = false,
+                               showsDivider: Bool = true,
+                               onCommit: @escaping (String) -> Void) -> some View {
+        EditableField(label, initialValue: value, mono: mono,
+                      showsDivider: showsDivider, onCommit: onCommit)
     }
 
     // MARK: Asset storage

@@ -114,6 +114,10 @@ final class PkgDocumentModel {
     let url: URL
     private(set) var state: LoadState = .idle
     private(set) var document: PkgDocument?
+    /// The schema brain of a .honeypkg project (nil for .pkg explore).
+    private(set) var schema: HoneySchema?
+    /// Distribution.xml parsed for a distribution project.
+    private(set) var projectDistribution: PkgDistribution?
 
     /// Active sidebar destination and component scope (plan §4/§6).
     /// `nil` scope means product-level: for distribution packages the
@@ -167,8 +171,35 @@ final class PkgDocumentModel {
         state = .loading
         document?.cleanup()
         document = nil
+        schema = nil
+        projectDistribution = nil
         payloadSelection = nil
         scriptSelection = nil
+
+        if isEditable {
+            // Editor mode: the schema is the source of truth and the
+            // Distribution.xml is read as-is (§5); nothing expands.
+            do {
+                let data = try Data(contentsOf: url.appendingPathComponent("schema.json"))
+                schema = try HoneySchema(data: data)
+                if let distributionURL = distributionFileURL,
+                   let text = try? String(contentsOf: distributionURL, encoding: .utf8) {
+                    projectDistribution = PkgDistribution(text: text)
+                }
+                componentScope = 0
+                if !hasSetInitialDestination {
+                    hasSetInitialDestination = true
+                    destination = .general
+                }
+                enrichmentTask?.cancel()
+                enrichmentTask = nil
+                enrichment = .empty
+                state = .loaded
+            } catch {
+                state = .failed(error.localizedDescription)
+            }
+            return
+        }
 
         let target = url
         do {
@@ -184,9 +215,8 @@ final class PkgDocumentModel {
             // (nil scope); flat packages and projects use component 0.
             if !hasSetInitialDestination {
                 hasSetInitialDestination = true
-                let isProject = url.pathExtension.lowercased() == "honeypkg"
                 destination = .general
-                if loaded.isProduct && !isProject {
+                if loaded.isProduct {
                     componentScope = nil
                 }
             }
@@ -283,6 +313,104 @@ final class PkgDocumentModel {
         url.pathExtension.lowercased() == "honeypkg"
     }
 
+    // MARK: - Project (editor) state
+
+    var projectComponents: [HoneyComponent] { schema?.components ?? [] }
+    var isDistributionProject: Bool { schema?.kind == .distribution }
+
+    var scopedProjectComponent: HoneyComponent? {
+        guard let scope = componentScope else { return nil }
+        return projectComponents[safe: scope]
+    }
+
+    /// Distribution.xml URL inside a distribution project.
+    var distributionFileURL: URL? {
+        guard isDistributionProject,
+              let file = schema?.productDistribution, !file.isEmpty else { return nil }
+        return url.appendingPathComponent(file)
+    }
+
+    /// Runs every mutation through the schema and writes schema.json
+    /// atomically, so unknown keys and order survive each edit.
+    func updateSchema(_ mutate: (inout HoneySchema) -> Void) {
+        guard var schema else { return }
+        mutate(&schema)
+        do {
+            try schema.data().write(to: url.appendingPathComponent("schema.json"),
+                                    options: .atomic)
+            self.schema = schema
+        } catch {
+            // A failed write keeps the previous in-memory schema.
+        }
+    }
+
+    /// Persists Distribution.xml text and refreshes the parsed view.
+    func saveDistributionXML(_ text: String) {
+        guard let distributionURL = distributionFileURL else { return }
+        do {
+            try text.write(to: distributionURL, atomically: true, encoding: .utf8)
+            projectDistribution = PkgDistribution(text: text)
+        } catch {}
+    }
+
+    /// Missing-link checks for the scoped component's payload items and
+    /// scripts (add-time / open-time detector, §4.3).
+    var projectLinkChecks: [LinkCheck] {
+        guard let component = scopedProjectComponent else { return [] }
+        let entries: [(mode: SourceMode, path: String)] =
+            component.payloadItems.map { (mode: $0.sourceMode, path: $0.path) }
+            + component.scripts.map { (mode: $0.sourceMode, path: $0.path) }
+        return PathModeResolver.checkAll(entries, projectURL: url)
+    }
+
+    func projectScriptURL(_ role: ScriptRole) -> URL? {
+        guard let component = scopedProjectComponent else { return nil }
+        return url.appendingPathComponent("Components/\(component.name)/Scripts/\(role.rawValue)")
+    }
+
+    func projectScriptText(_ role: ScriptRole) -> String? {
+        guard let fileURL = projectScriptURL(role),
+              FileManager.default.fileExists(atPath: fileURL.path) else { return nil }
+        return try? String(contentsOf: fileURL, encoding: .utf8)
+    }
+
+    /// Creates a bundled script file and registers it in the schema.
+    func addProjectScript(_ role: ScriptRole) {
+        guard let component = scopedProjectComponent,
+              !component.scripts.contains(where: { $0.role == role }) else { return }
+        let fileURL = url.appendingPathComponent(
+            "Components/\(component.name)/Scripts/\(role.rawValue)")
+        try? FileManager.default.createDirectory(
+            at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? "#!/bin/sh\nexit 0\n".write(to: fileURL, atomically: true, encoding: .utf8)
+        updateSchema { schema in
+            schema.appendScript(toComponent: component.name,
+                                HoneyScriptItem(role: role, sourceMode: .bundled,
+                                                path: "Components/\(component.name)/Scripts/\(role.rawValue)"))
+        }
+    }
+
+    func removeProjectScript(_ role: ScriptRole) {
+        guard let component = scopedProjectComponent else { return }
+        updateSchema { $0.removeScript(toComponent: component.name, role: role) }
+    }
+
+    func removeProjectPayloadItem(destination: String) {
+        guard let component = scopedProjectComponent else { return }
+        updateSchema { $0.removePayloadItem(toComponent: component.name,
+                                            destination: destination) }
+    }
+
+    /// Relocate…: re-points one payload item at a chosen file, stored
+    /// absolute (the add-time mode prompt's default for picked files).
+    func relocateProjectPayloadItem(destination: String, to fileURL: URL) {
+        guard let component = scopedProjectComponent else { return }
+        updateSchema { schema in
+            schema.updatePayloadItem(toComponent: component.name, destination: destination,
+                                     mode: .absolute, path: fileURL.path)
+        }
+    }
+
     // MARK: - Payload tree (destination pane)
 
     /// Builds the payload folder tree for a component from its Bom entries.
@@ -350,12 +478,16 @@ final class PkgDocumentModel {
     // MARK: - Scripts
 
     var scriptNames: [String] {
-        scopedComponent?.scriptNames ?? []
+        if let scopedComponent { return scopedComponent.scriptNames }
+        return scopedProjectComponent?.scripts.map(\.role.rawValue) ?? []
     }
 
     func scriptText(_ name: String) -> String? {
-        guard let component = scopedComponent else { return nil }
-        return try? String(contentsOf: component.scriptURL(name), encoding: .utf8)
+        if let component = scopedComponent {
+            return try? String(contentsOf: component.scriptURL(name), encoding: .utf8)
+        }
+        guard let role = ScriptRole(rawValue: name) else { return nil }
+        return projectScriptText(role)
     }
 
     /// On-disk URL of a Scripts-directory file (install scripts and any

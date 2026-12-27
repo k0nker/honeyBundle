@@ -164,6 +164,102 @@ struct HoneySchemaTests {
     }
 }
 
+@Suite("HoneySchema — editor mutations")
+struct HoneySchemaMutationTests {
+
+    @Test("distribution state and product fields round-trip")
+    func distributionState() throws {
+        var schema = try HoneySchema(text: Self.fixture)
+        #expect(schema.distributionState == nil)
+        schema.setDistributionState("generated")
+        schema.setProductTitle("Widget Installer")
+        schema.setProductOrganization("Example Inc.")
+        schema.setHostArchitectures(["arm64", "x86_64"])
+        #expect(schema.distributionState == "generated")
+        #expect(schema.productTitle == "Widget Installer")
+        #expect(schema.productOrganization == "Example Inc.")
+        #expect(schema.hostArchitectures == ["arm64", "x86_64"])
+        let reparsed = try HoneySchema(data: schema.data())
+        #expect(reparsed.distributionState == "generated")
+        #expect(reparsed.hostArchitectures == ["arm64", "x86_64"])
+        #expect(schema.text().contains("futureFlag"))
+    }
+
+    @Test("component identity, relocate, and removals edit in place")
+    func componentMutations() throws {
+        var schema = try HoneySchema(text: Self.fixture)
+        schema.setComponentIdentity("widget", identifier: "com.example.widget2",
+                                   version: "3.0")
+        #expect(schema.component(named: "widget")?.identifier == "com.example.widget2")
+        #expect(schema.component(named: "widget")?.version == "3.0")
+
+        schema.updatePayloadItem(toComponent: "widget", destination: "/usr/local/bin/widget",
+                                mode: .absolute, path: "/tmp/widget")
+        let item = schema.component(named: "widget")?.payloadItems
+            .first { $0.destination == "/usr/local/bin/widget" }
+        #expect(item?.sourceMode == .absolute)
+        #expect(item?.path == "/tmp/widget")
+        #expect(schema.text().contains("checksum"))
+
+        schema.removePayloadItem(toComponent: "widget",
+                                destination: "/usr/local/bin/widget")
+        #expect(schema.component(named: "widget")?.payloadItems.isEmpty == true)
+
+        schema.removeScript(toComponent: "widget", role: .preinstall)
+        #expect(schema.component(named: "widget")?.scripts.isEmpty == true)
+    }
+
+    @Test("minOSVersion sets and clears")
+    func minOSVersion() throws {
+        var schema = try HoneySchema(text: Self.fixture)
+        schema.setMinOSVersion("13.0")
+        #expect(schema.minOSVersion == "13.0")
+        schema.setMinOSVersion(nil)
+        #expect(schema.minOSVersion == nil)
+        #expect(!schema.text().contains("minOSVersion"))
+    }
+
+    static let fixture = """
+        {
+          "formatVersion": 1,
+          "futureFlag": true,
+          "project": {
+            "name": "Widget",
+            "identifier": "com.example.widget",
+            "version": "1.0",
+            "kind": "distribution",
+            "installLocation": "/"
+          },
+          "product": {
+            "distribution": "Distribution.xml",
+            "resources": "Resources",
+            "customNote": "keep me"
+          },
+          "components": [
+            {
+              "name": "widget",
+              "identifier": "com.example.widget",
+              "version": "1.0",
+              "installLocation": "/",
+              "ownership": "recommended",
+              "largePayload": false,
+              "payloadItems": [
+                {
+                  "destination": "/usr/local/bin/widget",
+                  "sourceMode": "bundled",
+                  "path": "Components/widget/Payload/usr/local/bin/widget",
+                  "checksum": "abc123"
+                }
+              ],
+              "scripts": [
+                { "role": "preinstall", "sourceMode": "bundled", "path": "Components/widget/Scripts/preinstall" }
+              ]
+            }
+          ]
+        }
+        """
+}
+
 @Suite("PathModeResolver — WP1 path modes")
 struct PathModeResolverTests {
     /// A temp project: <root>/artifacts/Example.app and <root>/Proj.honeypkg/

@@ -19,6 +19,14 @@ struct RequirementsPane: View {
                 if let distribution {
                     predicatesCard(distribution)
                     xmlPreviewCard(distribution)
+                } else if model.isEditable, model.isDistributionProject,
+                          let distribution = model.projectDistribution {
+                    predicatesCard(distribution)
+                    xmlPreviewCard(distribution)
+                } else if model.isEditable {
+                    Text("Flat project: requirements live on the component. Minimum macOS is set above.")
+                        .font(.callout)
+                        .foregroundStyle(HoneyPalette.textSecondary)
                 } else {
                     noDistributionState
                 }
@@ -33,15 +41,44 @@ struct RequirementsPane: View {
 
     private var constraintsCard: some View {
         ZimSection("System & Architecture Constraints") {
-            ZimFieldRow("Distribution Spec Version",
-                        value: specVersionLabel,
-                        showsDivider: true)
+            if model.isEditable, let schema = model.schema {
+                projectRequirementFields(schema)
+            } else {
+                ZimFieldRow("Distribution Spec Version",
+                            value: specVersionLabel,
+                            showsDivider: true)
+            }
 
             architectureRow
 
             ZimFieldRow("Pre-flight Checks",
                         value: checkSummary,
                         showsDivider: false)
+        }
+    }
+
+    /// Editable requirement fields for a project: minimum macOS and
+    /// the `hostArchitectures` gate (§8.1 — templates depend only on
+    /// `system.environment.architecture`).
+    @ViewBuilder
+    private func projectRequirementFields(_ schema: HoneySchema) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text("Minimum macOS")
+                    .foregroundStyle(HoneyPalette.textSecondary)
+                Spacer(minLength: 12)
+                TextField("", text: Binding(
+                    get: { schema.minOSVersion ?? "" },
+                    set: { value in
+                        model.updateSchema { $0.setMinOSVersion(
+                            value.isEmpty ? nil : value) }
+                    }))
+                    .font(.system(.callout, design: .monospaced))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(minWidth: 160)
+            }
+            .padding(.vertical, 7)
+            Divider().opacity(0.5)
         }
     }
 
@@ -67,7 +104,16 @@ struct RequirementsPane: View {
 
     private func archChip(_ title: String, key: String, archs: [String]) -> some View {
         let matches = archs.contains { $0.lowercased().contains(key) }
-        return ZimChip(title: title, selected: matches) {}
+        return ZimChip(title: title, selected: matches) {
+            guard model.isEditable, model.isDistributionProject else { return }
+            var next = model.schema?.hostArchitectures ?? []
+            if matches {
+                next.removeAll { $0.lowercased().contains(key) }
+            } else {
+                next.append(key)
+            }
+            model.updateSchema { $0.setHostArchitectures(next) }
+        }
     }
 
     private var specVersionLabel: String {

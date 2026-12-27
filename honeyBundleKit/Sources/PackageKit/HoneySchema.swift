@@ -26,7 +26,7 @@ public enum Compression: String, Sendable {
     case latest
 }
 
-public enum ScriptRole: String, Sendable {
+public enum ScriptRole: String, Sendable, CaseIterable {
     case preinstall
     case postinstall
     case prerepair
@@ -294,6 +294,51 @@ public struct HoneySchema: Equatable, Sendable {
     public var productResources: String? { root.object("product")?.lookup("resources")?.stringValue }
     public var productRequirements: String? { root.object("product")?.lookup("requirements")?.stringValue }
 
+    /// Distribution editing state (§5): "verbatim" right after a clone
+    /// (the file is read, never rewritten), "generated" once a form
+    /// edit lands (forms rewrite the file), "hand-edited" once the
+    /// raw-XML disclosure is used (forms become read-only summaries).
+    public var distributionState: String? {
+        root.object("product")?.lookup("state")?.stringValue
+    }
+
+    public var productTitle: String? { root.object("product")?.lookup("title")?.stringValue }
+    public var productOrganization: String? { root.object("product")?.lookup("organization")?.stringValue }
+
+    /// `hostArchitectures` declared for the product (§8.1).
+    public var hostArchitectures: [String] {
+        (root.object("product")?.lookup("hostArchitectures")?.arrayValue ?? [])
+            .compactMap(\.stringValue)
+    }
+
+    public mutating func setDistributionState(_ state: String) {
+        setInProduct("state", .string(state))
+    }
+
+    public mutating func setProductTitle(_ title: String) { setInProduct("title", .string(title)) }
+    public mutating func setProductOrganization(_ organization: String) {
+        setInProduct("organization", .string(organization))
+    }
+
+    public mutating func setHostArchitectures(_ archs: [String]) {
+        setInProduct("hostArchitectures", .array(archs.map { .string($0) }))
+    }
+
+    public mutating func setMinOSVersion(_ version: String?) {
+        if let version, !version.isEmpty {
+            setInProject("minOSVersion", .string(version))
+        } else if var project = projectObject {
+            project.remove("minOSVersion")
+            root = root.setting("project", to: .object(project))
+        }
+    }
+
+    private mutating func setInProduct(_ key: String, _ value: HoneyJSONValue) {
+        guard var product = root.object("product") else { return }
+        product.set(key, value: value)
+        root = root.setting("product", to: .object(product))
+    }
+
     // MARK: Components
 
     public var components: [HoneyComponent] {
@@ -316,6 +361,65 @@ public struct HoneySchema: Equatable, Sendable {
 
     public mutating func appendScript(toComponent name: String, _ item: HoneyScriptItem) {
         appendToComponentArray(named: name, key: "scripts", value: item.value)
+    }
+
+    /// Sets a component's identifier/version in place, preserving
+    /// every other key of the component object.
+    public mutating func setComponentIdentity(_ name: String, identifier: String, version: String) {
+        mutateComponent(named: name) { object in
+            object.set("identifier", value: .string(identifier))
+            object.set("version", value: .string(version))
+        }
+    }
+
+    /// Rewrites one payload item's source mode and path (Relocate…),
+    /// keeping destination and any unknown keys.
+    public mutating func updatePayloadItem(toComponent name: String, destination: String,
+                                           mode: SourceMode, path: String) {
+        mutateComponentArray(named: name, key: "payloadItems") { values in
+            guard let index = values.firstIndex(where: {
+                $0.string("destination") == destination
+            }), var object = values[index].objectValue else { return }
+            object.set("sourceMode", value: .string(mode.rawValue))
+            object.set("path", value: .string(path))
+            values[index] = .object(object)
+        }
+    }
+
+    /// Drops one payload item from a component.
+    public mutating func removePayloadItem(toComponent name: String, destination: String) {
+        mutateComponentArray(named: name, key: "payloadItems") { values in
+            values.removeAll { $0.string("destination") == destination }
+        }
+    }
+
+    /// Drops one script from a component.
+    public mutating func removeScript(toComponent name: String, role: ScriptRole) {
+        mutateComponentArray(named: name, key: "scripts") { values in
+            values.removeAll { $0.string("role") == role.rawValue }
+        }
+    }
+
+    private mutating func mutateComponent(named name: String,
+                                          _ mutate: (inout JSONObject) -> Void) {
+        var values = root.array("components") ?? []
+        guard let index = values.firstIndex(where: { $0.string("name") == name }),
+              var object = values[index].objectValue else { return }
+        mutate(&object)
+        values[index] = .object(object)
+        root = root.setting("components", to: .array(values))
+    }
+
+    private mutating func mutateComponentArray(named name: String, key: String,
+                                               _ mutate: (inout [HoneyJSONValue]) -> Void) {
+        var values = root.array("components") ?? []
+        guard let index = values.firstIndex(where: { $0.string("name") == name }),
+              var object = values[index].objectValue else { return }
+        var array = object.lookup(key)?.arrayValue ?? []
+        mutate(&array)
+        object.set(key, value: .array(array))
+        values[index] = .object(object)
+        root = root.setting("components", to: .array(values))
     }
 
     /// Appends one entry to a component's raw JSON array, preserving
