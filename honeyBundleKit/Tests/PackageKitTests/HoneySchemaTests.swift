@@ -1,0 +1,223 @@
+import Foundation
+import Testing
+@testable import PackageKit
+
+/// WP1 fixture: unknown keys at every level, in a non-alphabetical
+/// order, so round-trip checks can prove both survive.
+private let fixtureJSON = #"""
+{
+  "futureFlag": true,
+  "formatVersion": 1,
+  "project": {
+    "name": "Example",
+    "signingHint": "Developer ID",
+    "identifier": "com.example.app",
+    "version": "1.0",
+    "kind": "distribution",
+    "minOSVersion": "13.0"
+  },
+  "product": {
+    "distribution": "Distribution.xml",
+    "customNote": "keep me",
+    "resources": "Resources"
+  },
+  "components": [
+    {
+      "name": "app",
+      "identifier": "com.example.app",
+      "version": "1.0",
+      "installLocation": "/",
+      "ownership": "recommended",
+      "payloadItems": [
+        {
+          "destination": "/Applications/Example.app",
+          "sourceMode": "relative",
+          "checksum": "deadbeef",
+          "path": "../artifacts/Example.app",
+          "owner": "root",
+          "group": "wheel",
+          "permissions": "0755"
+        }
+      ],
+      "scripts": [
+        { "role": "postinstall", "sourceMode": "bundled", "path": "Components/app/Scripts/postinstall" }
+      ],
+      "largePayload": false,
+      "customNote": "nested unknown"
+    }
+  ]
+}
+"""#
+
+@Suite("HoneyJSON — ordered codec")
+struct HoneyJSONTests {
+    @Test func parsesAndPreservesKeyOrder() throws {
+        let value = try HoneyJSON.parse(Data(#"{"z":1,"a":2,"m":3}"#.utf8))
+        let object = try #require(value.objectValue)
+        #expect(object.pairs.map(\.0) == ["z", "a", "m"])
+        #expect(value.int("a") == 2)
+    }
+
+    @Test func roundTripPreservesOrderAndUnknownKeys() throws {
+        let parsed = try HoneyJSON.parse(fixtureJSON)
+        let serialized = String(decoding: HoneyJSON.serialize(parsed), as: UTF8.self)
+        let reparsed = try HoneyJSON.parse(serialized)
+        #expect(reparsed == parsed)
+        // Spot-check relative order survived the trip.
+        let topOrder = ["futureFlag", "formatVersion", "project", "product", "components"]
+            .map { serialized.range(of: "\"\($0)\"")!.lowerBound }
+        #expect(topOrder == topOrder.sorted())
+        let projectOrder = ["name", "signingHint", "identifier", "kind"]
+            .map { serialized.range(of: "\"\($0)\"")!.lowerBound }
+        #expect(projectOrder == projectOrder.sorted())
+        #expect(serialized.contains("\"customNote\": \"keep me\""))
+        #expect(serialized.contains("\"checksum\": \"deadbeef\""))
+    }
+
+    @Test func parsesEscapesAndSurrogatePairs() throws {
+        let value = try HoneyJSON.parse(#"{"s":"a\nb\uD83D\uDE00\u0041"}"#)
+        #expect(value.string("s") == "a\nb\u{1F600}A")
+    }
+
+    @Test func rejectsTrailingContent() {
+        #expect(throws: HoneyJSONError.self) { _ = try HoneyJSON.parse(#"{} {}"#) }
+    }
+}
+
+@Suite("HoneySchema — WP1 model")
+struct HoneySchemaTests {
+    @Test func typedAccessorsReadKnownFields() throws {
+        let schema = try HoneySchema(text: fixtureJSON)
+        #expect(schema.projectName == "Example")
+        #expect(schema.identifier == "com.example.app")
+        #expect(schema.kind == .distribution)
+        #expect(schema.minOSVersion == "13.0")
+        #expect(schema.installLocation == "/")
+        #expect(schema.productDistribution == "Distribution.xml")
+        let component = try #require(schema.component(named: "app"))
+        #expect(component.ownership == .recommended)
+        #expect(component.payloadItems.first?.destination == "/Applications/Example.app")
+        #expect(component.scripts.first?.role == .postinstall)
+        #expect(schema.validate().isEmpty)
+    }
+
+    @Test func rejectsHigherFormatVersion() {
+        #expect(throws: HoneySchemaError.unsupportedVersion(2)) {
+            _ = try HoneySchema(text: #"{"formatVersion":2,"project":{}}"#)
+        }
+    }
+
+    @Test func missingFormatVersionThrows() {
+        #expect(throws: HoneySchemaError.missingFormatVersion) {
+            _ = try HoneySchema(text: #"{"project":{}}"#)
+        }
+    }
+
+    @Test func mutationPreservesUnknownKeysAndOrder() throws {
+        var schema = try HoneySchema(text: fixtureJSON)
+        schema.setVersion("2.0")
+        schema.setInstallLocation("/Applications")
+        let text = schema.text()
+        #expect(text.contains("\"version\": \"2.0\""))
+        #expect(text.contains("\"signingHint\": \"Developer ID\""))
+        #expect(text.contains("\"customNote\": \"nested unknown\""))
+        // name still precedes signingHint, as written in the fixture.
+        #expect(text.range(of: "\"name\"")!.lowerBound < text.range(of: "\"signingHint\"")!.lowerBound)
+        #expect(try HoneySchema(text: text).version == "2.0")
+    }
+
+    @Test func appendComponentAndItemsPreserveTree() throws {
+        var schema = try HoneySchema(text: fixtureJSON)
+        schema.appendPayloadItem(toComponent: "app",
+                                 HoneyPayloadItem(destination: "/Library/Example",
+                                                  sourceMode: .absolute,
+                                                  path: "/tmp/Example"))
+        let component = try #require(schema.component(named: "app"))
+        #expect(component.payloadItems.count == 2)
+        #expect(component.payloadItems.last?.path == "/tmp/Example")
+        #expect(schema.text().contains("\"checksum\": \"deadbeef\""))
+    }
+
+    @Test func newProjectFactoryKinds() {
+        let flat = HoneySchema.newProject(name: "Flat", identifier: "com.example.flat",
+                                          version: "1.0", kind: .flat)
+        #expect(flat.kind == .flat)
+        #expect(flat.installLocation == "/")
+        #expect(flat.productDistribution == nil)
+        #expect(flat.components.isEmpty)
+        #expect(flat.validate().isEmpty)
+
+        let distribution = HoneySchema.newProject(name: "Dist", identifier: "com.example.dist",
+                                                  version: "1.0", kind: .distribution,
+                                                  minOSVersion: "14.0")
+        #expect(distribution.kind == .distribution)
+        #expect(distribution.productDistribution == "Distribution.xml")
+        #expect(distribution.productResources == "Resources")
+        #expect(distribution.minOSVersion == "14.0")
+        #expect(distribution.validate().isEmpty)
+
+        // Both serialize and re-parse losslessly.
+        for schema in [flat, distribution] {
+            let reparsed = try! HoneySchema(text: schema.text())
+            #expect(reparsed == schema)
+        }
+    }
+}
+
+@Suite("PathModeResolver — WP1 path modes")
+struct PathModeResolverTests {
+    /// A temp project: <root>/artifacts/Example.app and <root>/Proj.honeypkg/
+    private func makeFixture() throws -> (root: URL, projectURL: URL) {
+        let root = FileManager.default.temporaryDirectory
+            .appending(path: "honeywp1-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let artifacts = root.appending(path: "artifacts/Example.app")
+        try FileManager.default.createDirectory(at: artifacts,
+                                                withIntermediateDirectories: true)
+        let project = root.appending(path: "Proj.honeypkg")
+        try FileManager.default.createDirectory(at: project.appending(path: "Components/app/Payload"),
+                                                withIntermediateDirectories: true)
+        return (root, project)
+    }
+
+    @Test func resolvesAllThreeModes() throws {
+        let (root, project) = try makeFixture()
+        let relative = PathModeResolver.resolve(mode: .relative, path: "../artifacts/Example.app",
+                                                projectURL: project)
+        #expect(relative.standardized.path == root.appending(path: "artifacts/Example.app").path)
+        let bundled = PathModeResolver.resolve(mode: .bundled,
+                                                path: "Components/app/Payload/Example.app",
+                                                projectURL: project)
+        #expect(bundled.path == project.appending(path: "Components/app/Payload/Example.app").path)
+        let absolute = PathModeResolver.resolve(mode: .absolute, path: "/tmp/Example.app",
+                                                projectURL: project)
+        #expect(absolute.path == "/tmp/Example.app")
+        #expect(PathModeResolver.isAbsolutePath("/tmp/x"))
+        #expect(!PathModeResolver.isAbsolutePath("../x"))
+    }
+
+    @Test func missingLinkDetectorFlagsBrokenEntries() throws {
+        let (_, project) = try makeFixture()
+        let checks = PathModeResolver.checkAll([
+            (.relative, "../artifacts/Example.app"),
+            (.relative, "../artifacts/Missing.app"),
+            (.absolute, "/nonexistent/Example.app"),
+            (.bundled, "Components/app/Payload"),
+        ], projectURL: project)
+        #expect(checks.map(\.isBroken) == [false, true, true, false])
+        #expect(checks[1].resolvedURL.path.hasSuffix("Missing.app"))
+    }
+
+    @Test func checkSchemaWalksComponents() throws {
+        let (_, project) = try makeFixture()
+        var schema = try HoneySchema(text: fixtureJSON)
+        schema.appendComponent(HoneyComponent(name: "missing",
+                                              identifier: "com.example.missing", version: "1.0"))
+        schema.appendPayloadItem(toComponent: "missing",
+                                 HoneyPayloadItem(destination: "/Applications/Missing.app",
+                                                  sourceMode: .absolute, path: "/nope/Missing.app"))
+        let checks = PathModeResolver.checkSchema(schema, projectURL: project)
+        #expect(checks.contains { $0.isBroken && $0.path == "/nope/Missing.app" })
+        // Fixture's relative payload item resolves against the parent.
+        #expect(checks.contains { $0.path == "../artifacts/Example.app" && !$0.isBroken })
+    }
+}

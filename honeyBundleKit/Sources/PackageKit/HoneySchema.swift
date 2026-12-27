@@ -1,0 +1,356 @@
+import Foundation
+
+/// What kind of `.pkg` a `.honeypkg` project builds (§4.2.1).
+/// Locked at creation; the two skeletons differ structurally.
+public enum ProjectKind: String, Sendable {
+    case flat
+    case distribution
+}
+
+/// Where a payload/script entry physically lives, persisted per entry
+/// (§4.3).
+public enum SourceMode: String, Sendable {
+    case bundled
+    case relative
+    case absolute
+}
+
+public enum Ownership: String, Sendable {
+    case recommended
+    case preserve
+    case preserveOther = "preserve-other"
+}
+
+public enum Compression: String, Sendable {
+    case legacy
+    case latest
+}
+
+public enum ScriptRole: String, Sendable {
+    case preinstall
+    case postinstall
+    case prerepair
+    case postrepair
+    case helper
+}
+
+public enum HoneySchemaError: LocalizedError, Equatable {
+    case unsupportedVersion(Int)
+    case missingFormatVersion
+    case invalid(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .unsupportedVersion(let version):
+            return "Unsupported schema formatVersion \(version) (this build accepts 1)."
+        case .missingFormatVersion:
+            return "schema.json is missing its formatVersion."
+        case .invalid(let message):
+            return "Invalid schema.json: \(message)"
+        }
+    }
+}
+
+/// One payload item of a component: a destination inside the package
+/// and the source entry that fills it.
+public struct HoneyPayloadItem: Equatable, Sendable {
+    public var destination: String
+    public var sourceMode: SourceMode
+    public var path: String
+    public var owner: String?
+    public var group: String?
+    public var permissions: String?
+
+    public init(destination: String, sourceMode: SourceMode, path: String,
+                owner: String? = nil, group: String? = nil, permissions: String? = nil) {
+        self.destination = destination
+        self.sourceMode = sourceMode
+        self.path = path
+        self.owner = owner
+        self.group = group
+        self.permissions = permissions
+    }
+
+    init?(value: HoneyJSONValue) {
+        guard let destination = value.string("destination"),
+              let mode = value.string("sourceMode"),
+              let sourceMode = SourceMode(rawValue: mode),
+              let path = value.string("path") else { return nil }
+        self.destination = destination
+        self.sourceMode = sourceMode
+        self.path = path
+        self.owner = value.string("owner")
+        self.group = value.string("group")
+        self.permissions = value.string("permissions")
+    }
+
+    var value: HoneyJSONValue {
+        var pairs: [(String, HoneyJSONValue)] = [
+            ("destination", .string(destination)),
+            ("sourceMode", .string(sourceMode.rawValue)),
+            ("path", .string(path)),
+        ]
+        if let owner { pairs.append(("owner", .string(owner))) }
+        if let group { pairs.append(("group", .string(group))) }
+        if let permissions { pairs.append(("permissions", .string(permissions))) }
+        return .object(JSONObject(pairs: pairs))
+    }
+}
+
+/// One script of a component: its role plus the source entry.
+public struct HoneyScriptItem: Equatable, Sendable {
+    public var role: ScriptRole
+    public var sourceMode: SourceMode
+    public var path: String
+
+    public init(role: ScriptRole, sourceMode: SourceMode, path: String) {
+        self.role = role
+        self.sourceMode = sourceMode
+        self.path = path
+    }
+
+    init?(value: HoneyJSONValue) {
+        guard let roleRaw = value.string("role"),
+              let role = ScriptRole(rawValue: roleRaw),
+              let mode = value.string("sourceMode"),
+              let sourceMode = SourceMode(rawValue: mode),
+              let path = value.string("path") else { return nil }
+        self.role = role
+        self.sourceMode = sourceMode
+        self.path = path
+    }
+
+    var value: HoneyJSONValue {
+        .object(JSONObject(pairs: [
+            ("role", .string(role.rawValue)),
+            ("sourceMode", .string(sourceMode.rawValue)),
+            ("path", .string(path)),
+        ]))
+    }
+}
+
+/// One installable component of a project (§4.2 sketch).
+public struct HoneyComponent: Equatable, Sendable {
+    public var name: String
+    public var identifier: String
+    public var version: String
+    public var installLocation: String
+    public var ownership: Ownership
+    public var compression: Compression?
+    public var minOSVersion: String?
+    public var largePayload: Bool
+    public var componentPlist: String?
+    public var payloadItems: [HoneyPayloadItem]
+    public var scripts: [HoneyScriptItem]
+
+    public init(name: String, identifier: String, version: String,
+                installLocation: String = "/", ownership: Ownership = .recommended,
+                compression: Compression? = nil, minOSVersion: String? = nil,
+                largePayload: Bool = false, componentPlist: String? = nil,
+                payloadItems: [HoneyPayloadItem] = [], scripts: [HoneyScriptItem] = []) {
+        self.name = name
+        self.identifier = identifier
+        self.version = version
+        self.installLocation = installLocation
+        self.ownership = ownership
+        self.compression = compression
+        self.minOSVersion = minOSVersion
+        self.largePayload = largePayload
+        self.componentPlist = componentPlist
+        self.payloadItems = payloadItems
+        self.scripts = scripts
+    }
+
+    init?(value: HoneyJSONValue) {
+        guard let name = value.string("name"),
+              let identifier = value.string("identifier"),
+              let version = value.string("version"),
+              let ownershipRaw = value.string("ownership"),
+              let ownership = Ownership(rawValue: ownershipRaw) else { return nil }
+        self.name = name
+        self.identifier = identifier
+        self.version = version
+        self.installLocation = value.string("installLocation") ?? "/"
+        self.ownership = ownership
+        self.compression = value.string("compression").flatMap(Compression.init(rawValue:))
+        self.minOSVersion = value.string("minOSVersion")
+        self.largePayload = value.bool("largePayload") ?? false
+        self.componentPlist = value.string("componentPlist")
+        self.payloadItems = (value.array("payloadItems") ?? [])
+            .compactMap(HoneyPayloadItem.init(value:))
+        self.scripts = (value.array("scripts") ?? [])
+            .compactMap(HoneyScriptItem.init(value:))
+    }
+
+    var value: HoneyJSONValue {
+        var pairs: [(String, HoneyJSONValue)] = [
+            ("name", .string(name)),
+            ("identifier", .string(identifier)),
+            ("version", .string(version)),
+            ("installLocation", .string(installLocation)),
+            ("ownership", .string(ownership.rawValue)),
+        ]
+        if let compression { pairs.append(("compression", .string(compression.rawValue))) }
+        if let minOSVersion { pairs.append(("minOSVersion", .string(minOSVersion))) }
+        pairs.append(("largePayload", .bool(largePayload)))
+        if let componentPlist { pairs.append(("componentPlist", .string(componentPlist))) }
+        pairs.append(("payloadItems", .array(payloadItems.map(\.value))))
+        pairs.append(("scripts", .array(scripts.map(\.value))))
+        return .object(JSONObject(pairs: pairs))
+    }
+}
+
+/// The `schema.json` brain of a `.honeypkg` (§4.2).
+///
+/// The ordered JSON tree is the source of truth; the typed accessors
+/// below are windows into it. Mutations go through `setting` so
+/// unknown keys and key order survive every save.
+public struct HoneySchema: Equatable, Sendable {
+    public var root: HoneyJSONValue
+
+    public init(data: Data) throws {
+        let parsed = try HoneyJSON.parse(data)
+        try Self.validateFormat(parsed)
+        root = parsed
+    }
+
+    public init(text: String) throws {
+        try self.init(data: Data(text.utf8))
+    }
+
+    private init(root: HoneyJSONValue) {
+        self.root = root
+    }
+
+    private static func validateFormat(_ value: HoneyJSONValue) throws {
+        guard let version = value.int("formatVersion") else {
+            throw HoneySchemaError.missingFormatVersion
+        }
+        if version > 1 { throw HoneySchemaError.unsupportedVersion(version) }
+        guard let object = value.objectValue else {
+            throw HoneySchemaError.invalid("root must be a JSON object")
+        }
+        _ = object
+    }
+
+    // MARK: New-project factory (§4.2.1)
+
+    /// Skeleton for a new project of the given kind. Distribution
+    /// projects get a `product` block; flat projects never do.
+    public static func newProject(name: String, identifier: String, version: String,
+                                  kind: ProjectKind, minOSVersion: String? = nil) -> HoneySchema {
+        var projectPairs: [(String, HoneyJSONValue)] = [
+            ("name", .string(name)),
+            ("identifier", .string(identifier)),
+            ("version", .string(version)),
+            ("kind", .string(kind.rawValue)),
+            ("installLocation", .string("/")),
+        ]
+        if let minOSVersion { projectPairs.append(("minOSVersion", .string(minOSVersion))) }
+        var rootPairs: [(String, HoneyJSONValue)] = [
+            ("formatVersion", .integer(1)),
+            ("project", .object(JSONObject(pairs: projectPairs))),
+        ]
+        if kind == .distribution {
+            rootPairs.append(("product", .object(JSONObject(pairs: [
+                ("distribution", .string("Distribution.xml")),
+                ("resources", .string("Resources")),
+            ]))))
+        }
+        rootPairs.append(("components", .array([])))
+        return HoneySchema(root: .object(JSONObject(pairs: rootPairs)))
+    }
+
+    // MARK: Project accessors
+
+    public var projectName: String? { projectObject?.lookup("name")?.stringValue }
+    public var identifier: String? { projectObject?.lookup("identifier")?.stringValue }
+    public var version: String? { projectObject?.lookup("version")?.stringValue }
+    public var minOSVersion: String? { projectObject?.lookup("minOSVersion")?.stringValue }
+
+    /// Per-project default install location (§8.2); "/" when unset.
+    public var installLocation: String { projectObject?.lookup("installLocation")?.stringValue ?? "/" }
+
+    public var kind: ProjectKind? {
+        projectObject?.lookup("kind")?.stringValue.flatMap(ProjectKind.init(rawValue:))
+    }
+
+    private var projectObject: JSONObject? { root.object("project") }
+
+    public mutating func setProjectName(_ name: String) { setInProject("name", .string(name)) }
+    public mutating func setIdentifier(_ identifier: String) { setInProject("identifier", .string(identifier)) }
+    public mutating func setVersion(_ version: String) { setInProject("version", .string(version)) }
+    public mutating func setInstallLocation(_ location: String) { setInProject("installLocation", .string(location)) }
+
+    private mutating func setInProject(_ key: String, _ value: HoneyJSONValue) {
+        guard var project = projectObject else { return }
+        project.set(key, value: value)
+        root = root.setting("project", to: .object(project))
+    }
+
+    // MARK: Product accessors (distribution projects only)
+
+    public var productDistribution: String? { root.object("product")?.lookup("distribution")?.stringValue }
+    public var productResources: String? { root.object("product")?.lookup("resources")?.stringValue }
+    public var productRequirements: String? { root.object("product")?.lookup("requirements")?.stringValue }
+
+    // MARK: Components
+
+    public var components: [HoneyComponent] {
+        (root.array("components") ?? []).compactMap(HoneyComponent.init(value:))
+    }
+
+    public func component(named name: String) -> HoneyComponent? {
+        components.first { $0.name == name }
+    }
+
+    public mutating func appendComponent(_ component: HoneyComponent) {
+        var array = root.array("components") ?? []
+        array.append(component.value)
+        root = root.setting("components", to: .array(array))
+    }
+
+    public mutating func appendPayloadItem(toComponent name: String, _ item: HoneyPayloadItem) {
+        appendToComponentArray(named: name, key: "payloadItems", value: item.value)
+    }
+
+    public mutating func appendScript(toComponent name: String, _ item: HoneyScriptItem) {
+        appendToComponentArray(named: name, key: "scripts", value: item.value)
+    }
+
+    /// Appends one entry to a component's raw JSON array, preserving
+    /// the component object and existing entries verbatim — unknown
+    /// keys survive, unlike a typed-model round-trip.
+    private mutating func appendToComponentArray(named name: String, key: String,
+                                                 value: HoneyJSONValue) {
+        var values = root.array("components") ?? []
+        guard let index = values.firstIndex(where: { $0.string("name") == name }),
+              var object = values[index].objectValue else { return }
+        var array = object.lookup(key)?.arrayValue ?? []
+        array.append(value)
+        object.set(key, value: .array(array))
+        values[index] = .object(object)
+        root = root.setting("components", to: .array(values))
+    }
+
+    // MARK: Validation / serialization
+
+    /// Human-readable problems with the schema (empty when sound).
+    /// Covers shape only; path existence is `PathModeResolver`'s job.
+    public func validate() -> [String] {
+        var issues: [String] = []
+        if (projectName ?? "").isEmpty { issues.append("project.name is missing or empty") }
+        if (identifier ?? "").isEmpty { issues.append("project.identifier is missing or empty") }
+        if kind == nil { issues.append("project.kind must be \"flat\" or \"distribution\"") }
+        for component in components {
+            if component.name.isEmpty { issues.append("a component is missing its name") }
+            for item in component.payloadItems where item.destination.isEmpty || item.path.isEmpty {
+                issues.append("component \(component.name) has a payload item missing destination or path")
+            }
+        }
+        return issues
+    }
+
+    public func data() -> Data { HoneyJSON.serialize(root) }
+    public func text() -> String { String(decoding: data(), as: UTF8.self) }
+}
