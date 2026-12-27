@@ -29,6 +29,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 - `EntryExporter.export` creates the destination directory before extracting: preview and open staging handed it a fresh temp folder that didn't exist yet, and bsdtar's `-C` failed with "could not chdir"
+- Quick Actions now prompt for the password up front: "Extract Here" / "Extract per settings" and "Extract to…" arm the password retry, await the encryption scan, and show the password prompt before starting — instead of starting extraction with `autoStart` before the scan landed and only discovering encryption on a failed first run (the `.preparing` phase also broke the old synchronous `.running` guard, so the window never opened)
+- The password prompt and the extraction window now stay on top of other windows (floating window level) instead of slipping behind the welcome or explorer window while waiting for input
 - Extraction progress no longer starts with a bare spinner: the session lists each archive once into a shared cache (feeding the encryption scan, the disk check, and per-job progress totals instead of re-listing up to three times), shows a distinct "Preparing…" state before the first child starts and a "Moving into place…" state during the staged move, and the elapsed clock starts when the first child actually runs rather than during pre-flight
 
 ### Changed

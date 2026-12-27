@@ -168,25 +168,51 @@ final class QuickActionJobRouter {
 
     // §1.6: "Extract Here" batch-extracts into the destination resolved from
     // the §1.5 settings (location + layout), which the session seeds itself.
+    // No autoStart: an encrypted archive must be prompted up front — the
+    // session's async encryption scan cannot finish before init returns,
+    // and a failed first run with no password is the only fallback.
     private func extractHere(files: [URL], transient: Bool) {
         // Latch synchronously while the job is still within the cold window.
         if transient && wasColdLaunched { ownsQuickLaunch = true }
-        let session = ExtractSession(archives: files,
-                                     autoStart: true,
-                                     autoResolveFolderCollisions: true)
-        // Nothing left to do (defensive — collisions now renumber
-        // silently): stay put instead of opening a window for a job that
-        // never started.
-        guard session.phase == .running else { return }
+        // Claim the no-terminate flag synchronously: a cold launch may
+        // have closed the welcome window above, and AppKit's "last window
+        // closed → terminate" heuristic would kill the app before the
+        // password prompt or the extraction window ever appears.
         hasActiveSession = true
-        ExtractWindowManager.shared.open(session: session, title: "Extracting")
-        // §1.7: auto-quit only when honeyBundle was cold-launched to perform a
-        // transient job AND the user has no explore windows of their own.
-        // Re-checked at finish time so a window opened mid-extract counts.
-        session.onFinished = { _ in
-            self.hasActiveSession = false
-            if transient && self.ownsQuickLaunch && !self.hasBlockingWindows {
-                self.terminateSoon()
+        let session = ExtractSession(archives: files,
+                                     autoResolveFolderCollisions: true)
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            // A wrong password drops the run back to .configuring; the
+            // session calls this hook so we can prompt and restart it.
+            self.armPasswordRetry(on: session)
+            if await session.archivesEncrypted() {
+                guard let password = self.promptForExtractPassword() else {
+                    self.hasActiveSession = false
+                    if self.ownsQuickLaunch { NSApp.terminate(nil) }
+                    return
+                }
+                session.password = password
+            }
+            session.start()
+            // Nothing to do (defensive — collisions now renumber silently):
+            // don't leave the app hanging after a cold launch.
+            guard session.phase == .preparing || session.phase == .running else {
+                self.hasActiveSession = false
+                if self.ownsQuickLaunch { NSApp.terminate(nil) }
+                return
+            }
+            ExtractWindowManager.shared.open(session: session,
+                                             title: "Extracting")
+            // §1.7: auto-quit only when honeyBundle was cold-launched to
+            // perform a transient job AND the user has no explore windows
+            // of their own. Re-checked at finish time so a window opened
+            // mid-extract counts.
+            session.onFinished = { _ in
+                self.hasActiveSession = false
+                if transient && self.ownsQuickLaunch && !self.hasBlockingWindows {
+                    self.terminateSoon()
+                }
             }
         }
     }
@@ -216,18 +242,30 @@ final class QuickActionJobRouter {
         session.existingFileMode = .ask
         session.autoResolveFolderCollisions = true
         session.password = ""
-        if session.needsPassword {
-            guard let password = promptForExtractPassword() else { return }
-            session.password = password
-        }
-        session.start()
-
-        guard session.phase == .running else { return }
+        // The encryption scan is async, so `needsPassword` is still false
+        // here; ask directly and prompt up front instead of letting the
+        // first run fail with no password.
         hasActiveSession = true
-        ExtractWindowManager.shared.open(session: session,
-                                         title: "Extracting")
-        session.onFinished = { _ in
-            self.hasActiveSession = false
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.armPasswordRetry(on: session)
+            if await session.archivesEncrypted() {
+                guard let password = self.promptForExtractPassword() else {
+                    self.hasActiveSession = false
+                    return
+                }
+                session.password = password
+            }
+            session.start()
+            guard session.phase == .preparing || session.phase == .running else {
+                self.hasActiveSession = false
+                return
+            }
+            ExtractWindowManager.shared.open(session: session,
+                                             title: "Extracting")
+            session.onFinished = { _ in
+                self.hasActiveSession = false
+            }
         }
     }
 
@@ -266,7 +304,7 @@ final class QuickActionJobRouter {
             session.start()
             // Nothing to do (defensive — collisions now renumber silently):
             // don't leave the app hanging after a cold launch.
-            guard session.phase == .running else {
+            guard session.phase == .preparing || session.phase == .running else {
                 self.hasActiveSession = false
                 if self.ownsQuickLaunch { NSApp.terminate(nil) }
                 return
@@ -316,6 +354,9 @@ final class QuickActionJobRouter {
         alert.messageText = "Password required"
         alert.informativeText = "Enter the archive password to continue."
         alert.alertStyle = .informational
+        // Keep the prompt above other windows (e.g. the welcome or
+        // explorer window) while it waits for input.
+        alert.window.level = .floating
         let passwordField = NSSecureTextField(frame: NSRect(x: 0, y: 0,
                                                            width: 240, height: 24))
         alert.accessoryView = passwordField

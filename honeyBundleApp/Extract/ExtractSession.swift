@@ -747,6 +747,8 @@ final class ExtractWindowManager {
         newWindow.title = title
         newWindow.isReleasedWhenClosed = false
         newWindow.identifier = NSUserInterfaceItemIdentifier("honeybundle.extract")
+        // Stay above other windows for the duration of the job.
+        newWindow.level = .floating
         newWindow.center()
 
         let delegate = ExtractWindowCloseDelegate { [weak self, weak session] in
