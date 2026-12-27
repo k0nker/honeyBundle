@@ -8,10 +8,13 @@ import Foundation
 public enum SymlinkPolicy: String, Sendable, CaseIterable, Codable {
     /// Leave the link out of the archive entirely.
     case remove
-    /// Store an empty placeholder file named after the link with the
-    /// `retainedFileSuffix` appended, so the archive records that the
-    /// link existed without following it.
+    /// Store a placeholder text file named after the link with the
+    /// `retainedFileSuffix` appended, recording the destination the
+    /// link pointed at, without following it.
     case retainAsFile
+    /// Store the link itself, so the archive holds a symbolic link
+    /// with the same destination string as the source.
+    case keepAsSymlink
     /// Resolve the link and store the real file or folder contents.
     case pullIn
 
@@ -19,6 +22,7 @@ public enum SymlinkPolicy: String, Sendable, CaseIterable, Codable {
         switch self {
         case .remove: return "Remove"
         case .retainAsFile: return "Retain as standard file"
+        case .keepAsSymlink: return "Keep as symlink"
         case .pullIn: return "Pull in as real file or folder"
         }
     }
@@ -78,9 +82,9 @@ public struct SymlinkScanResult: Sendable {
 
     /// `fileCount` adjusted for what the archive will actually hold
     /// under `policies`: broken links and `.remove` links drop out,
-    /// `.retainAsFile` keeps one entry per link, and `.pullIn`
-    /// directory links expand to the target's contents. Pass the
-    /// policies handed to the writer; `nil` keeps the raw count.
+    /// `.retainAsFile` and `.keepAsSymlink` keep one entry per link,
+    /// and `.pullIn` directory links expand to the target's contents.
+    /// Pass the policies handed to the writer; `nil` keeps the raw count.
     public func archivedFileCount(policies: [String: SymlinkPolicy]?,
                                   defaultPolicy: SymlinkPolicy = .retainAsFile)
         -> Int {
@@ -297,9 +301,10 @@ public enum SymlinkScanner {
     /// under the given policies. Broken links drop out only when a
     /// policy dictionary is present (staging drops them; the no-policy
     /// fast path leaves the raw count alone). `.remove` subtracts one,
-    /// `.retainAsFile` keeps the link's single entry, and `.pullIn`
-    /// directory links replace their single entry with the target's
-    /// non-directory entries, counted once per distinct target.
+    /// `.retainAsFile` and `.keepAsSymlink` keep the link's single
+    /// entry, and `.pullIn` directory links replace their single
+    /// entry with the target's non-directory entries, counted once
+    /// per distinct target.
     public static func archivedFileCount(fileCount: Int,
                                          symlinks: [DiscoveredSymlink],
                                          policies: [String: SymlinkPolicy]?,
@@ -316,7 +321,7 @@ public enum SymlinkScanner {
             switch policy {
             case .remove:
                 count -= 1
-            case .retainAsFile:
+            case .retainAsFile, .keepAsSymlink:
                 break
             case .pullIn:
                 guard link.resolvesToDirectory else { break }
@@ -366,7 +371,7 @@ public enum SymlinkScanner {
                 switch policy {
                 case .remove:
                     break
-                case .retainAsFile:
+                case .retainAsFile, .keepAsSymlink:
                     count += 1
                 case .pullIn:
                     if link.resolvesToDirectory {
@@ -613,11 +618,13 @@ public enum SymlinkScanner {
 
 /// Copies a source tree into staging while honoring per-symlink policies:
 /// broken links are skipped, `.remove` links are left out, `.retainAsFile`
-/// links become empty `<name>_symlink` placeholder files, and `.pullIn`
-/// links are replaced by the real file or folder contents. A pulled-in
-/// directory is descended once per copy run; a link whose target was
-/// already pulled in (a cycle, or a second link into the same folder)
-/// is skipped.
+/// links become `<name>_symlink` text placeholder files recording the
+/// link's destination, `.keepAsSymlink` links are recreated as real
+/// symlinks with the same destination string, and `.pullIn` links are
+/// replaced by the real file or folder contents. A pulled-in directory
+/// is descended once per copy run; a link whose target was already
+/// pulled in (a cycle, or a second link into the same folder) is
+/// skipped.
 enum StagingCopy {
 
     static func copy(source: URL,
@@ -687,10 +694,22 @@ enum StagingCopy {
                     source.lastPathComponent + SymlinkPolicy.retainedFileSuffix)
             try fileManager.createDirectory(at: placeholder.deletingLastPathComponent(),
                                             withIntermediateDirectories: true)
-            guard fileManager.createFile(atPath: placeholder.path, contents: nil) else {
+            let note = "This was a symbolic link to: \(destinationString)\n"
+            guard fileManager.createFile(atPath: placeholder.path,
+                                         contents: Data(note.utf8)) else {
                 throw ArchiveWriteError.failed(
                     "could not create the placeholder for the symlink "
                     + "'\(source.lastPathComponent)'.")
+            }
+        case .keepAsSymlink:
+            try fileManager.createDirectory(at: destination.deletingLastPathComponent(),
+                                            withIntermediateDirectories: true)
+            if fileManager.fileExists(atPath: destination.path) {
+                try fileManager.removeItem(at: destination)
+            }
+            guard symlink(destinationString, destination.path) == 0 else {
+                throw ArchiveWriteError.failed(
+                    "could not keep the symlink '\(source.lastPathComponent)'.")
             }
         case .pullIn:
             let isDirectory = isDirectoryURL(targetURL)

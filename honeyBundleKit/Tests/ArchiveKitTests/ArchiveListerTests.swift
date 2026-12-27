@@ -16,6 +16,21 @@ struct ArchiveFormatTests {
         }
     }
 
+    @Test func supportsStoredSymlinks() {
+        // Every container format keeps links natively; the six
+        // single-entry stream formats dereference.
+        let streams: [ArchiveFormat] = [.gzip, .bzip2, .xz, .zstd, .lzma, .brotli]
+        for stream in streams {
+            #expect(stream.supportsStoredSymlinks == false,
+                    "unexpectedly supported: \(stream.rawValue)")
+        }
+        for format in ArchiveFormat.allCases
+        where !streams.contains(format) {
+            #expect(format.supportsStoredSymlinks,
+                    "unexpectedly unsupported: \(format.rawValue)")
+        }
+    }
+
     @Test func extensionDetection() {
         #expect(ArchiveFormat.format(forFileName: "a.7z") == .sevenZip)
         #expect(ArchiveFormat.format(forFileName: "a.zip") == .zip)

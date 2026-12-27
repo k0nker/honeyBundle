@@ -1087,6 +1087,7 @@ final class WelcomeModel: ObservableObject {
         createCancel.reset()
         createRunPhase = .scanning
         let cancelFlag = createCancel
+        let runFormat = run.format
         let sources = run.mutations.compactMap { mutation -> URL? in
             if case .add(let sourceURL, _) = mutation { return sourceURL }
             return nil
@@ -1110,7 +1111,8 @@ final class WelcomeModel: ObservableObject {
                                         totalFiles: scan?.fileCount ?? 0)
                     return
                 }
-                self.symlinkReview = SymlinkReviewModel(scan: scan)
+                self.symlinkReview = SymlinkReviewModel(scan: scan,
+                                                          format: runFormat)
                 self.createRunPhase = .symlinkReview
             }
         }

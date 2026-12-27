@@ -475,9 +475,14 @@ final class QuickActionJobRouter {
             }
             var symlinkPolicies: [String: SymlinkPolicy]?
             if let scan, !scan.liveSymlinks.isEmpty {
-                let autoPolicy = SymlinkPolicy(
+                var autoPolicy = SymlinkPolicy(
                     rawValue: HoneyBundleSettings().quickArchiveSymlinkPolicy)
                     ?? .retainAsFile
+                // A stored `.keepAsSymlink` for a stream format (picker
+                // now gates it) would keep links the writer dereferences.
+                if autoPolicy == .keepAsSymlink && !format.supportsStoredSymlinks {
+                    autoPolicy = .retainAsFile
+                }
                 var stamped: [String: SymlinkPolicy] = [:]
                 for link in scan.liveSymlinks {
                     stamped[link.path] = autoPolicy

@@ -139,6 +139,19 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
         }
     }
 
+    /// True when the format's writer stores symlinks natively, so the
+    /// `.keepAsSymlink` policy makes sense for it. Every container
+    /// format qualifies: 7zz takes `-snl`, ditto, bsdtar, `aa`,
+    /// xorriso, and mksquashfs all store links verbatim. The stream
+    /// formats are single-entry and their compressors follow the link
+    /// instead, so a stored link would come out as the target's bytes.
+    public var supportsStoredSymlinks: Bool {
+        switch self {
+        case .gzip, .bzip2, .xz, .zstd, .lzma, .brotli: return false
+        default: return true
+        }
+    }
+
     /// Extensions (lowercase, without dot) commonly used for this format.
     public var fileExtensions: [String] {
         switch self {

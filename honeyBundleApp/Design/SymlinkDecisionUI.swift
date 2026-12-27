@@ -11,6 +11,9 @@ import ToolRegistry
 final class SymlinkReviewModel: Identifiable {
     let id = UUID()
     let scan: SymlinkScanResult
+    /// The format the create or save will write, used to gate the
+    /// policies the sheet offers.
+    let format: ArchiveFormat
 
     /// Per-link decisions, keyed by the link's absolute source path.
     /// Only live links appear here — broken ones are always skipped.
@@ -18,13 +21,22 @@ final class SymlinkReviewModel: Identifiable {
     var useSameForAll = false
     var samePolicy: SymlinkPolicy = .retainAsFile
 
-    init(scan: SymlinkScanResult) {
+    init(scan: SymlinkScanResult, format: ArchiveFormat) {
         self.scan = scan
+        self.format = format
         var initial: [String: SymlinkPolicy] = [:]
         for link in scan.liveSymlinks {
             initial[link.path] = .retainAsFile
         }
         self.policies = initial
+    }
+
+    /// Policies offered for this format: `.keepAsSymlink` only when
+    /// the writer stores links natively.
+    var availablePolicies: [SymlinkPolicy] {
+        SymlinkPolicy.allCases.filter {
+            $0 != .keepAsSymlink || format.supportsStoredSymlinks
+        }
     }
 
     /// Binding for one row: follows `samePolicy` while the
@@ -105,7 +117,7 @@ struct SymlinkDecisionSheet: View {
                     .toggleStyle(.checkbox)
                 if review.useSameForAll {
                     Picker("", selection: $review.samePolicy) {
-                        ForEach(SymlinkPolicy.allCases, id: \.rawValue) { policy in
+                        ForEach(review.availablePolicies, id: \.rawValue) { policy in
                             Text(policy.displayName).tag(policy)
                         }
                     }
@@ -143,7 +155,7 @@ struct SymlinkDecisionSheet: View {
                 .truncationMode(.middle)
             Spacer()
             Picker("", selection: review.policyBinding(for: link)) {
-                ForEach(SymlinkPolicy.allCases, id: \.rawValue) { policy in
+                ForEach(review.availablePolicies, id: \.rawValue) { policy in
                     Text(policy.displayName).tag(policy)
                 }
             }

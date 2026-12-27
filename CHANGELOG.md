@@ -15,6 +15,14 @@ H3 Headings in order of appearance must be:
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased]
+
+### Added
+- "Keep as symlink" as a fourth symlink decision: the decision sheet, Quick Archive settings, and Quick Create keep the link exactly as it was (target string preserved verbatim) instead of removing it, retaining it as a placeholder, or pulling in its contents. `ArchiveFormat.supportsStoredSymlinks` gates the option to container formats — 7z, wim, zip, the tar family, cpio, aar, iso, and squashfs store links natively — while the six single-entry stream formats (`.gzip`, `.bzip2`, `.xz`, `.zstd`, `.lzma`, `.brotli`) hide it since their writers dereference
+
+### Changed
+- The "Retain as standard file" placeholder is now a text file recording where the link pointed ("This was a symbolic link to: <destination>") instead of an empty `<name>_symlink` file, so the destination survives as readable text
+
 ## [1.1.5] - 2026-12-27
 
 ### Added

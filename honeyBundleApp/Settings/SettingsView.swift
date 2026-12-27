@@ -755,6 +755,14 @@ struct QuickArchiveSettingsPane: View {
             .first { $0.rawValue == model.quickArchiveFormatRaw } ?? .zip
     }
 
+    /// Policies offered for the chosen format: `.keepAsSymlink`
+    /// only when the writer stores links natively.
+    private var symlinkPolicies: [SymlinkPolicy] {
+        SymlinkPolicy.allCases.filter {
+            $0 != .keepAsSymlink || format.supportsStoredSymlinks
+        }
+    }
+
     var body: some View {
         SettingsPaneScaffold(onReset: {
             model.quickArchiveFormatRaw = ArchiveFormat.zip.rawValue
@@ -803,7 +811,7 @@ struct QuickArchiveSettingsPane: View {
 
                 SettingsRow(label: "Symlinks") {
                     Picker("", selection: $model.quickArchiveSymlinkPolicy) {
-                        ForEach(SymlinkPolicy.allCases, id: \.rawValue) { policy in
+                        ForEach(symlinkPolicies, id: \.rawValue) { policy in
                             Text(policy.displayName).tag(policy.rawValue)
                         }
                     }

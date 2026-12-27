@@ -217,6 +217,7 @@ struct SymlinkHandlingTests {
         #expect(result.fileCount == 2)
         let linkPath = dir.appendingPathComponent("dirlink").path
         #expect(result.archivedFileCount(policies: [linkPath: .retainAsFile]) == 2)
+        #expect(result.archivedFileCount(policies: [linkPath: .keepAsSymlink]) == 2)
         #expect(result.archivedFileCount(policies: [linkPath: .pullIn]) == 4)
         #expect(result.archivedFileCount(policies: [linkPath: .remove]) == 1)
     }
@@ -341,6 +342,8 @@ struct SymlinkHandlingTests {
                                   withDestinationURL: dir.appendingPathComponent("real.txt"))
         try fm.createSymbolicLink(at: dir.appendingPathComponent("pulldir"),
                                   withDestinationURL: dir.appendingPathComponent("realdir"))
+        try fm.createSymbolicLink(at: dir.appendingPathComponent("preserved"),
+                                  withDestinationURL: dir.appendingPathComponent("real.txt"))
         try fm.createSymbolicLink(at: dir.appendingPathComponent("broken"),
                                   withDestinationURL: dir.appendingPathComponent("missing.txt"))
 
@@ -359,6 +362,7 @@ struct SymlinkHandlingTests {
                                  dir.appendingPathComponent("drop").path: .remove,
                                  dir.appendingPathComponent("pullfile").path: .pullIn,
                                  dir.appendingPathComponent("pulldir").path: .pullIn,
+                                 dir.appendingPathComponent("preserved").path: .keepAsSymlink,
                              ],
                              visited: &visited)
 
@@ -368,16 +372,22 @@ struct SymlinkHandlingTests {
         #expect(!names.contains("keep"))
         #expect(!names.contains("drop"))
         #expect(!names.contains("broken"))
-        // The placeholder is an empty file.
-        let size = try fm.attributesOfItem(atPath:
-            staging.appendingPathComponent("keep_symlink").path)[.size] as? Int
-        #expect(size == 0)
+        // The placeholder records where the link used to point.
+        let placeholder = try String(contentsOf:
+            staging.appendingPathComponent("keep_symlink"), encoding: .utf8)
+        #expect(placeholder == "This was a symbolic link to: \(dir.appendingPathComponent("real.txt").path)\n")
         // Pulled-in file carries the real contents under the link's name.
         #expect(try String(contentsOf: staging.appendingPathComponent("pullfile"),
                            encoding: .utf8) == "real file")
         // Pulled-in directory carries the real tree.
         #expect(try String(contentsOf: staging.appendingPathComponent("pulldir/nested.txt"),
                            encoding: .utf8) == "nested")
+        // Kept link is a real symlink to the same destination.
+        let kept = staging.appendingPathComponent("preserved")
+        let keptAttrs = try fm.attributesOfItem(atPath: kept.path)
+        #expect((keptAttrs[.type] as? String) == FileAttributeType.typeSymbolicLink.rawValue)
+        #expect(try fm.destinationOfSymbolicLink(atPath: kept.path)
+                == dir.appendingPathComponent("real.txt").path)
     }
 
     // MARK: - Argument building

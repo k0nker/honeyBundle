@@ -1404,7 +1404,7 @@ final class ExploreModel {
     /// Returns the resolved policies, or nil when the user cancels.
     private func promptForSymlinkDecisions(_ scan: SymlinkScanResult)
         async -> [String: SymlinkPolicy]? {
-        symlinkReview = SymlinkReviewModel(scan: scan)
+        symlinkReview = SymlinkReviewModel(scan: scan, format: selectedFormat)
         return await withCheckedContinuation { continuation in
             symlinkDecision = continuation
         }
