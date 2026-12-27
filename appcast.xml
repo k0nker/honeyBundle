@@ -2,6 +2,26 @@
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
     <channel>
         <item>
+            <title>Version 1.1.6-beta.01</title>
+            <link>https://github.com/k0nker/honeybundle/releases/tag/v1.1.6-beta.01</link>
+            <sparkle:version>34</sparkle:version>
+            <sparkle:shortVersionString>1.1.6-beta.01</sparkle:shortVersionString>
+            <sparkle:channel>beta</sparkle:channel>
+            <description><![CDATA[
+        <h2>What's New in v1.1.6-beta.01</h2>
+        <h3>Added</h3>
+        <ul>
+            <li>"Keep as symlink" as a fourth symlink decision: the decision sheet, Quick Archive settings, and Quick Create keep the link exactly as it was (target string preserved verbatim) instead of removing it, retaining it as a placeholder, or pulling in its contents. `ArchiveFormat.supportsStoredSymlinks` gates the option to container formats — 7z, wim, zip, the tar family, cpio, aar, iso, and squashfs store links natively — while the six single-entry stream formats (`.gzip`, `.bzip2`, `.xz`, `.zstd`, `.lzma`, `.brotli`) hide it since their writers dereference</li>
+        </ul>
+        <h3>Changed</h3>
+        <ul>
+            <li>The "Retain as standard file" placeholder is now a text file recording where the link pointed ("This was a symbolic link to: <destination>") instead of an empty `<name>_symlink` file, so the destination survives as readable text</li>
+        </ul>
+    ]]></description>
+            <pubDate>Sun, 27 Dec 2026 10:31:36 +0000</pubDate>
+            <enclosure url="https://github.com/k0nker/honeybundle/releases/download/v1.1.6-beta.01/honeyBundle-1.1.6-beta.01.dmg" sparkle:version="34" sparkle:shortVersionString="1.1.6-beta.01" sparkle:edSignature="U3YwGwZWmCBy84sLvD1eahjpGEDnkiz75efzmCXKaaiu5lL3xP8yitGZ/xkgL3cvJ3SS32mYsM+igPJt0FGMBg==" length="10921984" type="application/octet-stream" />
+        </item>
+        <item>
             <title>Version 1.1.5</title>
             <link>https://github.com/k0nker/honeybundle/releases/tag/v1.1.5</link>
             <sparkle:version>33</sparkle:version>
