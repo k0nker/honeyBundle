@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 import ArchiveKit
+import PackageKit
 import ToolRegistry
 import SharedSettings
 
@@ -946,13 +947,22 @@ final class WelcomeModel: ObservableObject {
         reportStatus("Opening \(url.lastPathComponent) — the project editor arrives in Milestone 5.")
     }
 
+    /// §4.2.1: type first, location second. Both entry points (the
+    /// Welcome button and the Packages menu) drive this one flow.
     func newPackageProject() {
+        guard let kind = PackageProjectFlow.askKind() else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "NewProject.honeypkg"
-        panel.message = "Choose where to create the new package project."
+        panel.message = "Choose where to create the new \(kind.rawValue) package project."
         panel.prompt = "Create"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        reportStatus("Creating \(url.lastPathComponent) — package project creation arrives in Milestone 5.")
+        let name = url.deletingPathExtension().lastPathComponent
+        do {
+            _ = try HoneyProjectCreator.create(at: url, name: name, kind: kind)
+            reportStatus("Created \(url.lastPathComponent) (\(kind.rawValue) project).")
+        } catch {
+            reportStatus("Could not create \(url.lastPathComponent): \(error.localizedDescription)")
+        }
     }
 
     func explorePackage() {
@@ -966,7 +976,12 @@ final class WelcomeModel: ObservableObject {
                 prompt: "Choose a package to clone into a project.") else { return }
         // §1.9: cloning always asks where the .honeypkg project folder is stored.
         guard let destination = PackageProjectFlow.askCloneDestination(for: pkg) else { return }
-        reportStatus("Cloning \(pkg.lastPathComponent) into \(destination.path) — package cloning arrives in Milestone 5.")
+        do {
+            _ = try HoneyProjectCloner.clone(pkgURL: pkg, to: destination)
+            reportStatus("Cloned \(pkg.lastPathComponent) into \(destination.lastPathComponent).")
+        } catch {
+            reportStatus("Could not clone \(pkg.lastPathComponent): \(error.localizedDescription)")
+        }
     }
 
     /// Prefilled save-panel name for the staged selection: a single
