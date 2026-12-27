@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import ArchiveKit
 import PackageKit
 
 /// Drives the package window (honeypkg-window-plan.md). One model, two modes:
@@ -408,6 +409,154 @@ final class PkgDocumentModel {
         updateSchema { schema in
             schema.updatePayloadItem(toComponent: component.name, destination: destination,
                                      mode: .absolute, path: fileURL.path)
+        }
+    }
+
+    // MARK: - Build (WP4)
+
+    /// Chronological activity log of the current/last build run (§3).
+    private(set) var buildLog: [BuildLogEntry] = []
+    private(set) var isBuilding = false
+    private(set) var lastBuildSummary: HoneyBuilder.BuildSummary?
+    /// Signing/notarization settings for the next build; the Signing
+    /// pane (WP5) owns the picker, the Build card only consumes them.
+    var buildOptions = BuildOptions()
+
+    @ObservationIgnored private var buildCancelBox = BuildCancelBox()
+    @ObservationIgnored private var buildTask: Task<Void, Never>?
+
+    private final class BuildCancelBox: @unchecked Sendable {
+        var cancelled = false
+    }
+
+    private func appendBuildLog(_ entry: BuildLogEntry) {
+        // A step's outcome replaces its own `.running` entry rather
+        // than doubling the row.
+        if let index = buildLog.lastIndex(where: {
+            $0.title == entry.title && $0.status == .running
+        }) {
+            buildLog[index] = entry
+        } else {
+            buildLog.append(entry)
+        }
+    }
+
+    func cancelBuild() {
+        buildCancelBox.cancelled = true
+    }
+
+    private func pickBuildOutput(extension ext: String,
+                                 message: String, prompt: String) -> URL? {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(displayName).\(ext)"
+        panel.message = message
+        panel.prompt = prompt
+        guard panel.runModal() == .OK else { return nil }
+        return panel.url
+    }
+
+    private func beginBuild(
+        _ body: @escaping (BuildCancelBox) async throws -> HoneyBuilder.BuildSummary
+    ) {
+        let box = BuildCancelBox()
+        buildCancelBox = box
+        isBuilding = true
+        buildLog = []
+        buildTask = Task { [self] in
+            defer { isBuilding = false; buildTask = nil }
+            do {
+                let summary = try await body(box)
+                lastBuildSummary = summary
+                appendBuildLog(BuildLogEntry(title: "Build complete",
+                                             status: .succeeded,
+                                             detail: summary.outputURL.path))
+            } catch {
+                appendBuildLog(BuildLogEntry(title: "Build failed",
+                                             status: .failed, detail: "\(error)"))
+            }
+        }
+    }
+
+    /// Build the project into a `.pkg` at a save-panel destination.
+    func startBuild() {
+        guard let schema, !isBuilding,
+              let output = pickBuildOutput(extension: "pkg",
+                                           message: "Choose where to save the built package.",
+                                           prompt: "Build") else { return }
+        beginBuild { box in
+            try await HoneyBuilder.build(
+                schema: schema, projectURL: self.url, outputURL: output,
+                options: self.buildOptions, runner: ProcessRunner(),
+                shouldCancel: { box.cancelled },
+                onStep: { self.appendBuildLog($0) })
+        }
+    }
+
+    /// Build, then wrap the `.pkg` in a UDZO `.dmg` (§6.1 #2).
+    func startBuildAndBundle() {
+        guard let schema, !isBuilding,
+              let dmg = pickBuildOutput(extension: "dmg",
+                                        message: "Choose where to save the built DMG.",
+                                        prompt: "Build and Bundle") else { return }
+        beginBuild { box in
+            try await HoneyBuilder.buildAndBundle(
+                schema: schema, projectURL: self.url, dmgURL: dmg,
+                options: self.buildOptions, runner: ProcessRunner(),
+                shouldCancel: { box.cancelled },
+                onStep: { self.appendBuildLog($0) })
+        }
+    }
+
+    /// Share as .zip (§6.1 #3): prompt bundle vs. keep-as-is, then a
+    /// temp copy, ditto zip, and the native save picker for the zip.
+    func shareAsZip() {
+        guard let schema, !isBuilding else { return }
+        let alert = NSAlert()
+        alert.messageText = "Share as .zip"
+        alert.informativeText = "Bundle everything first into a self-contained copy, or keep the project's relative and absolute links as they are?"
+        alert.addButton(withTitle: "Bundle Everything")
+        alert.addButton(withTitle: "Keep Links As-Is")
+        alert.addButton(withTitle: "Cancel")
+        let bundle: Bool
+        switch alert.runModal().rawValue {
+        case 1000: bundle = true
+        case 1001: bundle = false
+        default: return
+        }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(displayName).honeypkg.zip"
+        panel.message = "Choose where to save the shared zip."
+        panel.prompt = "Share"
+        guard panel.runModal() == .OK, let zipURL = panel.url else { return }
+
+        isBuilding = true
+        buildLog = []
+        buildTask = Task { [self] in
+            defer { isBuilding = false; buildTask = nil }
+            do {
+                let copy = try HoneyProjectExporter.shareCopy(
+                    from: url, schema: schema, bundleLinks: bundle)
+                defer { try? FileManager.default.removeItem(
+                    at: copy.deletingLastPathComponent()) }
+                appendBuildLog(BuildLogEntry(
+                    title: bundle ? "Bundled share copy" : "Share copy",
+                    status: .succeeded, detail: copy.path))
+                let result = try HoneyProjectExporter.zipShare(
+                    copy, to: zipURL, runner: ProcessRunner())
+                appendBuildLog(BuildLogEntry(
+                    title: "Zip with ditto",
+                    command: HoneyBuilder.commandLine(
+                        executable: HoneyBuilder.ditto,
+                        arguments: HoneyBuilder.dittoZipArguments(
+                            sourceURL: copy, zipURL: zipURL)),
+                    status: result.succeeded ? .succeeded : .failed,
+                    detail: result.errorText.isEmpty ? nil
+                        : result.errorText.trimmingCharacters(
+                            in: .whitespacesAndNewlines)))
+            } catch {
+                appendBuildLog(BuildLogEntry(title: "Share failed",
+                                             status: .failed, detail: "\(error)"))
+            }
         }
     }
 

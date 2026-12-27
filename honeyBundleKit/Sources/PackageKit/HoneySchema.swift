@@ -386,6 +386,20 @@ public struct HoneySchema: Equatable, Sendable {
         }
     }
 
+    /// Rewrites one script's source mode and path, keeping its role
+    /// and any unknown keys.
+    public mutating func updateScript(toComponent name: String, role: ScriptRole,
+                                      mode: SourceMode, path: String) {
+        mutateComponentArray(named: name, key: "scripts") { values in
+            guard let index = values.firstIndex(where: {
+                $0.string("role") == role.rawValue
+            }), var object = values[index].objectValue else { return }
+            object.set("sourceMode", value: .string(mode.rawValue))
+            object.set("path", value: .string(path))
+            values[index] = .object(object)
+        }
+    }
+
     /// Drops one payload item from a component.
     public mutating func removePayloadItem(toComponent name: String, destination: String) {
         mutateComponentArray(named: name, key: "payloadItems") { values in

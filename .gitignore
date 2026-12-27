@@ -5,7 +5,7 @@ build
 */.build
 honeyBundleKit/.build/
 AGENTS.md
-build*
+/build*
 __pycache__
 xcuserdata/
 *.xcuserstate

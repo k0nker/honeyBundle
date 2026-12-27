@@ -1,0 +1,742 @@
+import Foundation
+import ArchiveKit
+
+/// Build configuration for one run of the pipeline (§3, §6).
+public struct BuildOptions: Sendable, Equatable {
+    /// Signing identity (`security find-identity -v` pick), e.g.
+    /// "Developer ID Installer: …". Nil builds unsigned.
+    public var signingIdentity: String?
+    /// Keychain profile stored via `xcrun notarytool store-credentials`.
+    public var keychainProfile: String?
+    /// Notarize + staple after signing. Requires `keychainProfile`.
+    public var notarize: Bool
+
+    public init(signingIdentity: String? = nil, keychainProfile: String? = nil,
+                notarize: Bool = false) {
+        self.signingIdentity = signingIdentity
+        self.keychainProfile = keychainProfile
+        self.notarize = notarize
+    }
+
+    public var isSigned: Bool { signingIdentity != nil }
+}
+
+/// One chronological entry of a build's activity log (§3 logging).
+public struct BuildLogEntry: Sendable, Equatable, Identifiable {
+    public enum Status: Sendable, Equatable {
+        case running
+        case succeeded
+        case failed
+        case warning
+    }
+
+    public let id = UUID()
+    public let title: String
+    /// Exact command line, collapsible in the log sheet.
+    public let command: String?
+    public let status: Status
+    public let detail: String?
+
+    public init(title: String, command: String? = nil, status: Status,
+                detail: String? = nil) {
+        self.title = title
+        self.command = command
+        self.status = status
+        self.detail = detail
+    }
+}
+
+public enum HoneyBuildError: Error, Equatable, CustomStringConvertible, LocalizedError {
+    case noComponents
+    case missingLinks([LinkCheck])
+    case missingDistribution
+    case stepFailed(String, Int32)
+    case stagingFailed(String)
+
+    public var description: String {
+        switch self {
+        case .noComponents: return "Project has no components to build"
+        case .missingLinks(let checks):
+            return "Missing source links: \(checks.map(\.path).joined(separator: ", "))"
+        case .missingDistribution: return "Distribution.xml not found in project"
+        case .stepFailed(let title, let code): return "\(title) exited with status \(code)"
+        case .stagingFailed(let detail): return "Staging failed: \(detail)"
+        }
+    }
+
+    public var errorDescription: String? { description }
+}
+
+/// The build pipeline (§3, §6.2–6.3): stage → `pkgbuild --analyze` →
+/// `pkgbuild` → `productbuild` → sign/notarize/staple → verify.
+///
+/// Every CLI goes through `ProcessRunning` so the exact argv is unit
+/// testable with a mock. Permissions, ownership, and script executability
+/// are applied to staged copies only — sources are never modified.
+public struct HoneyBuilder {
+
+    // MARK: - Executables
+
+    public static let pkgbuild = "/usr/bin/pkgbuild"
+    public static let productbuild = "/usr/bin/productbuild"
+    public static let productsign = "/usr/bin/productsign"
+    public static let hdiutil = "/usr/bin/hdiutil"
+    public static let ditto = "/usr/bin/ditto"
+    public static let xcrun = "/usr/bin/xcrun"
+    public static let stapler = "/usr/bin/stapler"
+    public static let spctl = "/usr/sbin/spctl"
+    public static let chown = "/usr/bin/chown"
+
+    /// Default `--filter` exclusions pkgbuild drops once any `--filter`
+    /// is given (§6.2) — always re-added so behavior stays identical.
+    private static let defaultFilters = [".svn", "CVS", ".DS_Store"]
+
+    // MARK: - Pure argv builders
+
+    /// `pkgbuild --analyze --root <payload> <component.plist>` (§6.3).
+    public static func analyzeArguments(payloadURL: URL, plistURL: URL) -> [String] {
+        ["--analyze", "--root", payloadURL.path, plistURL.path]
+    }
+
+    /// `pkgbuild` argv for one component. Payload-free components use
+    /// `--nopayload`; scripts and the component plist are attached when
+    /// present; `--compression` requires `--min-os-version`.
+    public static func pkgbuildArguments(component: HoneyComponent,
+                                         payloadURL: URL?,
+                                         scriptsURL: URL?,
+                                         componentPlistURL: URL?,
+                                         outputURL: URL,
+                                         minOSVersionFallback: String?) -> [String] {
+        var args: [String] = []
+        if let payloadURL {
+            args += ["--root", payloadURL.path]
+        } else {
+            args.append("--nopayload")
+        }
+        args += ["--identifier", component.identifier,
+                 "--version", component.version,
+                 "--install-location", component.installLocation]
+        if let scriptsURL {
+            args += ["--scripts", scriptsURL.path]
+        }
+        if let componentPlistURL {
+            args += ["--component-plist", componentPlistURL.path]
+        }
+        args += ["--ownership", component.ownership.rawValue]
+        if component.largePayload {
+            args.append("--large-payload")
+        }
+        let effectiveMinOS = component.minOSVersion ?? minOSVersionFallback
+        if let compression = component.compression {
+            args += ["--compression", compression.rawValue]
+            if let effectiveMinOS {
+                args += ["--min-os-version", effectiveMinOS]
+            }
+        } else if let effectiveMinOS {
+            args += ["--min-os-version", effectiveMinOS]
+        }
+        for filter in defaultFilters {
+            args += ["--filter", filter]
+        }
+        args.append(outputURL.path)
+        return args
+    }
+
+    /// `productbuild --distribution … --package-path … [--resources …] <out>`.
+    public static func productbuildArguments(distributionURL: URL,
+                                            packageURLs: [URL],
+                                            resourcesURL: URL?,
+                                            outputURL: URL) -> [String] {
+        var args = ["--distribution", distributionURL.path]
+        for package in packageURLs {
+            args += ["--package-path", package.path]
+        }
+        if let resourcesURL {
+            args += ["--resources", resourcesURL.path]
+        }
+        args.append(outputURL.path)
+        return args
+    }
+
+    /// `productsign --sign <identity> <input> <output>`.
+    public static func productsignArguments(identity: String,
+                                           inputURL: URL, outputURL: URL) -> [String] {
+        ["--sign", identity, inputURL.path, outputURL.path]
+    }
+
+    /// `xcrun notarytool submit --keychain-profile <profile> --wait <pkg>`.
+    public static func notarytoolArguments(profile: String, packageURL: URL) -> [String] {
+        ["notarytool", "submit", "--keychain-profile", profile, "--wait",
+         packageURL.path]
+    }
+
+    /// `stapler staple <pkg>`.
+    public static func staplerArguments(packageURL: URL) -> [String] {
+        ["staple", packageURL.path]
+    }
+
+    /// `spctl -a -vv -t install <pkg>`.
+    public static func spctlArguments(packageURL: URL) -> [String] {
+        ["-a", "-vv", "-t", "install", packageURL.path]
+    }
+
+    /// `hdiutil create -volname <name> -srcfolder <dir> -ov -format UDZO <dmg>`.
+    public static func hdiutilWrapArguments(volname: String, srcFolder: URL,
+                                            dmgURL: URL) -> [String] {
+        ["create", "-volname", volname, "-srcfolder", srcFolder.path,
+         "-ov", "-format", "UDZO", dmgURL.path]
+    }
+
+    /// `ditto -c -k --sequesterRsrc --keepParent <source> <zip>` — retain
+    /// macOS features (resource forks, extended attributes).
+    public static func dittoZipArguments(sourceURL: URL, zipURL: URL) -> [String] {
+        ["-c", "-k", "--sequesterRsrc", "--keepParent",
+         sourceURL.path, zipURL.path]
+    }
+
+    /// Exact command line for the activity log.
+    public static func commandLine(executable: String, arguments: [String]) -> String {
+        ([executable] + arguments)
+            .map { $0.contains(" ") ? "\"\($0)\"" : $0 }
+            .joined(separator: " ")
+    }
+
+    // MARK: - Build
+
+    /// Summary of a finished build.
+    public struct BuildSummary: Sendable, Equatable {
+        public let outputURL: URL
+        public let signed: Bool
+        public let notarized: Bool
+        public let verified: Bool
+        public init(outputURL: URL, signed: Bool, notarized: Bool, verified: Bool) {
+            self.outputURL = outputURL
+            self.signed = signed
+            self.notarized = notarized
+            self.verified = verified
+        }
+    }
+
+    /// Build the project at `projectURL` into `outputURL`.
+    ///
+    /// - `onStep` receives one entry per CLI call (running, then its
+    ///   outcome) plus staging milestones, for the activity-log sheet.
+    /// - `shouldCancel` is polled before each step and forwarded to the
+    ///   runner; cancellation throws `ProcessRunnerError.cancelled`.
+    public static func build(schema: HoneySchema, projectURL: URL,
+                             outputURL: URL,
+                             options: BuildOptions = BuildOptions(),
+                             runner: some ProcessRunning,
+                             shouldCancel: @escaping @Sendable () -> Bool = { false },
+                             onStep: @MainActor (BuildLogEntry) -> Void = { _ in }
+    ) async throws -> BuildSummary {
+        guard !schema.components.isEmpty else { throw HoneyBuildError.noComponents }
+        let missing = PathModeResolver.checkSchema(schema, projectURL: projectURL)
+            .filter { $0.isBroken }
+        guard missing.isEmpty else { throw HoneyBuildError.missingLinks(missing) }
+
+        let fileManager = FileManager.default
+        let stageRoot = fileManager.temporaryDirectory
+            .appendingPathComponent("honeybuild-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: stageRoot,
+                                        withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: stageRoot) }
+
+        var signed = false
+        var notarized = false
+        var verified = false
+
+        func runStep(_ title: String, _ executable: String,
+                     _ arguments: [String]) async throws -> ProcessResult {
+            try checkCancel(shouldCancel)
+            let line = commandLine(executable: executable, arguments: arguments)
+            await onStep(BuildLogEntry(title: title, command: line, status: .running))
+            do {
+                let result = try runner.run(executable: executable, arguments: arguments,
+                                           currentDirectory: nil, environment: nil,
+                                           timeout: .seconds(600), standardInput: nil,
+                                           shouldCancel: shouldCancel)
+                if result.succeeded {
+                    await onStep(BuildLogEntry(title: title, command: line,
+                                         status: .succeeded,
+                                         detail: result.errorText.isEmpty ? nil
+                                             : result.errorText.trimmingCharacters(
+                                                 in: .whitespacesAndNewlines)))
+                } else {
+                    await onStep(BuildLogEntry(title: title, command: line,
+                                         status: .failed,
+                                         detail: result.errorText.isEmpty ? nil
+                                             : result.errorText.trimmingCharacters(
+                                                 in: .whitespacesAndNewlines)))
+                }
+                return result
+            } catch {
+                await onStep(BuildLogEntry(title: title, command: line,
+                                     status: .failed, detail: "\(error)"))
+                throw error
+            }
+        }
+
+        let staged = try HoneyStager.stage(schema: schema, projectURL: projectURL,
+                                           into: stageRoot, runner: runner)
+        await onStep(BuildLogEntry(title: "Staging", status: .succeeded,
+                             detail: "\(schema.components.count) component(s) staged"))
+
+        let builtPackages: [URL]
+        if schema.kind == .distribution {
+            var built: [URL] = []
+            for component in schema.components {
+                try checkCancel(shouldCancel)
+                guard let stagedComponent = staged[component.name] else {
+                    throw HoneyBuildError.stagingFailed("missing staged component \(component.name)")
+                }
+                let componentOutput = stageRoot.appendingPathComponent(
+                    "build/\(component.name.isEmpty ? "component" : component.name).pkg")
+                try fileManager.createDirectory(
+                    at: componentOutput.deletingLastPathComponent(),
+                    withIntermediateDirectories: true)
+                let plistURL = try await analyzeIfNeeded(
+                    component: component, staged: stagedComponent,
+                    projectURL: projectURL, stageRoot: stageRoot,
+                    runner: runner, shouldCancel: shouldCancel,
+                    onStep: onStep, runStep: runStep)
+                let args = pkgbuildArguments(
+                    component: component,
+                    payloadURL: stagedComponent.payloadURL,
+                    scriptsURL: stagedComponent.scriptsURL,
+                    componentPlistURL: plistURL,
+                    outputURL: componentOutput,
+                    minOSVersionFallback: schema.minOSVersion)
+                let result = try await runStep("pkgbuild — \(component.name)",
+                                               pkgbuild, args)
+                guard result.succeeded else {
+                    throw HoneyBuildError.stepFailed("pkgbuild — \(component.name)",
+                                                     result.exitCode)
+                }
+                built.append(componentOutput)
+            }
+            guard let distributionURL = projectURL.appendingPathComponent("Distribution.xml")
+                .asFileURLIfExists() else {
+                throw HoneyBuildError.missingDistribution
+            }
+            let resourcesURL = projectURL.appendingPathComponent("Resources")
+                .asFileURLIfExists()
+            let args = productbuildArguments(distributionURL: distributionURL,
+                                            packageURLs: built,
+                                            resourcesURL: resourcesURL,
+                                            outputURL: outputURL)
+            let result = try await runStep("productbuild", productbuild, args)
+            guard result.succeeded else {
+                throw HoneyBuildError.stepFailed("productbuild", result.exitCode)
+            }
+            builtPackages = [outputURL]
+        } else {
+            // Flat: pkgbuild straight to the output.
+            let component = schema.components[0]
+            guard let stagedComponent = staged[component.name] else {
+                    throw HoneyBuildError.stagingFailed("missing staged component \(component.name)")
+                }
+            let plistURL = try await analyzeIfNeeded(
+                component: component, staged: stagedComponent,
+                projectURL: projectURL, stageRoot: stageRoot,
+                runner: runner, shouldCancel: shouldCancel,
+                onStep: onStep, runStep: runStep)
+            let args = pkgbuildArguments(
+                component: component,
+                payloadURL: stagedComponent.payloadURL,
+                scriptsURL: stagedComponent.scriptsURL,
+                componentPlistURL: plistURL,
+                outputURL: outputURL,
+                minOSVersionFallback: schema.minOSVersion)
+            let result = try await runStep("pkgbuild — \(component.name)",
+                                           pkgbuild, args)
+            guard result.succeeded else {
+                throw HoneyBuildError.stepFailed("pkgbuild — \(component.name)",
+                                                 result.exitCode)
+            }
+            builtPackages = [outputURL]
+        }
+
+        if options.isSigned, let identity = options.signingIdentity {
+            let signedURL = outputURL.appendingPathExtension("signed")
+            let args = productsignArguments(identity: identity,
+                                            inputURL: outputURL, outputURL: signedURL)
+            let result = try await runStep("productsign", productsign, args)
+            if result.succeeded {
+                if fileManager.fileExists(atPath: signedURL.path) {
+                    if fileManager.fileExists(atPath: outputURL.path) {
+                        try fileManager.removeItem(at: outputURL)
+                    }
+                    try fileManager.moveItem(at: signedURL, to: outputURL)
+                }
+                signed = true
+            } else {
+                await onStep(BuildLogEntry(title: "Signing", status: .warning,
+                                     detail: "Signing failed; unsigned package kept"))
+            }
+        }
+        if options.notarize, let profile = options.keychainProfile {
+            let args = notarytoolArguments(profile: profile, packageURL: outputURL)
+            let result = try await runStep("notarytool submit", xcrun, args)
+            if result.succeeded {
+                let staple = try await runStep("stapler staple", stapler,
+                                               staplerArguments(packageURL: outputURL))
+                notarized = staple.succeeded
+                if !notarized {
+                    await onStep(BuildLogEntry(title: "Staple", status: .warning,
+                                         detail: "Staple failed; package kept"))
+                }
+            } else {
+                await onStep(BuildLogEntry(title: "Notarize", status: .warning,
+                                     detail: "Notarization failed; package kept"))
+            }
+        }
+        if options.isSigned {
+            let verify = try await runStep("spctl verify", spctl,
+                                           spctlArguments(packageURL: outputURL))
+            verified = verify.succeeded
+        }
+        _ = builtPackages
+        return BuildSummary(outputURL: outputURL, signed: signed,
+                            notarized: notarized, verified: verified)
+    }
+
+    /// Build, then wrap the resulting `.pkg` in a UDZO `.dmg` (§6.1 #2).
+    /// The pkg is signed first; the DMG follows with the same chain.
+    public static func buildAndBundle(schema: HoneySchema, projectURL: URL,
+                                      dmgURL: URL,
+                                      options: BuildOptions = BuildOptions(),
+                                      runner: some ProcessRunning,
+                                      shouldCancel: @escaping @Sendable () -> Bool = { false },
+                                      onStep: @MainActor (BuildLogEntry) -> Void = { _ in }
+    ) async throws -> BuildSummary {
+        let fileManager = FileManager.default
+        let workDir = fileManager.temporaryDirectory
+            .appendingPathComponent("honeydmg-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: workDir, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: workDir) }
+
+        let pkgURL = workDir.appendingPathComponent(
+            "\(schema.projectName ?? "package").pkg")
+        let summary = try await build(schema: schema, projectURL: projectURL,
+                                      outputURL: pkgURL, options: options,
+                                      runner: runner, shouldCancel: shouldCancel,
+                                      onStep: onStep)
+
+        let srcFolder = workDir.appendingPathComponent("dmg-src", isDirectory: true)
+        try fileManager.createDirectory(at: srcFolder,
+                                        withIntermediateDirectories: true)
+        try fileManager.copyItem(at: pkgURL,
+                                to: srcFolder.appendingPathComponent(pkgURL.lastPathComponent))
+        let volname = schema.projectName ?? "package"
+        let args = hdiutilWrapArguments(volname: volname, srcFolder: srcFolder,
+                                        dmgURL: dmgURL)
+        let result = try await runLogged("hdiutil wrap", hdiutil, args,
+                                         runner: runner, shouldCancel: shouldCancel,
+                                         onStep: onStep)
+        guard result.succeeded else {
+            throw HoneyBuildError.stepFailed("hdiutil wrap", result.exitCode)
+        }
+        var signed = summary.signed
+        var notarized = summary.notarized
+        var verified = summary.verified
+        if options.isSigned, let identity = options.signingIdentity {
+            let signedDMG = dmgURL.appendingPathExtension("signed")
+            let signArgs = productsignArguments(identity: identity,
+                                                inputURL: dmgURL, outputURL: signedDMG)
+            let signResult = try await runLogged("productsign DMG", productsign,
+                                                 signArgs, runner: runner,
+                                                 shouldCancel: shouldCancel,
+                                                 onStep: onStep)
+            if signResult.succeeded, fileManager.fileExists(atPath: signedDMG.path) {
+                if fileManager.fileExists(atPath: dmgURL.path) {
+                    try fileManager.removeItem(at: dmgURL)
+                }
+                try fileManager.moveItem(at: signedDMG, to: dmgURL)
+                signed = true
+            }
+            if options.notarize, let profile = options.keychainProfile {
+                let note = try await runLogged("notarytool submit DMG", xcrun,
+                                               notarytoolArguments(profile: profile,
+                                                                   packageURL: dmgURL),
+                                               runner: runner,
+                                               shouldCancel: shouldCancel, onStep: onStep)
+                if note.succeeded {
+                    let staple = try await runLogged("stapler staple DMG", stapler,
+                                                     staplerArguments(packageURL: dmgURL),
+                                                     runner: runner,
+                                                     shouldCancel: shouldCancel,
+                                                     onStep: onStep)
+                    notarized = staple.succeeded
+                }
+            }
+            let verify = try await runLogged("spctl verify DMG", spctl,
+                                             spctlArguments(packageURL: dmgURL),
+                                             runner: runner, shouldCancel: shouldCancel,
+                                             onStep: onStep)
+            verified = verify.succeeded
+        }
+        return BuildSummary(outputURL: dmgURL, signed: signed,
+                            notarized: notarized, verified: verified)
+    }
+
+    private static func checkCancel(_ shouldCancel: @Sendable () -> Bool) throws {
+        if shouldCancel() { throw ProcessRunnerError.cancelled }
+    }
+
+    private static func runLogged(_ title: String, _ executable: String,
+                                  _ arguments: [String],
+                                  runner: some ProcessRunning,
+                                  shouldCancel: @escaping @Sendable () -> Bool,
+                                  onStep: @MainActor (BuildLogEntry) -> Void
+    ) async throws -> ProcessResult {
+        try checkCancel(shouldCancel)
+        let line = commandLine(executable: executable, arguments: arguments)
+        await onStep(BuildLogEntry(title: title, command: line, status: .running))
+        do {
+            let result = try runner.run(executable: executable, arguments: arguments,
+                                       currentDirectory: nil, environment: nil,
+                                       timeout: .seconds(600), standardInput: nil,
+                                       shouldCancel: shouldCancel)
+            await onStep(BuildLogEntry(title: title, command: line,
+                                 status: result.succeeded ? .succeeded : .failed))
+            return result
+        } catch {
+            await onStep(BuildLogEntry(title: title, command: line,
+                                 status: .failed, detail: "\(error)"))
+            throw error
+        }
+    }
+
+    /// `pkgbuild --analyze` before building (§6.3): analyzes the staged
+    /// payload into a component.plist and returns it for `--component-plist`.
+    /// A schema-level `componentPlist` (project-relative) wins; payload-free
+    /// components skip analysis.
+    private static func analyzeIfNeeded(
+        component: HoneyComponent, staged: StagedComponent,
+        projectURL: URL, stageRoot: URL,
+        runner: some ProcessRunning,
+        shouldCancel: @escaping @Sendable () -> Bool,
+        onStep: @MainActor (BuildLogEntry) -> Void,
+        runStep: (String, String, [String]) async throws -> ProcessResult
+    ) async throws -> URL? {
+        if let relative = component.componentPlist {
+            let url = projectURL.appendingPathComponent(relative)
+            if FileManager.default.fileExists(atPath: url.path) { return url }
+        }
+        guard let payloadURL = staged.payloadURL else { return nil }
+        let plistURL = stageRoot.appendingPathComponent(
+            "analyze/\(component.name.isEmpty ? "component" : component.name).plist")
+        try FileManager.default.createDirectory(
+            at: plistURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let result = try await runStep("pkgbuild --analyze — \(component.name)",
+                                       pkgbuild,
+                                       analyzeArguments(payloadURL: payloadURL,
+                                                       plistURL: plistURL))
+        guard result.succeeded else {
+            throw HoneyBuildError.stepFailed("pkgbuild --analyze — \(component.name)",
+                                             result.exitCode)
+        }
+        return plistURL
+    }
+}
+
+/// One component's staged payload/scripts layout.
+public struct StagedComponent: Sendable {
+    public let payloadURL: URL?
+    public let scriptsURL: URL?
+    public init(payloadURL: URL?, scriptsURL: URL?) {
+        self.payloadURL = payloadURL
+        self.scriptsURL = scriptsURL
+    }
+}
+
+/// Stages a project's payload and scripts into a clean directory.
+/// Permissions/ownership are applied to staged copies only; scripts get
+/// `chmod +x` on the staged copy (source untouched).
+public enum HoneyStager {
+
+    public static func stage(schema: HoneySchema, projectURL: URL,
+                             into stageRoot: URL,
+                             runner: some ProcessRunning
+    ) throws -> [String: StagedComponent] {
+        var result: [String: StagedComponent] = [:]
+        for component in schema.components {
+            let name = component.name.isEmpty ? "component" : component.name
+            let componentStage = stageRoot.appendingPathComponent(
+                "Components/\(name)", isDirectory: true)
+            let payloadStage = componentStage.appendingPathComponent(
+                "Payload", isDirectory: true)
+            let scriptsStage = componentStage.appendingPathComponent(
+                "Scripts", isDirectory: true)
+            try FileManager.default.createDirectory(
+                at: componentStage, withIntermediateDirectories: true)
+
+            var payloadURL: URL?
+            if !component.payloadItems.isEmpty {
+                try FileManager.default.createDirectory(
+                    at: payloadStage, withIntermediateDirectories: true)
+                for item in component.payloadItems {
+                    let source = PathModeResolver.resolve(
+                        mode: item.sourceMode, path: item.path,
+                        projectURL: projectURL)
+                    let destination = payloadStage.appendingPathComponent(
+                        strippedDestination(item.destination), isDirectory: true)
+                    try copyPreservingPermissions(from: source, to: destination,
+                                                  item: item, runner: runner)
+                }
+                payloadURL = payloadStage
+            }
+
+            var scriptsURL: URL?
+            if !component.scripts.isEmpty {
+                try FileManager.default.createDirectory(
+                    at: scriptsStage, withIntermediateDirectories: true)
+                for script in component.scripts {
+                    let source = PathModeResolver.resolve(
+                        mode: script.sourceMode, path: script.path,
+                        projectURL: projectURL)
+                    let target = scriptsStage.appendingPathComponent(script.role.rawValue)
+                    try FileManager.default.copyItem(at: source, to: target)
+                    try FileManager.default.setAttributes(
+                        [.posixPermissions: 0o755],
+                        ofItemAtPath: target.path)
+                }
+                scriptsURL = scriptsStage
+            }
+
+            result[component.name] = StagedComponent(payloadURL: payloadURL,
+                                                     scriptsURL: scriptsURL)
+        }
+        return result
+    }
+
+    /// Destination `/usr/local/bin/tool` → `usr/local/bin/tool` under the
+    /// staged payload root; `/` means the source's contents at the root.
+    static func strippedDestination(_ destination: String) -> String {
+        var path = destination
+        while path.hasPrefix("/") { path.removeFirst() }
+        return path
+    }
+
+    private static func copyPreservingPermissions(from source: URL, to destination: URL,
+                                                  item: HoneyPayloadItem,
+                                                  runner: some ProcessRunning) throws {
+        var isDirectory: ObjCBool = false
+        FileManager.default.fileExists(atPath: source.path, isDirectory: &isDirectory)
+        if isDirectory.boolValue, strippedDestination(item.destination).isEmpty {
+            // Root destination: merge the source directory's contents.
+            try FileManager.default.createDirectory(at: destination,
+                                                    withIntermediateDirectories: true)
+            let children = try FileManager.default.contentsOfDirectory(
+                at: source, includingPropertiesForKeys: nil)
+            for child in children {
+                try FileManager.default.copyItem(
+                    at: child, to: destination.appendingPathComponent(child.lastPathComponent))
+            }
+        } else {
+            try FileManager.default.createDirectory(
+                at: destination.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: source, to: destination)
+        }
+        if let permissions = item.permissions,
+           let octal = Int(permissions, radix: 8) {
+            try FileManager.default.setAttributes(
+                [.posixPermissions: octal], ofItemAtPath: destination.path)
+        }
+        if item.owner != nil || item.group != nil {
+            var chownArgs: [String] = []
+            if let owner = item.owner, let group = item.group {
+                chownArgs.append("\(owner):\(group)")
+            } else if let owner = item.owner {
+                chownArgs.append(owner)
+            } else if let group = item.group {
+                chownArgs.append(":\(group)")
+            }
+            chownArgs.append(destination.path)
+            _ = try? runner.run(executable: HoneyBuilder.chown, arguments: chownArgs,
+                                currentDirectory: nil, environment: nil,
+                                timeout: .seconds(30), standardInput: nil,
+                                shouldCancel: { false })
+        }
+    }
+}
+
+extension URL {
+    /// This URL if it exists on disk, else nil.
+    func asFileURLIfExists() -> URL? {
+        FileManager.default.fileExists(atPath: path) ? self : nil
+    }
+}
+
+/// Share-as-.zip (§6.1 #3): always builds a temp `.honeypkg` copy, bundles
+/// it when asked (rewriting modes to `bundled` in the copy only), zips with
+/// `ditto`, and leaves the working project untouched.
+public enum HoneyProjectExporter {
+
+    /// Make a temp copy of `projectURL`; when `bundleLinks` is true, resolve
+    /// every payload/script source into the copy and rewrite the copy's
+    /// schema to `bundled` modes. Returns the temp copy's URL.
+    public static func shareCopy(from projectURL: URL, schema: HoneySchema,
+                                 bundleLinks: Bool
+    ) throws -> URL {
+        let fileManager = FileManager.default
+        let tempRoot = fileManager.temporaryDirectory
+            .appendingPathComponent("honeyshare-\(UUID().uuidString)", isDirectory: true)
+        let copyURL = tempRoot.appendingPathComponent(
+            projectURL.lastPathComponent, isDirectory: true)
+        try fileManager.createDirectory(at: tempRoot,
+                                        withIntermediateDirectories: true)
+        try fileManager.copyItem(at: projectURL, to: copyURL)
+        guard bundleLinks else { return copyURL }
+
+        var mutated = schema
+        for component in schema.components {
+            let name = component.name.isEmpty ? "component" : component.name
+            for item in component.payloadItems {
+                let source = PathModeResolver.resolve(
+                    mode: item.sourceMode, path: item.path, projectURL: projectURL)
+                let bundledRelative = HoneyStager.strippedDestination(item.destination)
+                let bundledPath = "Components/\(name)/Payload/\(bundledRelative)"
+                let target = copyURL.appendingPathComponent(bundledPath,
+                                                            isDirectory: true)
+                try fileManager.createDirectory(
+                    at: target.deletingLastPathComponent(),
+                    withIntermediateDirectories: true)
+                try fileManager.copyItem(at: source, to: target)
+                mutated.updatePayloadItem(toComponent: component.name,
+                                          destination: item.destination,
+                                          mode: .bundled, path: bundledPath)
+            }
+            for script in component.scripts {
+                let source = PathModeResolver.resolve(
+                    mode: script.sourceMode, path: script.path,
+                    projectURL: projectURL)
+                let bundledPath = "Components/\(name)/Scripts/\(script.role.rawValue)"
+                let target = copyURL.appendingPathComponent(bundledPath)
+                try fileManager.createDirectory(
+                    at: target.deletingLastPathComponent(),
+                    withIntermediateDirectories: true)
+                try fileManager.copyItem(at: source, to: target)
+                mutated.updateScript(toComponent: component.name,
+                                     role: script.role,
+                                     mode: .bundled, path: bundledPath)
+            }
+        }
+        try mutated.data().write(
+            to: copyURL.appendingPathComponent("schema.json"))
+        return copyURL
+    }
+
+    /// Zip a share copy with `ditto` (retain macOS features).
+    public static func zipShare(_ copyURL: URL, to zipURL: URL,
+                                runner: some ProcessRunning) throws -> ProcessResult {
+        try runner.run(executable: HoneyBuilder.ditto,
+                       arguments: HoneyBuilder.dittoZipArguments(sourceURL: copyURL,
+                                                                  zipURL: zipURL),
+                       currentDirectory: nil, environment: nil,
+                       timeout: .seconds(300), standardInput: nil,
+                       shouldCancel: { false })
+    }
+}
