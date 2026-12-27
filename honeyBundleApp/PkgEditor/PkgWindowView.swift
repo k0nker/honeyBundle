@@ -1,5 +1,7 @@
 import SwiftUI
 import AppKit
+import ArchiveKit
+import PackageKit
 
 /// The package window shell (honeypkg-window-plan.md §3): custom sidebar,
 /// floating bubble toolbar, pane router, and status bar. One window, two
@@ -203,14 +205,23 @@ struct PkgWindowView: View {
         try? FileManager.default.copyItem(at: source, to: destination)
     }
 
-    /// Cloning asks for a destination .honeypkg; project creation itself
-    /// arrives in Milestone 5.
+    /// Clone the explored .pkg into an editable .honeypkg project
+    /// (WP2), then reload this window onto the project.
     private func clonePackage() {
         guard let destination = PackageProjectFlow.askCloneDestination(for: model.url) else { return }
-        cloneAlertMessage = """
-        \(destination.path) is where honeyBundle would build the editable project. \
-        .honeypkg project creation arrives in Milestone 5 — for now this window \
-        is read-only.
-        """
+        do {
+            _ = try HoneyProjectCloner.clone(pkgURL: model.url,
+                                             to: destination,
+                                             runner: ProcessRunner())
+            cloneAlertMessage = """
+            Cloned \(model.url.lastPathComponent) into \(destination.path). \
+            Reloading this window onto the editable project.
+            """
+            Task {
+                await model.retarget(to: destination)
+            }
+        } catch {
+            cloneAlertMessage = "Clone failed: \(error.localizedDescription)"
+        }
     }
 }

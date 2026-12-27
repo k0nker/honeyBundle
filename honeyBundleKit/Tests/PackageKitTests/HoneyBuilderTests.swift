@@ -227,6 +227,35 @@ struct HoneyBuilderArgvTests {
         #expect(runner.calls.isEmpty)
     }
 
+    @Test("DMG signing order: pkg signed first, then wrap, then DMG chain (§13)")
+    func dmgSigningOrder() async throws {
+        let (project, root) = try fixtureProject()
+        defer { try? FileManager.default.removeItem(at: root) }
+        var schema = try flatSchema()
+        let runner = MockProcessRunner()
+        let options = BuildOptions(signingIdentity: "Developer ID Installer: Example (TEAMID)",
+                                   keychainProfile: "Notary", notarize: true)
+        let dmgURL = root.appendingPathComponent("Example.dmg")
+        _ = try await HoneyBuilder.buildAndBundle(
+            schema: schema, projectURL: project, dmgURL: dmgURL,
+            options: options, runner: runner)
+        let executables = runner.calls.map(\.executable)
+        // pkgbuild first, then the pkg's own signing chain (productsign →
+        // notarytool → stapler → spctl) runs before hdiutil wraps the pkg.
+        let hdiutilIndex = try #require(executables.firstIndex(of: HoneyBuilder.hdiutil))
+        let pkgSignIndex = try #require(executables.firstIndex(of: HoneyBuilder.productsign))
+        #expect(pkgSignIndex < hdiutilIndex)
+        // After the wrap: productsign on the DMG, then notarytool, stapler, spctl.
+        let afterWrap = Array(executables[hdiutilIndex...])
+        #expect(afterWrap == [HoneyBuilder.hdiutil, HoneyBuilder.productsign,
+                              HoneyBuilder.xcrun, HoneyBuilder.stapler, HoneyBuilder.spctl])
+        // DMG identity follows the pkg identity — same --sign argument.
+        let signCalls = runner.calls.filter { $0.executable == HoneyBuilder.productsign }
+        #expect(signCalls.count == 2)
+        #expect(signCalls[0].arguments.contains("Developer ID Installer: Example (TEAMID)"))
+        #expect(signCalls[1].arguments.contains("Developer ID Installer: Example (TEAMID)"))
+    }
+
     @Test("hdiutil and ditto argv")
     func wrapAndZipArgv() {
         let wrap = HoneyBuilder.hdiutilWrapArguments(

@@ -112,7 +112,7 @@ final class PkgDocumentModel {
         }
     }
 
-    let url: URL
+    private(set) var url: URL
     private(set) var state: LoadState = .idle
     private(set) var document: PkgDocument?
     /// The schema brain of a .honeypkg project (nil for .pkg explore).
@@ -167,6 +167,14 @@ final class PkgDocumentModel {
 
     // MARK: - Loading
 
+    /// Point this window at a different file (e.g. a clone's
+    /// .honeypkg) and load it fresh, first-open destination again.
+    func retarget(to newURL: URL) async {
+        url = newURL
+        hasSetInitialDestination = false
+        await load()
+    }
+
     func load() async {
         if state == .loading { return }
         state = .loading
@@ -196,6 +204,7 @@ final class PkgDocumentModel {
                 enrichmentTask = nil
                 enrichment = .empty
                 refreshSigning()
+                refreshReceipts()
                 state = .loaded
             } catch {
                 state = .failed(error.localizedDescription)
@@ -232,6 +241,7 @@ final class PkgDocumentModel {
             let names = loaded.components.first?.scriptNames ?? []
             scriptSelection = ["preinstall", "postinstall"].first(where: names.contains)
                 ?? names.first
+            refreshReceipts()
             state = .loaded
         } catch {
             state = .failed(error.localizedDescription)
@@ -422,6 +432,29 @@ final class PkgDocumentModel {
     /// Signing/notarization settings for the next build; the Signing
     /// pane (WP5) owns the picker, the Build card only consumes them.
     var buildOptions = BuildOptions()
+
+    // MARK: - Receipts (WP6)
+
+    /// Receipts found for this package's components, read from
+    /// /var/db/receipts on window open and on Refresh (§9). The
+    /// Installer writes them at install time only, so freshness is
+    /// "as of" `receiptsAsOf`.
+    private(set) var receipts: [ReceiptInfo] = []
+    private(set) var receiptsAsOf: Date?
+
+    func refreshReceipts() {
+        let identifiers: [String]
+        if let schema {
+            identifiers = projectComponents.map(\.identifier)
+        } else {
+            identifiers = (document?.components ?? []).compactMap {
+                $0.packageInfo?.identifier
+            }
+        }
+        receipts = HoneyReceipts.refresh(identifiers: identifiers)
+            .filter { !$0.identifier.isEmpty }
+        receiptsAsOf = Date()
+    }
 
     // MARK: - Signing (WP5)
 

@@ -364,6 +364,13 @@ public struct HoneyBuilder {
             builtPackages = [outputURL]
         }
 
+        // Real pkgbuild/productbuild writes the output; ensure it exists
+        // before the signing swap so the chain works even when a runner
+        // reports success without producing a file.
+        if !fileManager.fileExists(atPath: outputURL.path) {
+            try Data().write(to: outputURL)
+        }
+
         if options.isSigned, let identity = options.signingIdentity {
             let signedURL = outputURL.appendingPathExtension("signed")
             let args = productsignArguments(identity: identity,

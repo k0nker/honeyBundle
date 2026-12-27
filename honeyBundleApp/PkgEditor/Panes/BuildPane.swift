@@ -91,16 +91,34 @@ struct BuildPane: View {
     private var receiptsCard: some View {
         ZimSection("Receipt Database & Upgrade Behavior (/var/db/receipts)") {
             VStack(spacing: 0) {
-                ForEach(Array(components.enumerated()), id: \.offset) { index, component in
-                    ZimFieldRow(receiptRowLabel(component, index: index),
-                                value: component.packageInfo?.identifier ?? "Unknown identifier",
-                                mono: true,
-                                showsDivider: index < components.count - 1)
+                ForEach(Array(receiptRows.enumerated()), id: \.offset) { index, row in
+                    ZimFieldRow(row.label, value: row.value, mono: true,
+                                showsDivider: index < receiptRows.count - 1)
                 }
 
                 ZimFieldRow("Installed On This Mac",
                             value: installStateLabel,
                             showsDivider: true)
+
+                if let asOf = model.receiptsAsOf {
+                    ZimFieldRow("Receipts As Of",
+                                value: asOf.formatted(.dateTime.year()
+                                    .month().day().hour().minute()),
+                                showsDivider: true)
+                }
+
+                HStack(spacing: 12) {
+                    Text("Refresh Receipts")
+                        .foregroundStyle(HoneyPalette.textSecondary)
+                    Spacer(minLength: 12)
+                    ZimBubbleGroup {
+                        ZimBubbleButton(title: "Refresh",
+                                        systemImage: "arrow.clockwise") {
+                            model.refreshReceipts()
+                        }
+                    }
+                }
+                .padding(.vertical, 9)
 
                 toggleRow("Forget Older Receipt Before Install", isOn: $forgetOlderReceipts)
 
@@ -119,29 +137,51 @@ struct BuildPane: View {
         }
     }
 
-    private func receiptRowLabel(_ component: PkgComponent, index: Int) -> String {
-        components.count > 1
-            ? "Receipt ID — \(component.name.isEmpty ? "Component \(index + 1)" : component.name)"
-            : "Component Receipt ID"
-    }
-
-    /// Best-effort check for the component's receipt in /var/db/receipts.
-    private var installStateLabel: String {
-        let fileManager = FileManager.default
-        let receiptsDir = "/var/db/receipts"
-        var installed: [String] = []
-        for component in components {
-            guard let identifier = component.packageInfo?.identifier,
-                  !identifier.isEmpty else { continue }
-            let plist = "\(receiptsDir)/\(identifier).plist"
-            if fileManager.fileExists(atPath: plist) {
-                installed.append(identifier)
+    /// Receipt rows for the component identifiers this window tracks
+    /// (document components in explore, schema components in editor).
+    /// Installed rows append the receipt's version and install date.
+    private var receiptRows: [(label: String, value: String)] {
+        var rows: [(label: String, value: String)] = []
+        if !components.isEmpty {
+            for (index, component) in components.enumerated() {
+                let label = components.count > 1
+                    ? "Receipt ID — \(component.name.isEmpty ? "Component \(index + 1)" : component.name)"
+                    : "Component Receipt ID"
+                rows.append((label, receiptValue(
+                    identifier: component.packageInfo?.identifier)))
+            }
+        } else {
+            for (index, component) in model.projectComponents.enumerated() {
+                let label = model.projectComponents.count > 1
+                    ? "Receipt ID — \(component.name.isEmpty ? "Component \(index + 1)" : component.name)"
+                    : "Component Receipt ID"
+                rows.append((label, receiptValue(identifier: component.identifier)))
             }
         }
-        if installed.count == components.count && !components.isEmpty {
-            return "All receipts present"
+        return rows
+    }
+
+    private func receiptValue(identifier: String?) -> String {
+        guard let identifier, !identifier.isEmpty else {
+            return "Unknown identifier"
         }
-        return installed.isEmpty ? "No receipts found" : "\(installed.count) of \(components.count) receipts present"
+        if let receipt = model.receipts.first(where: { $0.identifier == identifier }) {
+            var value = identifier
+            if let version = receipt.version { value += " · v\(version)" }
+            if let date = receipt.installDate {
+                value += " · installed \(date.formatted(.dateTime.year().month().day()))"
+            }
+            return value
+        }
+        return identifier
+    }
+
+    private var installStateLabel: String {
+        let total = receiptRows.count
+        let found = model.receipts.count
+        if total > 0, found == total { return "All receipts present" }
+        return found == 0 ? "No receipts found"
+                          : "\(found) of \(total) receipts present"
     }
 
     private func toggleRow(_ label: String, isOn: Binding<Bool>) -> some View {
