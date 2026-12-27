@@ -1,4 +1,7 @@
 import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+import ArchiveKit
 import PackageKit
 
 /// Signing & Notarization pane (honeypkg-window-plan.md §5.6 — shell now,
@@ -8,6 +11,7 @@ import PackageKit
 /// signing work package.
 struct SigningPane: View {
     @Bindable var model: PkgDocumentModel
+    @State private var showOnboarding = false
 
     private var signature: PkgSignature? { model.document?.signature }
 
@@ -25,6 +29,9 @@ struct SigningPane: View {
             .padding(24)
             .frame(maxWidth: 780, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .sheet(isPresented: $showOnboarding) {
+            NotaryOnboardingSheet(model: model)
         }
     }
 
@@ -129,26 +136,82 @@ struct SigningPane: View {
     private var identityCard: some View {
         ZimSection("Signing Identity") {
             VStack(spacing: 0) {
-                disabledFieldRow("Installer Identity",
-                                 value: identityLabel,
-                                 placeholder: !model.isEditable)
-                Divider().opacity(0.5)
-                disabledFieldRow("Team Identifier",
-                                 value: identityTeamValue,
-                                 placeholder: !model.isEditable)
-                Divider().opacity(0.5)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Secure Timestamp")
-                        .foregroundStyle(HoneyPalette.textSecondary)
-                    Toggle("Secure Timestamp", isOn: .constant(true))
+                if model.isEditable {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Installer Identity")
+                            .foregroundStyle(HoneyPalette.textSecondary)
+                        Picker("", selection: identitySelection) {
+                            Text("None (unsigned)").tag(String?.none)
+                            ForEach(model.signingIdentities) { identity in
+                                Text(identity.displayName)
+                                    .tag(String?.some(identity.displayName))
+                            }
+                        }
                         .labelsHidden()
-                        .toggleStyle(.switch)
-                        .disabled(true)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .pickerStyle(.menu)
+                    }
+                    .padding(.vertical, 9)
+                    Divider().opacity(0.5)
+                    disabledFieldRow("Team Identifier",
+                                     value: selectedIdentityTeamValue,
+                                     placeholder: selectedIdentity == nil)
+                    Divider().opacity(0.5)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Secure Timestamp")
+                            .foregroundStyle(HoneyPalette.textSecondary)
+                        Toggle("Secure Timestamp",
+                               isOn: Binding(
+                                   get: { model.buildOptions.useTimestamp },
+                                   set: { value in
+                                       model.updateBuildOptions {
+                                           $0.useTimestamp = value
+                                       }
+                                   }))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    .padding(.vertical, 9)
+                    Divider().opacity(0.5)
+                    Button("Refresh Identities") {
+                        model.refreshSigning()
+                    }
+                    .padding(.vertical, 9)
+                } else {
+                    disabledFieldRow("Installer Identity",
+                                     value: identityLabel,
+                                     placeholder: true)
+                    Divider().opacity(0.5)
+                    disabledFieldRow("Team Identifier",
+                                     value: identityTeamValue,
+                                     placeholder: true)
                 }
-                .padding(.vertical, 9)
             }
         }
+    }
+
+    private var identitySelection: Binding<String?> {
+        Binding(
+            get: { model.buildOptions.signingIdentity },
+            set: { newValue in
+                model.selectSigningIdentity(
+                    model.signingIdentities.first {
+                        $0.displayName == newValue
+                    })
+            })
+    }
+
+    private var selectedIdentity: SigningIdentity? {
+        model.signingIdentities.first {
+            $0.displayName == model.buildOptions.signingIdentity
+        }
+    }
+
+    private var selectedIdentityTeamValue: String {
+        guard let team = selectedIdentity?.teamId, !team.isEmpty else {
+            return "Not selected"
+        }
+        return team
     }
 
     private var identityLabel: String {
@@ -207,27 +270,82 @@ struct SigningPane: View {
     private var notarizationCard: some View {
         ZimSection("Notarization & Stapling") {
             VStack(spacing: 0) {
-                disabledFieldRow("Notary Profile",
-                                 value: "None configured",
-                                 placeholder: !model.isEditable)
+                if model.isEditable {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Notary Profile")
+                            .foregroundStyle(HoneyPalette.textSecondary)
+                        Picker("", selection: profileSelection) {
+                            Text("None").tag(String?.none)
+                            ForEach(model.notaryProfiles, id: \.self) { name in
+                                Text(name).tag(String?.some(name))
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        Button("Add Profile…") {
+                            showOnboarding = true
+                        }
+                    }
+                    .padding(.vertical, 9)
+                    Divider().opacity(0.5)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Notarize after signing")
+                            .foregroundStyle(HoneyPalette.textSecondary)
+                        Toggle("Notarize after signing",
+                               isOn: Binding(
+                                   get: { model.buildOptions.notarize },
+                                   set: { value in
+                                       model.updateBuildOptions {
+                                           $0.notarize = value
+                                       }
+                                   }))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    .padding(.vertical, 9)
+                } else {
+                    disabledFieldRow("Notary Profile",
+                                     value: "None configured",
+                                     placeholder: true)
+                }
                 Divider().opacity(0.5)
                 HStack(spacing: 12) {
                     Text("Staple State")
                         .foregroundStyle(HoneyPalette.textSecondary)
                     Spacer(minLength: 12)
                     ZimStatusPill(text: stapleLabel,
-                                  systemImage: "pin.slash",
-                                  color: HoneyPalette.textSecondary)
+                                  systemImage: stapleImage,
+                                  color: stapleColor)
                 }
                 .padding(.vertical, 9)
             }
         }
     }
 
+    private var profileSelection: Binding<String?> {
+        Binding(
+            get: { model.buildOptions.keychainProfile },
+            set: { model.selectNotaryProfile($0) })
+    }
+
     private var stapleLabel: String {
-        // Staple state is only meaningful once a signed build exists;
-        // the check itself arrives with the signing work package.
-        signature?.isSigned == true ? "Not verified" : "Not applicable"
+        if let summary = model.lastBuildSummary {
+            if summary.notarized { return "Stapled" }
+            if summary.signed { return "Not verified" }
+            return "Unsigned"
+        }
+        return signature?.isSigned == true ? "Not verified" : "Not applicable"
+    }
+
+    private var stapleImage: String {
+        model.lastBuildSummary?.notarized == true
+            ? "pin.fill" : "pin.slash"
+    }
+
+    private var stapleColor: Color {
+        model.lastBuildSummary?.notarized == true
+            ? HoneyPalette.success : HoneyPalette.textSecondary
     }
 
     // MARK: Read-only note
@@ -243,5 +361,128 @@ struct SigningPane: View {
             Spacer(minLength: 0)
         }
         .zimMicroLabelStyle()
+    }
+}
+
+/// Onboarding sheet wrapping `xcrun notarytool store-credentials`
+/// (plan §6.4): Apple ID + app-specific password, or an App Store
+/// Connect API key. The password goes over stdin, never argv.
+struct NotaryOnboardingSheet: View {
+    @Bindable var model: PkgDocumentModel
+    @Environment(\.dismiss) private var dismiss
+
+    enum Mode: String, CaseIterable {
+        case appleID = "Apple ID"
+        case apiKey = "API Key"
+    }
+
+    @State private var mode: Mode = .appleID
+    @State private var profileName = "Notary"
+    @State private var appleId = ""
+    @State private var teamId = ""
+    @State private var password = ""
+    @State private var keyId = ""
+    @State private var issuer = ""
+    @State private var keyURL: URL?
+    @State private var resultMessage: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("New Notary Profile")
+                .font(.headline)
+            Picker("", selection: $mode) {
+                ForEach(Mode.allCases, id: \.self) { mode in
+                    Text(mode.rawValue).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            sheetField("Profile name", text: $profileName)
+            if mode == .appleID {
+                sheetField("Apple ID", text: $appleId)
+                sheetField("Team ID", text: $teamId)
+                SecureField("App-specific password", text: $password)
+                    .textFieldStyle(.roundedBorder)
+            } else {
+                sheetField("Key ID", text: $keyId)
+                sheetField("Issuer ID", text: $issuer)
+                HStack {
+                    Text(keyURL?.lastPathComponent ?? "No .p8 key selected")
+                        .font(.callout)
+                        .foregroundStyle(HoneyPalette.textSecondary)
+                    Spacer()
+                    Button("Choose .p8…") { pickKeyFile() }
+                }
+            }
+
+            if let resultMessage {
+                Text(resultMessage)
+                    .font(.callout)
+                    .foregroundStyle(HoneyPalette.textSecondary)
+            }
+
+            HStack {
+                Button("Cancel") { dismiss() }
+                Spacer()
+                Button("Store Profile") { storeProfile() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!isValid)
+            }
+        }
+        .padding(24)
+        .frame(minWidth: 420)
+    }
+
+    private var isValid: Bool {
+        !profileName.trimmingCharacters(in: .whitespaces).isEmpty &&
+        (mode == .appleID
+            ? !appleId.isEmpty && !teamId.isEmpty && !password.isEmpty
+            : !keyId.isEmpty && !issuer.isEmpty && keyURL != nil)
+    }
+
+    private func sheetField(_ label: String,
+                            text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .font(.callout)
+                .foregroundStyle(HoneyPalette.textSecondary)
+            TextField(label, text: text)
+                .textFieldStyle(.roundedBorder)
+        }
+    }
+
+    private func pickKeyFile() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.init(filenameExtension: "p8") ?? .data]
+        if panel.runModal() == .OK {
+            keyURL = panel.url
+        }
+    }
+
+    private func storeProfile() {
+        let name = profileName.trimmingCharacters(in: .whitespaces)
+        let stored: ProcessResult?
+        switch mode {
+        case .appleID:
+            stored = model.storeAppleIDProfile(profile: name,
+                                               appleId: appleId,
+                                               team: teamId,
+                                               password: password)
+        case .apiKey:
+            guard let keyURL else { return }
+            stored = model.storeAPIKeyProfile(profile: name,
+                                              keyId: keyId,
+                                              issuer: issuer,
+                                              keyURL: keyURL)
+        }
+        if let stored {
+            resultMessage = "Profile stored: \(stored.outputText)"
+            dismiss()
+        } else {
+            resultMessage = "store-credentials failed. Check the fields and try again."
+        }
     }
 }

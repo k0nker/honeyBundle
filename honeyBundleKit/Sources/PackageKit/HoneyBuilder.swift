@@ -10,12 +10,15 @@ public struct BuildOptions: Sendable, Equatable {
     public var keychainProfile: String?
     /// Notarize + staple after signing. Requires `keychainProfile`.
     public var notarize: Bool
+    /// `productsign --timestamp` (secure timestamp, default on).
+    public var useTimestamp: Bool
 
     public init(signingIdentity: String? = nil, keychainProfile: String? = nil,
-                notarize: Bool = false) {
+                notarize: Bool = false, useTimestamp: Bool = true) {
         self.signingIdentity = signingIdentity
         self.keychainProfile = keychainProfile
         self.notarize = notarize
+        self.useTimestamp = useTimestamp
     }
 
     public var isSigned: Bool { signingIdentity != nil }
@@ -158,10 +161,14 @@ public struct HoneyBuilder {
         return args
     }
 
-    /// `productsign --sign <identity> <input> <output>`.
+    /// `productsign --sign <identity> [--timestamp] <input> <output>`.
     public static func productsignArguments(identity: String,
-                                           inputURL: URL, outputURL: URL) -> [String] {
-        ["--sign", identity, inputURL.path, outputURL.path]
+                                           inputURL: URL, outputURL: URL,
+                                           useTimestamp: Bool = true) -> [String] {
+        var args = ["--sign", identity]
+        if useTimestamp { args.append("--timestamp") }
+        args.append(contentsOf: [inputURL.path, outputURL.path])
+        return args
     }
 
     /// `xcrun notarytool submit --keychain-profile <profile> --wait <pkg>`.
@@ -360,7 +367,8 @@ public struct HoneyBuilder {
         if options.isSigned, let identity = options.signingIdentity {
             let signedURL = outputURL.appendingPathExtension("signed")
             let args = productsignArguments(identity: identity,
-                                            inputURL: outputURL, outputURL: signedURL)
+                                            inputURL: outputURL, outputURL: signedURL,
+                                            useTimestamp: options.useTimestamp)
             let result = try await runStep("productsign", productsign, args)
             if result.succeeded {
                 if fileManager.fileExists(atPath: signedURL.path) {
@@ -443,7 +451,8 @@ public struct HoneyBuilder {
         if options.isSigned, let identity = options.signingIdentity {
             let signedDMG = dmgURL.appendingPathExtension("signed")
             let signArgs = productsignArguments(identity: identity,
-                                                inputURL: dmgURL, outputURL: signedDMG)
+                                                inputURL: dmgURL, outputURL: signedDMG,
+                                                useTimestamp: options.useTimestamp)
             let signResult = try await runLogged("productsign DMG", productsign,
                                                  signArgs, runner: runner,
                                                  shouldCancel: shouldCancel,

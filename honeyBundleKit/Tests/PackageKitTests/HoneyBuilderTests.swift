@@ -176,7 +176,8 @@ struct HoneyBuilderArgvTests {
             runner.calls.first { $0.executable == HoneyBuilder.productsign })
         #expect(signCall.arguments[0] == "--sign")
         #expect(signCall.arguments[1] == "Developer ID Installer: X")
-        #expect(signCall.arguments[2] == output.path)
+        #expect(signCall.arguments[2] == "--timestamp")
+        #expect(signCall.arguments[3] == output.path)
 
         let notaryCall = try #require(
             runner.calls.first { $0.executable == HoneyBuilder.xcrun })

@@ -195,6 +195,7 @@ final class PkgDocumentModel {
                 enrichmentTask?.cancel()
                 enrichmentTask = nil
                 enrichment = .empty
+                refreshSigning()
                 state = .loaded
             } catch {
                 state = .failed(error.localizedDescription)
@@ -421,6 +422,61 @@ final class PkgDocumentModel {
     /// Signing/notarization settings for the next build; the Signing
     /// pane (WP5) owns the picker, the Build card only consumes them.
     var buildOptions = BuildOptions()
+
+    // MARK: - Signing (WP5)
+
+    /// Valid `security find-identity -v` identities for the picker.
+    private(set) var signingIdentities: [SigningIdentity] = []
+    /// Stored `notarytool` keychain profiles for the dropdown.
+    private(set) var notaryProfiles: [String] = []
+
+    func updateBuildOptions(_ mutate: (inout BuildOptions) -> Void) {
+        mutate(&buildOptions)
+    }
+
+    /// Populate `signingIdentities` and `notaryProfiles` from the
+    /// keychain. Called on editable-project load and after storing
+    /// a profile; synchronous (both calls are fast).
+    func refreshSigning() {
+        guard isEditable else { return }
+        signingIdentities = (try? HoneySigning.listIdentities(
+            runner: ProcessRunner())) ?? []
+        notaryProfiles = (try? HoneySigning.listKeychainProfiles(
+            runner: ProcessRunner())) ?? []
+    }
+
+    func selectSigningIdentity(_ identity: SigningIdentity?) {
+        buildOptions.signingIdentity = identity?.displayName
+    }
+
+    func selectNotaryProfile(_ name: String?) {
+        buildOptions.keychainProfile = name
+    }
+
+    /// Store an Apple ID + app-specific password profile (§6.4).
+    /// Returns the process result so the sheet can report success.
+    func storeAppleIDProfile(profile: String, appleId: String,
+                             team: String, password: String) -> ProcessResult? {
+        guard let result = try? HoneySigning.storeAppleIDProfile(
+            profile: profile, appleId: appleId, team: team,
+            password: password, runner: ProcessRunner()),
+              result.succeeded else { return nil }
+        refreshSigning()
+        buildOptions.keychainProfile = profile
+        return result
+    }
+
+    /// Store an App Store Connect API key profile (§6.4).
+    func storeAPIKeyProfile(profile: String, keyId: String,
+                            issuer: String, keyURL: URL) -> ProcessResult? {
+        guard let result = try? HoneySigning.storeAPIKeyProfile(
+            profile: profile, keyId: keyId, issuer: issuer,
+            keyURL: keyURL, runner: ProcessRunner()),
+              result.succeeded else { return nil }
+        refreshSigning()
+        buildOptions.keychainProfile = profile
+        return result
+    }
 
     @ObservationIgnored private var buildCancelBox = BuildCancelBox()
     @ObservationIgnored private var buildTask: Task<Void, Never>?
