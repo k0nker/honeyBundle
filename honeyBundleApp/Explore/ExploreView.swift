@@ -116,12 +116,12 @@ struct ExploreView: View {
 
     // MARK: - Save / reload flows
 
-    /// Offers Save-As plus an atomic Replace-current whenever there are
-    /// pending changes. When the format/tool pair can edit natively, an
-    /// extra "Modify In Place" option mutates the original file directly
-    /// (no working copy, no swap). A format change (D3) skips the Replace
-    /// options entirely: the result is always a new file with the new
-    /// format's extension.
+    /// Offers a plain Save plus Save As… whenever there are pending
+    /// changes. Save writes back to the file that was opened (native
+    /// in-place mutation when the format/tool pair allows it, atomic
+    /// rollback-safe replace otherwise); Save As… opens the save panel
+    /// for a new file. A format change (D3) skips straight to the
+    /// panel, since the result must carry the new format's extension.
     @MainActor
     private func presentSave() async {
         guard model.hasChanges else { return }
@@ -159,35 +159,30 @@ struct ExploreView: View {
         // below can never disagree.
         let canModifyInPlace = model.canModifyInPlace
         if canModifyInPlace {
-            alert.informativeText = model.pendingMutations.isEmpty
-                ? "The archive can be modified in place."
-                : "Edit the archive in place, replace the original atomically, or write the result to a new file?"
+            alert.informativeText = "Save edits the archive in place, or "
+                + "write the result to a new file."
+            alert.addButton(withTitle: "Save")
             alert.addButton(withTitle: "Save As…")
-            alert.addButton(withTitle: "Modify In Place")
-            alert.addButton(withTitle: "Replace Original")
         } else {
-            alert.informativeText = "The current changes require rebuilding the archive. honeyBundle will atomically replace the original, or you can Save As a separate file."
+            alert.informativeText = "The current changes require rebuilding "
+                + "the archive. Save replaces the original atomically once "
+                + "the rebuild finishes, or write the result to a new file."
+            alert.addButton(withTitle: "Save")
             alert.addButton(withTitle: "Save As…")
-            alert.addButton(withTitle: "Replace Original")
-            alert.buttons[1].hasDestructiveAction = true
         }
         let cancel = alert.addButton(withTitle: "Cancel")
         cancel.hasDestructiveAction = false
 
         switch alert.runModal() {
         case .alertFirstButtonReturn:
-            await saveAsNewFile()
-        case .alertSecondButtonReturn:
             if canModifyInPlace {
                 await model.save(destination: nil, inPlace: true)
             } else {
                 await model.save(destination: nil)
             }
             reportSaveFailureIfNeeded()
-        case .alertThirdButtonReturn where canModifyInPlace:
-            // Atomic replace: copy, mutate, rollback-safe swap.
-            await model.save(destination: nil)
-            reportSaveFailureIfNeeded()
+        case .alertSecondButtonReturn:
+            await saveAsNewFile()
         default:
             break
         }
@@ -213,11 +208,17 @@ struct ExploreView: View {
         let panel = NSSavePanel()
         // Suggest the current base name with the *selected* format's
         // extension — a format change renames the file accordingly (D3).
-        let baseName = model.url.deletingPathExtension().lastPathComponent
-        let extensionName = model.selectedFormat.fileExtensions.first ?? "zip"
-        panel.nameFieldStringValue = baseName + "." + extensionName
+        // Order matters: configuring allowedContentTypes after the name
+        // field can make the panel append the extension a second time,
+        // so set the types first, then prefill the full correct name
+        // (baseName strips every archive extension, so it can't double).
+        // isExtensionHidden is left at its default (true); it is a
+        // display flag and does not append anything.
+        panel.allowedContentTypes = [model.selectedFormat.contentType]
+        panel.nameFieldStringValue = ArchiveFormat.baseName(
+            forFileName: model.url.lastPathComponent)
+            + "." + (model.selectedFormat.fileExtensions.first ?? "zip")
         panel.canCreateDirectories = true
-        panel.isExtensionHidden = false
         panel.begin { response in
             guard response == .OK, let chosen = panel.url else { return }
             Task { @MainActor in

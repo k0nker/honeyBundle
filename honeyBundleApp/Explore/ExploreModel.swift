@@ -574,9 +574,12 @@ final class ExploreModel {
                            entries: [ArchiveEntry],
                            symlinkPaths: Set<String> = []) -> ArchiveTreeNode {
         let prefix = path.isEmpty ? "" : path + "/"
-        var folderNames: Set<String> = []
+        // Single pass: partition the entries by first segment once, then
+        // recurse on each subfolder's partition instead of rescanning the
+        // whole listing at every node (that was O(entries × depth)).
         var folderEntries: [String: ArchiveEntry] = [:]
         var directFiles: [ArchiveEntry] = []
+        var subfolderEntries: [String: [ArchiveEntry]] = [:]
         for entry in entries where entry.path.hasPrefix(prefix) {
             let rest = entry.path.dropFirst(prefix.count)
             guard !rest.isEmpty else { continue }
@@ -585,7 +588,6 @@ final class ExploreModel {
             let folderName = String(firstName)
             if components.count == 1 {
                 if entry.isDirectory {
-                    folderNames.insert(folderName)
                     folderEntries[folderName] = entry
                 } else {
                     directFiles.append(entry)
@@ -593,14 +595,16 @@ final class ExploreModel {
             } else {
                 // Deeper entry: its first segment names a subfolder of this
                 // node, synthesized unless the listing carries an explicit one.
-                folderNames.insert(folderName)
+                subfolderEntries[folderName, default: []].append(entry)
             }
         }
-        let childFolders = folderNames.sorted {
-            $0.localizedStandardCompare($1) == .orderedAscending
-        }.map { folderName in
+        let childFolderNames = Set(folderEntries.keys)
+            .union(subfolderEntries.keys)
+            .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        let childFolders = childFolderNames.map { folderName in
             buildNode(path: prefix + folderName, name: folderName,
-                      ownEntry: folderEntries[folderName], entries: entries,
+                      ownEntry: folderEntries[folderName],
+                      entries: subfolderEntries[folderName] ?? [],
                       symlinkPaths: symlinkPaths)
         }
         let fileNodes = directFiles
@@ -887,6 +891,15 @@ final class ExploreModel {
         let password = archivePassword
 
         if format == .sevenZip || format == .zip {
+            // The listing already folded the facts during its single
+            // `7z l -slt` parse; use them directly. Fall back to parsing
+            // the raw output, then to a second listing pass.
+            if let folded = listing?.appliedFacts {
+                appliedFacts = folded
+                loadOptions(from: folded)
+                baselineOptions = options
+                return
+            }
             if let rawSevenZipOutput {
                 let facts = ArchiveOptionCommand.parseAppliedFacts(
                     listOutput: rawSevenZipOutput)
@@ -1426,24 +1439,21 @@ final class ExploreModel {
     }
 
     /// Rewrites a Save As destination's extension to the selected
-    /// format's primary extension when the format changed (D3). Strips a
-    /// trailing extension of the *original* format first, so
-    /// `notes.tar.gz` → `notes.7z` and `notes.7z` → `notes.tar.gz`.
+    /// format's primary extension (D3). Always normalizes: the panel
+    /// can hand back a doubled name (`test.tar.bz2.tar.bz2`) or a name
+    /// carrying the previous format's extension, so every trailing
+    /// archive extension is stripped from the base and the selected
+    /// format's extension appended exactly once — `notes.tar.gz` →
+    /// `notes.7z`, `test.tar.bz2` → `test.tar.bz2`, `test.tar` →
+    /// `test.tar.bz2` when the selected format is `.tarBz2`.
     private func applyFormatExtension(to destination: URL) -> URL {
-        guard formatChanged, let baselineFormat,
-              let newExtension = selectedFormat.fileExtensions.first else {
+        guard let newExtension = selectedFormat.fileExtensions.first else {
             return destination
         }
-        var name = destination.lastPathComponent
-        let lowercased = name.lowercased()
-        for old in baselineFormat.fileExtensions
-            .sorted(by: { $0.count > $1.count })
-        where lowercased.hasSuffix("." + old.lowercased()) {
-            name = String(name.dropLast(old.count + 1))
-            break
-        }
+        let base = ArchiveFormat.baseName(
+            forFileName: destination.lastPathComponent)
         return destination.deletingLastPathComponent()
-            .appendingPathComponent(name + "." + newExtension)
+            .appendingPathComponent(base + "." + newExtension)
     }
 
     // MARK: - Export for drag-out

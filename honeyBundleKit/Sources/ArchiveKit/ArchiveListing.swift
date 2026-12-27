@@ -58,19 +58,25 @@ public struct ArchiveListing: Sendable, Equatable {
     /// caller can parse settings facts from the same pass instead of
     /// listing again. Nil for every other backend.
     public let sevenZipListOutput: String?
+    /// Settings facts accumulated while parsing that same `7z l -slt`
+    /// output, so callers read the codec/solid/encryption facts without
+    /// re-splitting the output. Nil for every other backend.
+    public let appliedFacts: AppliedArchiveFacts?
 
     public init(format: ArchiveFormat,
                 entries: [ArchiveEntry],
                 hasEncryptedContent: Bool = false,
                 toolPath: String,
                 archiveSizeOnDisk: Int64 = -1,
-                sevenZipListOutput: String? = nil) {
+                sevenZipListOutput: String? = nil,
+                appliedFacts: AppliedArchiveFacts? = nil) {
         self.format = format
         self.entries = entries
         self.hasEncryptedContent = hasEncryptedContent
         self.toolPath = toolPath
         self.archiveSizeOnDisk = archiveSizeOnDisk
         self.sevenZipListOutput = sevenZipListOutput
+        self.appliedFacts = appliedFacts
     }
 
     public var totalUncompressedSize: Int64 {

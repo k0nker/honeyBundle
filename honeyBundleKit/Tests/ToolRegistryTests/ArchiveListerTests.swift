@@ -68,6 +68,61 @@ struct ArchiveListParserTests {
 
         let secret = parsed.entries.first { $0.path == "secret.bin" }
         #expect(secret?.isEncrypted == true)
+
+        // Facts fold from the same pass: header + entry `Encrypted = +`.
+        #expect(parsed.facts.encrypted == true)
+        #expect(parsed.facts.methods.isEmpty)
+        #expect(parsed.facts.solid == nil)
+        #expect(parsed.facts.compressionLevel == nil)
+        #expect(parsed.facts.dictionarySize == nil)
+        #expect(parsed.facts.headerEncryption == nil)
+    }
+
+    @Test func parseSevenZipFoldsFacts() {
+        let output = """
+        Listing archive: solid.7z
+
+        Path = solid.7z
+        Properties = ....
+        Encrypted = +
+
+        ----------------
+        Path = a.bin
+        Size = 10
+        Packed Size = 10
+        Method = LZMA2:24
+        Block = solid
+        Dictionary Size = 8388608
+        Encrypted = -
+        Header Encryption = +
+
+        Path = b.bin
+        Size = 20
+        Packed Size = 20
+        Method = LZMA2:24
+        Solid = +
+        Encrypted = -
+        """
+        let parsed = ArchiveLister.parseSevenZipList(output)
+        #expect(parsed.entries.count == 2)
+        #expect(parsed.facts.encrypted == true)
+        #expect(parsed.facts.methods == ["LZMA2:24"])
+        #expect(parsed.facts.compressionLevel == 24)
+        #expect(parsed.facts.dictionarySize == 8_388_608)
+        #expect(parsed.facts.solid == true)
+        #expect(parsed.facts.headerEncryption == true)
+    }
+
+    @Test func parseSevenZipDateHandlesFractionalSeconds() {
+        let date = ArchiveLister.parseSevenZipDate("2026-12-19 04:28:20.6335220")
+        #expect(date != nil)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        #expect(formatter.string(from: date!) == "2026-12-19 04:28:20")
+        #expect(ArchiveLister.parseSevenZipDate("not a date") == nil)
+        #expect(ArchiveLister.parseSevenZipDate("2026-13-99 25:61:61") == nil)
     }
 
     @Test func parseSevenZipDateIsUTC() {

@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// The archive/compression formats honeyBundle understands.
 public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable {
@@ -203,6 +204,68 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
         case .msp: return ["msp"]
         case .nsis: return ["exe", "nsis"]
         }
+    }
+
+    /// The UTI the save panel should treat as this format's type.
+    /// `UTType(filenameExtension:)` only understands single extensions
+    /// (`"tar.bz2"` returns nil), so compound tar variants map to the
+    /// compression-layer UTI macOS reports for them in `mdls`
+    /// (`public.bzip2-archive`, `public.gzip-archive`, …). No UTI has
+    /// a compound preferred extension, so the panel cannot append
+    /// `tar.gz` on its own — callers prefill the full name and set
+    /// `allowedContentTypes` first; see `baseName(forFileName:)`.
+    public var contentType: UTType {
+        switch self {
+        case .sevenZip: return UTType("org.7-zip.7-zip-archive") ?? .data
+        case .zip: return UTType("public.zip-archive") ?? .data
+        case .tar: return UTType("public.tar-archive") ?? .data
+        case .tarGz: return UTType("org.gnu.gnu-zip-tar-archive") ?? .data
+        case .tarBz2: return UTType("public.bzip2-archive") ?? .data
+        case .tarXz: return UTType("org.tukaani.xz-archive") ?? .data
+        case .tarZst: return UTType("org.zstd.zstd-archive") ?? .data
+        case .cab: return UTType("com.microsoft.cab-archive") ?? .data
+        case .iso: return UTType("public.iso-image") ?? .data
+        case .rar: return UTType("com.rarlab.rar-archive") ?? .data
+        case .gzip: return UTType("org.gnu.gnu-zip-archive") ?? .data
+        case .bzip2: return UTType("public.bzip2-archive") ?? .data
+        case .xz: return UTType("org.tukaani.xz-archive") ?? .data
+        case .zstd: return UTType("org.zstd.zstd-archive") ?? .data
+        case .lzma: return UTType("org.tukaani.lzma-archive") ?? .data
+        case .brotli: return UTType("org.brotli.brotli-archive") ?? .data
+        case .pkg: return UTType("com.apple.package") ?? .data
+        case .aar: return UTType("com.apple.archive") ?? .data
+        case .wim: return UTType("com.microsoft.wim-image") ?? .data
+        case .squashfs: return UTType("org.squashfs.squashfs-image") ?? .data
+        case .cpio: return UTType("org.gnu.cpio-archive") ?? .data
+        case .rpm: return UTType("org.rpm.rpm-package") ?? .data
+        case .arDeb: return UTType("org.gnu.ar-archive") ?? .data
+        case .diskImage: return UTType("public.disk-image") ?? .data
+        default:
+            return UTType(filenameExtension: fileExtensions.first ?? "")
+                ?? .data
+        }
+    }
+
+    /// The base name of a file name with every trailing archive
+    /// extension removed: `test.tar.bz2` → `test`, `notes.txt.gz` →
+    /// `notes.txt`, `app.3.72.1.tar.bz2` → `app.3.72.1`. Longest
+    /// suffixes first so compound extensions beat their last
+    /// component. Save prefills build on this so a prefill can never
+    /// double an extension, and Save As results are normalized from
+    /// it before the writer ever sees them.
+    public static func baseName(forFileName fileName: String) -> String {
+        var name = fileName
+        while let detected = format(forFileName: name) {
+            let lower = name.lowercased()
+            guard let ext = detected.fileExtensions
+                .sorted(by: { $0.count > $1.count })
+                .first(where: { lower.hasSuffix("." + $0.lowercased()) })
+            else { break }
+            let stripped = String(name.dropLast(ext.count + 1))
+            guard !stripped.isEmpty else { break }
+            name = stripped
+        }
+        return name
     }
 
     /// Detect a format from the file name's extension(s).

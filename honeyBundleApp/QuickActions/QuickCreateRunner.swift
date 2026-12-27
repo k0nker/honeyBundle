@@ -72,13 +72,14 @@ enum QuickArchiveDefaults {
         let ext = format.fileExtensions.first ?? format.rawValue
         var name: String
         if files.count == 1 {
-            let base = files[0].lastPathComponent
-            name = base.hasSuffix(".\(ext)") ? base : base + ".\(ext)"
+            let base = ArchiveFormat.baseName(
+                forFileName: files[0].lastPathComponent)
+            name = "\(base).\(ext)"
         } else {
             name = "NewArchive.\(ext)"
         }
         var destination = folder.appendingPathComponent(name)
-        let stem = (name as NSString).deletingPathExtension
+        let stem = ArchiveFormat.baseName(forFileName: name)
         var counter = 2
         while FileManager.default.fileExists(atPath: destination.path) {
             destination = folder.appendingPathComponent("\(stem) \(counter).\(ext)")

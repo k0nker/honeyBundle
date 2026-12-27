@@ -406,11 +406,13 @@ public struct ToolRegistry: Sendable {
         return ids
     }
 
-    /// Locate all known tools.
-    public func locateAll() -> [ToolDescriptor: InstalledTool] {
+    /// Locate all known tools. `probingVersion` defaults on for callers
+    /// that display versions; presence-only callers (listing) pass
+    /// `false` to skip one version-probe subprocess per tool.
+    public func locateAll(probingVersion: Bool = true) -> [ToolDescriptor: InstalledTool] {
         var result: [ToolDescriptor: InstalledTool] = [:]
         for descriptor in ToolCatalog.all {
-            if let tool = locate(descriptor) {
+            if let tool = locate(descriptor, probingVersion: probingVersion) {
                 result[descriptor] = tool
             }
         }

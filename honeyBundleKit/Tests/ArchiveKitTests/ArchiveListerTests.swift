@@ -50,6 +50,34 @@ struct ArchiveFormatTests {
         #expect(ArchiveFormat.format(forFileName: "a.txt") == nil)
     }
 
+    @Test func baseNameStripsEveryArchiveExtension() {
+        // Save prefills and Save As normalization both build on this so a
+        // name like test.tar.bz2 can never come back doubled.
+        #expect(ArchiveFormat.baseName(forFileName: "test.tar.bz2") == "test")
+        #expect(ArchiveFormat.baseName(forFileName: "test.tar.bz2.tar.bz2") == "test")
+        #expect(ArchiveFormat.baseName(forFileName: "test.tar.gz") == "test")
+        #expect(ArchiveFormat.baseName(forFileName: "test.7z") == "test")
+        #expect(ArchiveFormat.baseName(forFileName: "test.zip") == "test")
+        #expect(ArchiveFormat.baseName(forFileName: "app.3.72.1.tar.bz2") == "app.3.72.1")
+        #expect(ArchiveFormat.baseName(forFileName: "notes.txt.gz") == "notes.txt")
+        #expect(ArchiveFormat.baseName(forFileName: "notes.txt") == "notes.txt")
+        #expect(ArchiveFormat.baseName(forFileName: "noext") == "noext")
+        #expect(ArchiveFormat.baseName(forFileName: "UPPER.TAR.BZ2") == "UPPER")
+    }
+
+    @Test func contentTypeUTIs() {
+        #expect(ArchiveFormat.tarBz2.contentType.identifier == "public.bzip2-archive")
+        #expect(ArchiveFormat.tarGz.contentType.identifier == "org.gnu.gnu-zip-tar-archive")
+        #expect(ArchiveFormat.tarXz.contentType.identifier == "org.tukaani.xz-archive")
+        #expect(ArchiveFormat.tarZst.contentType.identifier == "org.zstd.zstd-archive")
+        #expect(ArchiveFormat.gzip.contentType.identifier == "org.gnu.gnu-zip-archive")
+        #expect(ArchiveFormat.zip.contentType.identifier == "public.zip-archive")
+        #expect(ArchiveFormat.sevenZip.contentType.identifier == "org.7-zip.7-zip-archive")
+        #expect(ArchiveFormat.tar.contentType.identifier == "public.tar-archive")
+        #expect(ArchiveFormat.iso.contentType.identifier == "public.iso-image")
+        #expect(ArchiveFormat.aar.contentType.identifier == "com.apple.archive")
+    }
+
     @Test func sevenZipAliasExtensions() {
         for name in ["comic.cb7", "comic.cbt", "comic.cbz", "book.epub",
                      "doc.docx", "sheet.xlsx", "slides.pptx", "app.apk",

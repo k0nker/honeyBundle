@@ -971,14 +971,15 @@ final class WelcomeModel: ObservableObject {
 
     /// Prefilled save-panel name for the staged selection: a single
     /// selection reuses its file name (S.1), otherwise a generic name.
+    /// The base is stripped of every archive extension first, so the
+    /// prefill never doubles one (`test.tar.bz2` → `test.tar.bz2`).
     private func prefillArchiveName(for format: CreateFormatOption) -> String {
         guard stagedFiles.count == 1 else {
             return "NewArchive.\(format.fileExtension)"
         }
-        let base = stagedFiles[0].lastPathComponent
-        return base.hasSuffix(".\(format.fileExtension)")
-            ? base
-            : base + ".\(format.fileExtension)"
+        return ArchiveFormat.baseName(
+            forFileName: stagedFiles[0].lastPathComponent)
+            + ".\(format.fileExtension)"
     }
 
     /// The single tool that creates `format` (bundled, always present).
@@ -991,8 +992,10 @@ final class WelcomeModel: ObservableObject {
     func createArchive() {
         guard let format = createFormats.first(where: { $0.id == selectedFormatID }) else { return }
         let panel = NSSavePanel()
+        // Types first, then the name: configuring allowedContentTypes
+        // after the name field can append the extension a second time.
+        panel.allowedContentTypes = [Self.archiveFormat(forCreateID: format.id)?.contentType ?? format.contentType]
         panel.nameFieldStringValue = prefillArchiveName(for: format)
-        panel.allowedContentTypes = [format.contentType]
         panel.message = stagedFiles.isEmpty
             ? "Choose where to create the \(format.displayName) archive."
             : "Choose where to create the \(format.displayName) archive containing \(stagedFiles.count) items."
@@ -1035,8 +1038,10 @@ final class WelcomeModel: ObservableObject {
               let archiveFormat = Self.archiveFormat(forCreateID: format.id) else { return }
 
         let panel = NSSavePanel()
+        // Types first, then the name: configuring allowedContentTypes
+        // after the name field can append the extension a second time.
+        panel.allowedContentTypes = [Self.archiveFormat(forCreateID: format.id)?.contentType ?? format.contentType]
         panel.nameFieldStringValue = prefillArchiveName(for: format)
-        panel.allowedContentTypes = [format.contentType]
         panel.message = "Choose where to create the \(format.displayName) archive containing \(stagedFiles.count) items."
         guard panel.runModal() == .OK, let destination = panel.url else { return }
 
