@@ -27,6 +27,7 @@ struct ExploreTableView: NSViewRepresentable {
     let onDelete: ([ArchiveTreeNode]) -> Void
     let onExport: (ArchiveTreeNode) -> Void
     let onOpenFile: (ArchiveTreeNode) -> Void
+    let onPreview: (ArchiveTreeNode) -> Void
 
     func makeNSView(context: Context) -> NSScrollView {
         let table = ExploreTableNSView()
@@ -47,6 +48,7 @@ struct ExploreTableView: NSViewRepresentable {
         table.onDelete = onDelete
         table.onExport = onExport
         table.onOpenFile = onOpenFile
+        table.onPreview = onPreview
         table.currentFolder = currentFolder
         let signature = Self.signature(of: rows)
         if table.rowsSignature != signature {
@@ -80,6 +82,7 @@ final class ExploreTableNSView: NSTableView,
     var onDelete: (([ArchiveTreeNode]) -> Void)?
     var onExport: ((ArchiveTreeNode) -> Void)?
     var onOpenFile: ((ArchiveTreeNode) -> Void)?
+    var onPreview: ((ArchiveTreeNode) -> Void)?
 
     /// Accent line shown where the dragged item will land, plus the small
     /// diamond marking the exact landing point at the line's left end.
@@ -142,6 +145,27 @@ final class ExploreTableNSView: NSTableView,
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    // MARK: Keyboard
+
+    override var acceptsFirstResponder: Bool { true }
+
+    /// Finder-style Quick Look: Space previews the single selected
+    /// file. The format gate (single-entry extraction support) is
+    /// checked by the view, which owns the listing; folders are
+    /// never previewed.
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 49,
+           event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty,
+           selectedRowIndexes.count == 1,
+           let row = selectedRowIndexes.first,
+           let node = rowAt(row)?.node,
+           !node.isDirectory {
+            onPreview?(node)
+            return
+        }
+        super.keyDown(with: event)
+    }
 
     // MARK: Selection sync
 
@@ -529,6 +553,16 @@ final class ExploreTableNSView: NSTableView,
         guard rowIndex >= 0, rowIndex < rows.count else { return nil }
         lastMenuRow = rowIndex
         let menu = NSMenu()
+        let formatSupportsPreview = MainActor.assumeIsolated {
+            model.listing?.format.supportsSingleExport == true
+        }
+        if formatSupportsPreview, let node = rowAt(rowIndex)?.node,
+           !node.isDirectory {
+            menu.addItem(withTitle: "Preview",
+                         action: #selector(previewMenuAction), keyEquivalent: "")
+                .target = self
+            menu.addItem(.separator())
+        }
         let readOnly = MainActor.assumeIsolated { model.isReadOnly }
         if !readOnly {
             menu.addItem(withTitle: "Export…",
@@ -548,6 +582,11 @@ final class ExploreTableNSView: NSTableView,
 
     private var menuNode: ArchiveTreeNode? {
         lastMenuRow.flatMap { rowAt($0)?.node }
+    }
+
+    @objc private func previewMenuAction() {
+        guard let node = menuNode else { return }
+        onPreview?(node)
     }
 
     @objc private func exportMenuAction() {

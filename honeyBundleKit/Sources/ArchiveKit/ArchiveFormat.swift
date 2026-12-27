@@ -122,6 +122,22 @@ public enum ArchiveFormat: String, Sendable, CaseIterable, Codable, Identifiable
         }
     }
 
+    /// True when a single member can be extracted on its own — the
+    /// Explore window's Extract Single action (and Quick Look staging)
+    /// only make sense when this holds. Tar variants use bsdtar
+    /// member extraction; everything else rides 7zz's `x` with a
+    /// member name, which covers zip, 7z, iso, squashfs, cpio, the
+    /// disk-image family, and the standalone streams (gz, bz2, xz,
+    /// zst, lzma). `.aar` has no 7zz handler at all (the `aa` tool
+    /// only extracts whole archives) and `.brotli` has no 7zz handler
+    /// either (whole-file `brotli -d -c` only).
+    public var supportsSingleExport: Bool {
+        switch self {
+        case .aar, .brotli: return false
+        default: return true
+        }
+    }
+
     /// Extensions (lowercase, without dot) commonly used for this format.
     public var fileExtensions: [String] {
         switch self {

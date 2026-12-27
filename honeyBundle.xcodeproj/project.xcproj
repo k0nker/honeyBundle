@@ -116,6 +116,7 @@
         { "path": "honeyBundleApp/Explore/ExploreModel.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
         { "path": "honeyBundleApp/Explore/ExploreTableView.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
         { "path": "honeyBundleApp/Explore/ExploreView.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
+        { "path": "honeyBundleApp/Explore/PreviewController.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
         { "path": "honeyBundleApp/Explore/ExploreWindowManager.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
         { "path": "honeyBundleApp/Explore/ExploreSidebar.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
         { "path": "honeyBundleApp/Extract/ExtractDialogView.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },

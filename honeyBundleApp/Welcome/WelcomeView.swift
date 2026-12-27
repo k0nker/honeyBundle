@@ -743,9 +743,9 @@ struct SevenZipMissingBanner: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("7-Zip was not found")
                     .font(.callout.bold())
-                Text("honeyBundle uses 7z for .7z and many other formats. Install it with:")
+                Text("honeyBundle uses 7z for .7z and many other formats. Please re-download honeyBundle at:")
                     .font(.callout)
-                Text("brew install sevenzip")
+                Text("https://github.com/k0nker/honeyBundle/releases")
                     .font(.system(.callout, design: .monospaced))
                     .textSelection(.enabled)
             }
@@ -1460,7 +1460,7 @@ struct CreateArchiveSheet: View {
             }
 
             if model.createFormats.isEmpty {
-                Text("No archive formats can be created — no supported tools were detected. Install 7-Zip with `brew install sevenzip`.")
+                Text("No archive formats can be created — no supported tools were detected. Please reinstall honeyBundle from `https://github.com/k0nker/honeyBundle/releases`.")
                     .foregroundStyle(.secondary)
             } else {
                 Picker("Format", selection: Binding(

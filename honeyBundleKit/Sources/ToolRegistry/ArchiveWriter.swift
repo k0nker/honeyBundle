@@ -56,7 +56,7 @@ public enum ArchiveWriteError: Error, LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .missingSevenZip:
-            return "Saving requires 7-Zip. Install it with: brew install sevenzip"
+            return "Saving requires 7-Zip. Please reinstall honeyBundle from: https://github.com/k0nker/honeyBundle/releases"
         case .emptyMutations:
             return "There are no changes to save."
         case .failed(let message):

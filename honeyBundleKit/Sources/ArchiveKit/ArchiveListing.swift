@@ -114,7 +114,7 @@ public enum ArchiveListError: Error, LocalizedError, Equatable {
         case .unsupportedFormat(let name):
             return "Unsupported archive format: \(name)"
         case .missingTool(let format):
-            return "No installed tool can read \(format) archives. Install 7-Zip with: brew install sevenzip"
+            return "No installed tool can read \(format) archives. Please reinstall honeyBundle from: https://github.com/k0nker/honeyBundle/releases"
         case .toolFailed(let tool, let code, let message):
             let trimmed = message.isEmpty ? "no details" : message
             return "\(tool) failed (exit \(code)): \(trimmed)"

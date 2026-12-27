@@ -15,6 +15,24 @@ H3 Headings in order of appearance must be:
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [Unreleased]
+
+### Added
+- Quick Look preview inside the explore window: a Preview action bar button, a "Preview" context-menu item, and Finder-style Space-key preview for a single selected file. Preview stages just that entry into a fresh temp folder (the same extraction as a double-click open, with a password prompt and retry for encrypted archives) and shows it in `QLPreviewPanel` instead of launching an app; the staging folder is cleaned up when the panel closes. Folders and multi-selections have nothing to preview
+- `ArchiveFormat.supportsSingleExport` — single-entry extraction support per format, empirically probed against 7zz (member extraction covers zip, 7z, iso, squashfs, cpio, the disk-image family, and the standalone streams; `.aar` has no 7zz handler and `.brotli` has none either). It gates both the new Extract Single action and the Preview actions, with help text explaining the formats that don't support single-file handling
+- An Extract Single action bar button that extracts the selection through the flat single-entry path (parent folders dropped, `name 2.ext` on collisions), replacing the old trailing Export button; the first button is now "Extract All" with the `square.and.arrow.up.on.square` icon, so the action bar reads Extract All → Extract Single → Preview → New Folder → Add
+
+### Changed
+- All 16 bundled binary SHA-256 pins now hash the once-signed staged copies in `_NonRepoFiles/Binaries` (Developer ID, hardened runtime, secure timestamp); the build still only signs files that arrive unsigned so a re-sign can't break a pin
+- `ToolRegistry.isExecutableFile` checks the `stat` mode bits instead of `access(X_OK)`, which under App Sandbox denies files outside the appex's own bundle path even when `stat` succeeds, so bundled tools in the host app's `Contents/Resources/Binaries` resolve again
+- Missing-tool messages no longer assume Homebrew: "Install 7-Zip with: brew install sevenzip" became "Please reinstall honeyBundle from: https://github.com/k0nker/honeyBundle/releases" in `ArchiveListing`, `ArchiveWriter`, the Welcome banner, and the Create Archive empty-state (every tool is bundled now)
+
+### Fixed
+- `EntryExporter.export` creates the destination directory before extracting: preview and open staging handed it a fresh temp folder that didn't exist yet, and bsdtar's `-C` failed with "could not chdir"
+
+### Notes
+- Preview only makes sense for formats with single-entry extraction — `.aar` and `.brotli` fall back to Extract All, and folders can't be previewed
+
 ## [1.1.4] - 2026-12-25
 
 ### Added

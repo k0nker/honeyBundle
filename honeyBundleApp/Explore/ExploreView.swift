@@ -11,6 +11,7 @@ import ToolRegistry
 /// entries via the context menu, plus staged saves (Replace / Save As).
 struct ExploreView: View {
     @State private var model: ExploreModel
+    @State private var previewController = PreviewController()
 
     init(url: URL) {
         _model = State(initialValue: ExploreModel(url: url))
@@ -325,8 +326,8 @@ struct ExploreView: View {
     private var actionBar: some View {
         HStack(spacing: 8) {
             ZimBubbleGroup {
-                ZimBubbleButton(title: "Extract",
-                                systemImage: "arrow.down.to.line.compact",
+                ZimBubbleButton(title: "Extract All",
+                                systemImage: "square.and.arrow.up.on.square",
                                 enabled: !model.isNewArchive) {
                     ExtractWindowManager.shared.open(
                         session: ExtractSession(archives: [model.url]),
@@ -335,6 +336,34 @@ struct ExploreView: View {
                 .help(model.isNewArchive
                       ? "Save the new archive first — there is nothing on disk to extract"
                       : "Extract files from this archive to a folder")
+
+                ZimBubbleButton(title: "Extract Single",
+                                systemImage: "square.and.arrow.up",
+                                enabled: !model.selectedEntryIDs.isEmpty
+                                    && model.listing?.format.supportsSingleExport == true) {
+                    presentExport(paths: model.selectedEntryIDs.sorted())
+                }
+                .help(model.listing?.format.supportsSingleExport == false
+                      ? "This archive format doesn't support single file exports"
+                      : model.selectedEntryIDs.isEmpty
+                        ? "Select a file or folder in the explorer to extract it"
+                        : "Extract the selected file or folder to a folder on disk")
+
+                ZimBubbleButton(title: "Preview",
+                                systemImage: "eye",
+                                enabled: singleSelectedFileNode != nil
+                                    && model.listing?.format.supportsSingleExport == true) {
+                    if let node = singleSelectedFileNode { previewFile(node) }
+                }
+                .help(model.listing?.format.supportsSingleExport == false
+                      ? "This archive format doesn't support single file previews"
+                      : model.selectedEntryIDs.isEmpty
+                        ? "Select a file in the explorer to preview it"
+                        : model.selectedEntryIDs.count > 1
+                          ? "Select a single file to preview it"
+                          : singleSelectedFileNode == nil
+                            ? "Folders can't be previewed — open them to see their contents"
+                            : "Preview the selected file with Quick Look")
 
                 ZimBubbleButton(title: "New Folder",
                                 systemImage: "folder.badge.plus",
@@ -353,15 +382,6 @@ struct ExploreView: View {
                 .help(model.isReadOnly
                       ? "RAR archives are read-only"
                       : "Add existing files or folders to the archive")
-
-                ZimBubbleButton(title: "Export",
-                                systemImage: "square.and.arrow.up",
-                                enabled: !model.selectedEntryIDs.isEmpty) {
-                    presentExport(paths: model.selectedEntryIDs.sorted())
-                }
-                .help(model.selectedEntryIDs.isEmpty
-                      ? "Select a file or folder in the explorer to export it"
-                      : "Export the selected file or folder to a folder on disk")
             }
 
             Spacer()
@@ -479,7 +499,8 @@ struct ExploreView: View {
                              onRename: { presentRename(for: $0) },
                              onDelete: { presentDelete(for: $0) },
                              onExport: { presentExport(paths: [$0.path]) },
-                             onOpenFile: { openFile($0) })
+                             onOpenFile: { openFile($0) },
+                             onPreview: { previewFile($0) })
             if rows.isEmpty {
                 if model.searchText.isEmpty {
                     Text("This folder is empty.")
@@ -541,6 +562,81 @@ struct ExploreView: View {
                 }
                 let alert = NSAlert()
                 alert.messageText = "Could not open “\(name)”"
+                alert.informativeText = error.localizedDescription
+                alert.alertStyle = .warning
+                alert.addButton(withTitle: "OK")
+                alert.runModal()
+            }
+        }
+    }
+
+    /// The node behind a lone file selection, when the current rows
+    /// contain it. Used by the Preview button: folders and multiple
+    /// selections have nothing to preview.
+    private var singleSelectedFileNode: ArchiveTreeNode? {
+        guard model.state == .loaded,
+              model.selectedEntryIDs.count == 1,
+              let id = model.selectedEntryIDs.first else { return nil }
+        let rows = model.searchText.isEmpty ? model.visibleRows
+                                              : model.searchRows
+        guard let row = rows.first(where: { $0.id == id }),
+              !row.node.isDirectory else { return nil }
+        return row.node
+    }
+
+    /// Quick Look preview of one file: stage just that entry into a
+    /// fresh temp folder (same extraction as a double-click open, but
+    /// the panel shows it instead of launching an app) and hand the
+    /// staged file to `PreviewController`. The staging folder is
+    /// cleaned up when the panel closes.
+    @MainActor
+    private func previewFile(_ node: ArchiveTreeNode) {
+        guard model.state == .loaded, !node.isDirectory,
+              model.listing?.format.supportsSingleExport == true else { return }
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("honeyBundle-preview-\(UUID().uuidString)")
+        let spec = (entryPath: node.path,
+                    onDiskPath: model.onDiskPath(for: node.path),
+                    unsavedSource: model.unsavedSourceURL(for: node.path),
+                    newFolder: model.isUnsavedNewFolder(node.path))
+        let archivePath = model.url.path
+        let knownPassword = model.archivePassword
+        let name = node.name
+
+        Task { @MainActor in
+            func run(password: String?) async throws -> URL {
+                try await EntryExporter.export(
+                    entryPath: spec.entryPath,
+                    onDiskEntryPath: spec.onDiskPath,
+                    unsavedSourceURL: spec.unsavedSource,
+                    stagesEmptyFolder: spec.newFolder,
+                    archivePath: archivePath,
+                    password: password,
+                    to: tempDir)
+            }
+            do {
+                previewController.present(
+                    stagedItemURL: try await run(password: knownPassword),
+                    stagingDirectory: tempDir)
+            } catch {
+                // Encrypted archive without a usable password: prompt
+                // once and retry, mirroring the open flow.
+                if ExtractError.messageLooksPasswordRelated(
+                        error.localizedDescription),
+                   let password = promptForArchivePassword(
+                       subject: "“\(name)”", previous: knownPassword) {
+                    model.archivePassword = password
+                    do {
+                        previewController.present(
+                            stagedItemURL: try await run(password: password),
+                            stagingDirectory: tempDir)
+                        return
+                    } catch {
+                        // Wrong password again — fall through to alert.
+                    }
+                }
+                let alert = NSAlert()
+                alert.messageText = "Could not preview “\(name)”"
                 alert.informativeText = error.localizedDescription
                 alert.alertStyle = .warning
                 alert.addButton(withTitle: "OK")

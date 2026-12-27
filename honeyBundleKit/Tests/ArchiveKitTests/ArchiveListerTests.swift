@@ -4,6 +4,18 @@ import Foundation
 
 struct ArchiveFormatTests {
 
+    @Test func singleExportSupport() {
+        // 7zz member extraction covers every format except the two
+        // with no 7zz handler: .aar (aa extracts whole archives)
+        // and .brotli (whole-file brotli -d -c only).
+        #expect(ArchiveFormat.aar.supportsSingleExport == false)
+        #expect(ArchiveFormat.brotli.supportsSingleExport == false)
+        for format in ArchiveFormat.allCases
+        where format != .aar && format != .brotli {
+            #expect(format.supportsSingleExport, "unexpectedly unsupported: \(format.rawValue)")
+        }
+    }
+
     @Test func extensionDetection() {
         #expect(ArchiveFormat.format(forFileName: "a.7z") == .sevenZip)
         #expect(ArchiveFormat.format(forFileName: "a.zip") == .zip)

@@ -84,6 +84,11 @@ enum EntryExporter {
                            archivePath: String,
                            password: String?,
                            to destination: URL) throws -> URL {
+        // Callers may hand us a fresh temp folder that does not
+        // exist yet (preview/open staging); bsdtar's `-C` requires
+        // it, and the unsaved-source copy needs it too.
+        try FileManager.default.createDirectory(
+            at: destination, withIntermediateDirectories: true)
         // Flat: only the display name lands in `destination` — the
         // archive's parent folders for this entry are dropped.
         let displayName = (entryPath as NSString).lastPathComponent
