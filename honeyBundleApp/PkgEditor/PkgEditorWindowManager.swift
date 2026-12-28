@@ -11,15 +11,31 @@ final class PkgEditorWindowManager {
 
     private var windows: [String: NSWindow] = [:]
     private var delegates: [String: PkgWindowCloseDelegate] = [:]
+    /// The model behind each open window, keyed by standardized
+    /// project path — File-menu commands act on the frontmost one.
+    private var models: [String: PkgEditorModel] = [:]
 
     private init() {}
+
+    /// The model of the frontmost builder window, if one is key.
+    var activeModel: PkgEditorModel? {
+        guard let window = NSApp.keyWindow else { return nil }
+        guard let entry = windows.first(where: { $0.value === window }) else { return nil }
+        return models[entry.key]
+    }
 
     func open(url: URL) {
         activateAppAndMaybeCloseWelcome()
         RecentItemsStore.shared.record(url, kind: .honeypkg)
-        presentWindow(key: url.resolvingSymlinksInPath().standardizedFileURL.path,
-                      title: url.lastPathComponent,
-                      view: PkgEditorView(url: url))
+        let key = url.resolvingSymlinksInPath().standardizedFileURL.path
+        if windows[key] != nil {
+            windows[key]?.makeKeyAndOrderFront(nil)
+            return
+        }
+        let model = PkgEditorModel(url: url)
+        models[key] = model
+        presentWindow(key: key, title: url.lastPathComponent,
+                      view: PkgEditorView(model: model))
     }
 
     private func activateAppAndMaybeCloseWelcome() {
@@ -70,6 +86,7 @@ final class PkgEditorWindowManager {
         let delegate = PkgWindowCloseDelegate { [weak self] in
             self?.windows.removeValue(forKey: key)
             self?.delegates.removeValue(forKey: key)
+            self?.models.removeValue(forKey: key)
         }
         window.delegate = delegate
 

@@ -215,6 +215,18 @@ struct ZimMainMenuCommands: Commands {
             .keyboardShortcut("2", modifiers: .command)
         }
 
+        CommandGroup(after: .newItem) {
+            Button("Save") {
+                PkgEditorWindowManager.shared.activeModel?.save()
+            }
+            .keyboardShortcut("s", modifiers: .command)
+            .disabled(PkgEditorWindowManager.shared.activeModel?.isDirty == false)
+
+            Button("Save As…") {
+                PkgEditorWindowManager.shared.activeModel?.saveAs()
+            }
+        }
+
         CommandMenu("Packages") {
             Button("Open Package Project…") {
                 WelcomeModel.shared.openPackageProject()

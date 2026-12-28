@@ -46,6 +46,13 @@ struct ScriptsPane: View {
     private var selectedTabID: String {
         if let selection = model.scriptSelection {
             if selection == Self.otherTabID, showsOtherTab { return selection }
+            // In the editor, any lifecycle role is selectable even
+            // when no script is registered for it yet — the pill is
+            // the entry point to adding one.
+            if model.isEditable,
+               ScriptRole.allCases.contains(where: { $0.rawValue == selection && $0 != .helper }) {
+                return selection
+            }
             if scripts.contains(selection) { return selection }
         }
         return lifecycleNames.first ?? (showsOtherTab ? Self.otherTabID : "")
@@ -58,13 +65,20 @@ struct ScriptsPane: View {
     var body: some View {
         VStack(spacing: 14) {
             if model.isEditable, let component = model.scopedProjectComponent {
-                projectScriptCard(component)
-            }
-            tabRow
-            if selectedTabID == Self.otherTabID {
-                otherFilesView
+                rolePillRow
+                if selectedTabID == Self.otherTabID {
+                    otherFilesView
+                } else if let role = selectedScriptRole {
+                    scriptDetailCard(role, component: component)
+                    codeCard
+                }
             } else {
-                codeCard
+                tabRow
+                if selectedTabID == Self.otherTabID {
+                    otherFilesView
+                } else {
+                    codeCard
+                }
             }
         }
         .padding(.horizontal, 24)
@@ -73,78 +87,104 @@ struct ScriptsPane: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// Schema-backed script list for a project component: role, path
-    /// mode, and the missing-link detector. Adding picks an existing
-    /// script file (absolute, relative, or bundled into the
-    /// project); scripts get chmod +x at build time (§4.4).
-    private func projectScriptCard(_ component: HoneyComponent) -> some View {
+    /// Role pills for the four lifecycle scripts plus Other Files,
+    /// always shown in the editor — a pill for an absent role is the
+    /// entry point to adding one. Clicking a pill shows that role's
+    /// detail card and preview below.
+    private var rolePillRow: some View {
+        HStack(spacing: 10) {
+            ZimBubbleGroup {
+                ForEach(ScriptRole.allCases.filter { $0 != .helper }, id: \.self) { role in
+                    scriptTab(role.rawValue)
+                }
+                scriptTab(Self.otherTabID,
+                          title: otherScripts.isEmpty ? "Other Files" : "Other Files (\(otherScripts.count))",
+                          systemImage: "folder")
+            }
+            Spacer()
+            statusPill
+        }
+    }
+
+    /// The lifecycle role the selected pill names, if any.
+    private var selectedScriptRole: ScriptRole? {
+        guard model.isEditable, !selectedTabID.isEmpty,
+              selectedTabID != Self.otherTabID else { return nil }
+        return ScriptRole(rawValue: selectedTabID)
+    }
+
+    /// Detail card for one lifecycle role: current location, source
+    /// mode, and the actions to change or drop it. Absent roles show
+    /// the Add entry point instead.
+    private func scriptDetailCard(_ role: ScriptRole, component: HoneyComponent) -> some View {
         ZimSection("Scripts — \(component.name)") {
             VStack(spacing: 0) {
-                if component.scripts.isEmpty {
-                    Text("No scripts yet.")
-                        .font(.callout)
-                        .foregroundStyle(HoneyPalette.textSecondary)
-                        .padding(.vertical, 8)
-                } else {
-                    ForEach(Array(component.scripts.enumerated()), id: \.offset) {
-                        index, script in
-                        let check = model.projectLinkChecks.first {
-                            $0.path == script.path && $0.mode == script.sourceMode
-                        }
-                        HStack(spacing: 10) {
-                            Text(script.role.rawValue)
-                                .font(.system(.callout, design: .monospaced))
-                            Text(script.path)
-                                .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(HoneyPalette.textSecondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                            Spacer(minLength: 0)
-                            if check?.isBroken == true {
-                                Image(systemName: "exclamationmark.triangle.fill")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.orange)
-                                    .help("Source missing: \(script.path)")
-                                Button("Relocate…") {
-                                    model.pickScriptSource(script.role)
-                                }
-                                .buttonStyle(.plain)
-                                .font(.callout.weight(.medium))
-                                .foregroundStyle(HoneyBrand.start)
-                            }
-                            Text(script.sourceMode.rawValue)
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(HoneyPalette.textSecondary)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(HoneyPalette.wellFill, in: Capsule())
-                            Button("Remove") {
-                                model.removeProjectScript(script.role)
-                            }
-                            .buttonStyle(.plain)
-                            .font(.callout.weight(.medium))
-                            .foregroundStyle(.red)
-                        }
-                        .padding(.vertical, 7)
-                        if index < component.scripts.count - 1 {
-                            Divider().opacity(0.5)
-                        }
+                if let script = model.scriptEntry(for: role) {
+                    let check = model.projectLinkChecks.first {
+                        $0.path == script.path && $0.mode == script.sourceMode
                     }
-                }
-                HStack(spacing: 10) {
-                    ForEach(ScriptRole.allCases, id: \.self) { role in
-                        if !component.scripts.contains(where: { $0.role == role }) {
-                            Button("Add \(role.rawValue)…") {
-                                model.pickScript(role)
+                    VStack(spacing: 0) {
+                        ZimFieldRow("Script", value: role.rawValue, mono: true,
+                                    showsDivider: false, plain: true)
+                        ZimFieldRow("Location",
+                                    value: model.projectScriptURL(role)?.path ?? "—",
+                                    mono: true, plain: true)
+                        ZimFieldRow("Source Mode", value: script.sourceMode.rawValue,
+                                    mono: true, plain: true)
+                        ZimFieldRow("Stored Path", value: script.path, mono: true,
+                                    showsDivider: false, plain: true)
+                    }
+                    .padding(.horizontal, 2)
+                    if check?.isBroken == true {
+                        HStack(spacing: 6) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 11))
+                            Text("Source missing: \(script.path)")
+                                .font(.callout)
+                        }
+                        .foregroundStyle(.orange)
+                        .padding(.vertical, 7)
+                    }
+                    HStack(spacing: 10) {
+                        if script.sourceMode != .bundled {
+                            Button("Make Bundled…") {
+                                model.makeScriptBundled(role)
                             }
                             .buttonStyle(.plain)
                             .font(.callout.weight(.medium))
                             .foregroundStyle(HoneyBrand.start)
                         }
+                        Button("Relocate…") {
+                            model.pickScriptSource(role)
+                        }
+                        .buttonStyle(.plain)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(HoneyBrand.start)
+                        Button("Remove") {
+                            model.removeProjectScript(role)
+                        }
+                        .buttonStyle(.plain)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(.red)
+                        Spacer()
                     }
-                    Spacer()
+                    .padding(.vertical, 8)
+                } else {
+                    Text("No \(role.rawValue) script yet.")
+                        .font(.callout)
+                        .foregroundStyle(HoneyPalette.textSecondary)
+                        .padding(.vertical, 8)
+                    HStack(spacing: 10) {
+                        Button("Add \(role.rawValue)…") {
+                            model.pickScript(role)
+                        }
+                        .buttonStyle(.plain)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(HoneyBrand.start)
+                        Spacer()
+                    }
+                    .padding(.vertical, 8)
                 }
-                .padding(.vertical, 8)
             }
         }
     }
@@ -428,6 +468,32 @@ struct ScriptsPane: View {
         VStack(spacing: 0) {
             if let name = helperSelection ?? otherScripts.first,
                otherScripts.contains(name) {
+                if model.isEditable, let mode = model.helperMode(named: name) {
+                    HStack(spacing: 10) {
+                        Text(name)
+                            .font(.system(.callout, design: .monospaced))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer(minLength: 0)
+                        Text(mode.rawValue)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(HoneyPalette.textSecondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(HoneyPalette.wellFill, in: Capsule())
+                        if mode != .bundled {
+                            Button("Make Bundled…") {
+                                model.makeHelperBundled(named: name)
+                            }
+                            .buttonStyle(.plain)
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(HoneyBrand.start)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    Divider()
+                }
                 if let text = model.helperText(name) {
                     scriptView(text)
                 } else {

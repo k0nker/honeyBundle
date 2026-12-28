@@ -26,6 +26,8 @@ struct PayloadPane: View {
     @State private var permissionsText = ""
     @State private var doNotModify = false
     @State private var modeSelection: SourceMode = .absolute
+    @State private var ownerCustom = false
+    @State private var groupCustom = false
     @FocusState private var focusedField: MetadataField?
 
     static let rowDateFormatter: DateFormatter = {
@@ -126,12 +128,6 @@ struct PayloadPane: View {
                 Text("MODIFIED")
                     .zimMicroLabelStyle()
                     .frame(width: 84, alignment: .trailing)
-                Text("MODE / OWNER")
-                    .zimMicroLabelStyle()
-                    .frame(width: 124, alignment: .trailing)
-                Text("SOURCE")
-                    .zimMicroLabelStyle()
-                    .frame(width: 64, alignment: .trailing)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -287,22 +283,6 @@ struct PayloadPane: View {
                 .font(.system(size: 10.5))
                 .foregroundStyle(HoneyPalette.textSecondary)
                 .frame(width: 84, alignment: .trailing)
-            if let folder = folderMetadata(for: path) {
-                Text(folderModeOwner(folder))
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(isSelected ? HoneyBrand.start : HoneyPalette.textSecondary)
-                    .lineLimit(1)
-                    .frame(width: 124, alignment: .trailing)
-            } else {
-                Text("—")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(HoneyPalette.textSecondary)
-                    .frame(width: 124, alignment: .trailing)
-            }
-            Text("—")
-                .font(.system(size: 10.5))
-                .foregroundStyle(HoneyPalette.textSecondary)
-                .frame(width: 64, alignment: .trailing)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
@@ -362,15 +342,6 @@ struct PayloadPane: View {
                 .font(.system(size: 10.5))
                 .foregroundStyle(isSelected ? HoneyBrand.start : HoneyPalette.textSecondary)
                 .frame(width: 84, alignment: .trailing)
-            Text(modeOwnerLabel(item, facts))
-                .font(.system(size: 10.5, design: .monospaced))
-                .foregroundStyle(isSelected ? HoneyBrand.start : HoneyPalette.textSecondary)
-                .lineLimit(1)
-                .frame(width: 124, alignment: .trailing)
-            Text(item.sourceMode.rawValue)
-                .font(.system(size: 10.5, design: .monospaced))
-                .foregroundStyle(isSelected ? HoneyBrand.start : HoneyPalette.textSecondary)
-                .frame(width: 64, alignment: .trailing)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
@@ -479,7 +450,11 @@ struct PayloadPane: View {
                     }
                     .pickerStyle(.segmented)
                     .onChange(of: modeSelection) { _, newValue in
-                        if newValue != item.sourceMode {
+                        if newValue == .bundled, item.sourceMode != .bundled {
+                            if !model.makePayloadItemBundled(destination: item.destination) {
+                                modeSelection = item.sourceMode
+                            }
+                        } else if newValue != item.sourceMode {
                             model.changePayloadItemMode(destination: item.destination,
                                                         mode: newValue)
                         }
@@ -492,8 +467,8 @@ struct PayloadPane: View {
                         .zimMicroLabelStyle()
                         .padding(.leading, 2)
                     VStack(spacing: 0) {
-                        metadataField("Owner", text: $ownerText, field: .owner)
-                        metadataField("Group", text: $groupText, field: .group)
+                        ownershipDropdown("Owner", isOwner: true)
+                        ownershipDropdown("Group", isOwner: false)
                         metadataField("Permissions", text: $permissionsText,
                                       field: .permissions)
                         Divider().opacity(0.5)
@@ -595,8 +570,8 @@ struct PayloadPane: View {
                             .zimMicroLabelStyle()
                             .padding(.leading, 2)
                         VStack(spacing: 0) {
-                            metadataField("Owner", text: $ownerText, field: .owner)
-                            metadataField("Group", text: $groupText, field: .group)
+                            ownershipDropdown("Owner", isOwner: true)
+                            ownershipDropdown("Group", isOwner: false)
                             metadataField("Permissions", text: $permissionsText,
                                           field: .permissions)
                             Divider().opacity(0.5)
@@ -671,20 +646,79 @@ struct PayloadPane: View {
         }
     }
 
-    private func metadataField(_ label: String, text: Binding<String>,
-                               field: MetadataField) -> some View {
-        return HStack(spacing: 12) {
+    /// Owner/group selector: presets from a dropdown, with a
+    /// "Custom…" entry that swaps the control for a free-text field
+    /// so any uid/gid or name can be typed. "None" clears the value.
+    @ViewBuilder
+    private func ownershipDropdown(_ label: String, isOwner: Bool) -> some View {
+        let presets: [String] = isOwner
+            ? ["None"] + Self.ownerPresets
+            : ["None"] + Self.groupPresets
+        let field: MetadataField = isOwner ? .owner : .group
+        let isCustom = isOwner ? ownerCustom : groupCustom
+        return VStack(spacing: 0) {
+            HStack(spacing: 12) {
             Text(label)
                 .foregroundStyle(HoneyPalette.textSecondary)
             Spacer(minLength: 12)
-            TextField(label, text: text)
+            if isCustom {
+                HStack(spacing: 6) {
+                    TextField(label, text: isOwner ? $ownerText : $groupText)
+                        .font(.system(.callout, design: .monospaced))
+                        .textFieldStyle(.roundedBorder)
+                        .frame(maxWidth: 110)
+                        .focused($focusedField, equals: field)
+                    Button {
+                        if isOwner { ownerCustom = false } else { groupCustom = false }
+                    } label: {
+                        Label("Preset", systemImage: "chevron.down")
+                            .font(.system(size: 10, weight: .medium))
+                    }
+                    .buttonStyle(.plain)
+                }
+            } else {
+                Picker(label, selection: Binding(
+                    get: { (isOwner ? ownerText : groupText).isEmpty ? "None" : (isOwner ? ownerText : groupText) },
+                    set: { newValue in
+                        if newValue == "Custom…" {
+                            if isOwner { ownerCustom = true } else { groupCustom = true }
+                        } else if isOwner {
+                            ownerText = newValue == "None" ? "" : newValue
+                        } else {
+                            groupText = newValue == "None" ? "" : newValue
+                        }
+                    })) {
+                    ForEach(presets, id: \.self) { preset in
+                        Text(preset).tag(preset)
+                    }
+                    Text("Custom…").tag("Custom…")
+                }
+                .pickerStyle(.menu)
                 .font(.system(.callout, design: .monospaced))
-                .textFieldStyle(.roundedBorder)
                 .frame(maxWidth: 160)
-                .focused($focusedField, equals: field)
+            }
         }
         .padding(.vertical, 7)
         Divider().opacity(0.5)
+    }
+    }
+
+    private func metadataField(_ label: String, text: Binding<String>,
+                               field: MetadataField) -> some View {
+        return VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text(label)
+                    .foregroundStyle(HoneyPalette.textSecondary)
+                Spacer(minLength: 12)
+                TextField(label, text: text)
+                    .font(.system(.callout, design: .monospaced))
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 160)
+                    .focused($focusedField, equals: field)
+            }
+            .padding(.vertical, 7)
+            Divider().opacity(0.5)
+        }
     }
 
     /// Editable R/W/X grid. Toggling a square rewrites the octal
@@ -781,6 +815,8 @@ struct PayloadPane: View {
     private func syncInspectorState(for item: HoneyPayloadItem) {
         ownerText = item.owner ?? ""
         groupText = item.group ?? ""
+        ownerCustom = !Self.ownerPresets.contains(item.owner ?? "")
+        groupCustom = !Self.groupPresets.contains(item.group ?? "")
         permissionsText = item.permissions ?? ""
         doNotModify = item.doNotModify
         modeSelection = item.sourceMode
@@ -789,8 +825,20 @@ struct PayloadPane: View {
     private func syncInspectorState(folder: HoneyFolder?) {
         ownerText = folder?.owner ?? ""
         groupText = folder?.group ?? ""
+        ownerCustom = !Self.ownerPresets.contains(folder?.owner ?? "")
+        groupCustom = !Self.groupPresets.contains(folder?.group ?? "")
         permissionsText = folder?.permissions ?? ""
         doNotModify = folder?.doNotModify ?? false
+    }
+
+    /// Preset owner/group values offered by the dropdowns (excluding
+    /// the "None" sentinel, which maps to an empty value).
+    static var ownerPresets: [String] {
+        Array(Set(["root", "admin", "_lpadmin", "_www", NSUserName()])).sorted()
+    }
+
+    static var groupPresets: [String] {
+        ["root", "wheel", "admin", "staff", "_lpadmin"]
     }
 
     private func commitItemMetadata(_ item: HoneyPayloadItem) {
@@ -851,23 +899,6 @@ struct PayloadPane: View {
         return Self.rowDateFormatter.string(from: date)
     }
 
-    /// MODE / OWNER column: live facts when the source exists,
-    /// the stored values otherwise.
-    private func modeOwnerLabel(_ item: HoneyPayloadItem,
-                               _ facts: PkgEditorModel.PayloadSourceFacts) -> String {
-        if facts.exists, let perms = facts.posixPermissions {
-            return "\(octalMode(perms)) \(facts.ownerName ?? "?"):\(facts.groupName ?? "?")"
-        }
-        if let permissions = item.permissions {
-            return "\(permissions) \(item.owner ?? "?"):\(item.group ?? "?")"
-        }
-        return "—"
-    }
-
-    private func octalMode(_ mode: Int) -> String {
-        String(format: "%04o", mode & 0o7777)
-    }
-
     private func identitySubtitle(_ item: HoneyPayloadItem,
                                   _ facts: PkgEditorModel.PayloadSourceFacts) -> String {
         if facts.isDirectory { return "Folder" }
@@ -898,17 +929,6 @@ struct PayloadPane: View {
         return (.derived, nil)
     }
 
-    private func folderMetadata(for path: String) -> HoneyFolder? {
-        guard let component = model.scopedProjectComponent else { return nil }
-        return component.folders.first { $0.destination == path }
-    }
-
-    private func folderModeOwner(_ folder: HoneyFolder) -> String {
-        if let permissions = folder.permissions {
-            return "\(permissions) \(folder.owner ?? "?"):\(folder.group ?? "?")"
-        }
-        return "—"
-    }
 }
 
 enum PayloadFilter {

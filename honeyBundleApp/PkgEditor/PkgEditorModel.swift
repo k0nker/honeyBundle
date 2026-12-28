@@ -130,6 +130,13 @@ final class PkgEditorModel {
     var payloadSelection: String?
     var scriptSelection: String?
 
+    /// True when the in-memory project differs from the file on
+    /// disk. Mutations touch memory only; `save()` commits them.
+    var isDirty: Bool = false
+    /// Distribution.xml content staged by a mutation, flushed by
+    /// `save()` rather than written immediately.
+    private var pendingDistributionText: String?
+
     /// Facts the General & Metadata pane gathers beyond the parsed
     /// document (quarantine provenance, staple state, receipts, deep
     /// scan). Loaded once per document, lazily, on pane appear.
@@ -183,6 +190,8 @@ final class PkgEditorModel {
         projectDistribution = nil
         payloadSelection = nil
         scriptSelection = nil
+        isDirty = false
+        pendingDistributionText = nil
 
         do {
             let data = try Data(contentsOf: url.appendingPathComponent("schema.json"))
@@ -284,27 +293,73 @@ final class PkgEditorModel {
         return url.appendingPathComponent(file)
     }
 
-    /// Runs every mutation through the schema and writes schema.json
-    /// atomically, so unknown keys and order survive each edit.
+    /// Runs every mutation through the schema in memory, so unknown
+    /// keys and order survive each edit. Nothing reaches disk until
+    /// `save()` is called.
     func updateSchema(_ mutate: (inout HoneySchema) -> Void) {
         guard var schema else { return }
         mutate(&schema)
+        self.schema = schema
+        isDirty = true
+    }
+
+    /// Commits the in-memory project: schema.json written atomically,
+    /// then any staged Distribution.xml. Returns false when the
+    /// schema write fails, leaving the dirty flag set.
+    @discardableResult
+    func save() -> Bool {
+        guard let schema else { return false }
         do {
             try schema.data().write(to: url.appendingPathComponent("schema.json"),
                                     options: .atomic)
-            self.schema = schema
-        } catch {
-            // A failed write keeps the previous in-memory schema.
+        } catch { return false }
+        if let text = pendingDistributionText, let distributionURL = distributionFileURL {
+            try? text.write(to: distributionURL, atomically: true, encoding: .utf8)
+            projectDistribution = PkgDistribution(text: text)
+            pendingDistributionText = nil
         }
+        isDirty = false
+        return true
     }
 
-    /// Persists Distribution.xml text and refreshes the parsed view.
-    func saveDistributionXML(_ text: String) {
-        guard let distributionURL = distributionFileURL else { return }
+    /// Copies the project to a new location chosen in a directory
+    /// picker: saves pending edits first, then copies every child
+    /// of the project root and retargets onto the copy.
+    func saveAs() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Save As"
+        panel.message = "Choose a new location for this .honeypkg project."
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        save()
+        let source = url.resolvingSymlinksInPath().standardizedFileURL
+        let target = destination.resolvingSymlinksInPath().standardizedFileURL
+        guard target.path != source.path,
+              !target.path.hasPrefix(source.path + "/") else { return }
+        let fm = FileManager.default
         do {
-            try text.write(to: distributionURL, atomically: true, encoding: .utf8)
-            projectDistribution = PkgDistribution(text: text)
-        } catch {}
+            try fm.createDirectory(at: target, withIntermediateDirectories: true)
+            for name in try fm.contentsOfDirectory(atPath: source.path) {
+                let child = source.appendingPathComponent(name)
+                let copy = target.appendingPathComponent(name)
+                try? fm.removeItem(at: copy)
+                try fm.copyItem(at: child, to: copy)
+            }
+        } catch { return }
+        isDirty = false
+        Task { await retarget(to: target) }
+    }
+
+    /// Stages Distribution.xml text and refreshes the parsed view;
+    /// the file itself is written by `save()`.
+    func saveDistributionXML(_ text: String) {
+        guard distributionFileURL != nil else { return }
+        pendingDistributionText = text
+        projectDistribution = PkgDistribution(text: text)
+        isDirty = true
     }
 
     /// Missing-link checks for the scoped component's payload items and
@@ -764,6 +819,118 @@ final class PkgEditorModel {
         panel.message = "Choose the file for \(destination) as \(mode.rawValue)."
         guard panel.runModal() == .OK, let source = panel.url else { return }
         relocateProjectPayloadItem(destination: destination, from: source, mode: mode)
+    }
+
+    /// Confirmation dialog for a "Make Bundled" action: copy the
+    /// current source into the project and store its new path.
+    /// Returns true when the user confirms.
+    func confirmBundleAction(title: String, informative: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = informative
+        alert.addButton(withTitle: "Bundle")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal().rawValue == 1000
+    }
+
+    /// Copies one payload item's current source into
+    /// `Components/<name>/Payload<destination>` and switches it to
+    /// `.bundled`. False on cancel, missing source, or copy failure.
+    @discardableResult
+    func makePayloadItemBundled(destination: String) -> Bool {
+        guard let component = scopedProjectComponent,
+              let item = component.payloadItems.first(where: { $0.destination == destination }),
+              item.sourceMode != .bundled else { return false }
+        guard confirmBundleAction(
+            title: "Bundle \(URL(fileURLWithPath: destination).lastPathComponent)?",
+            informative: "The file will be copied into the .honeypkg project and its source will be stored as a bundled path.") else {
+            return false
+        }
+        let source = PathModeResolver.resolve(mode: item.sourceMode, path: item.path,
+                                              projectURL: url)
+        guard FileManager.default.fileExists(atPath: source.path) else { return false }
+        let storedPath = "Components/\(component.name)/Payload\(HoneyStager.strippedDestination(destination))"
+        let target = url.appendingPathComponent(storedPath, isDirectory: true)
+        do {
+            try FileManager.default.createDirectory(
+                at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: source, to: target)
+        } catch { return false }
+        updateSchema { schema in
+            schema.updatePayloadItem(toComponent: component.name, destination: destination,
+                                     mode: .bundled, path: storedPath)
+        }
+        return true
+    }
+
+    /// Copies one lifecycle script's current source into
+    /// `Components/<name>/Scripts/<role>` and switches it to
+    /// `.bundled`. False on cancel, missing source, or copy failure.
+    @discardableResult
+    func makeScriptBundled(_ role: ScriptRole) -> Bool {
+        guard let component = scopedProjectComponent,
+              let script = component.scripts.first(where: { $0.role == role }),
+              script.sourceMode != .bundled else { return false }
+        guard confirmBundleAction(
+            title: "Bundle \(role.rawValue) script?",
+            informative: "The script will be copied into the .honeypkg project and its source will be stored as a bundled path.") else {
+            return false
+        }
+        let source = PathModeResolver.resolve(mode: script.sourceMode, path: script.path,
+                                              projectURL: url)
+        guard FileManager.default.fileExists(atPath: source.path) else { return false }
+        let storedPath = "Components/\(component.name)/Scripts/\(role.rawValue)"
+        let target = url.appendingPathComponent(storedPath)
+        do {
+            try FileManager.default.createDirectory(
+                at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: source, to: target)
+        } catch { return false }
+        updateSchema { schema in
+            schema.updateScript(toComponent: component.name, role: role,
+                                mode: .bundled, path: storedPath)
+        }
+        return true
+    }
+
+    /// Copies one helper file's current source into
+    /// `Components/<name>/Scripts/<file name>` and switches it to
+    /// `.bundled`, matched by its stored path.
+    @discardableResult
+    func makeHelperBundled(named name: String) -> Bool {
+        guard let component = scopedProjectComponent,
+              let entry = helperEntry(named: name),
+              entry.sourceMode != .bundled else { return false }
+        guard confirmBundleAction(
+            title: "Bundle \(name)?",
+            informative: "The file will be copied into the .honeypkg project and its source will be stored as a bundled path.") else {
+            return false
+        }
+        let source = PathModeResolver.resolve(mode: entry.sourceMode, path: entry.path,
+                                              projectURL: url)
+        guard FileManager.default.fileExists(atPath: source.path) else { return false }
+        let storedPath = "Components/\(component.name)/Scripts/\(name)"
+        let target = url.appendingPathComponent(storedPath)
+        do {
+            try FileManager.default.createDirectory(
+                at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: source, to: target)
+        } catch { return false }
+        updateSchema { schema in
+            schema.updateScript(toComponent: component.name, path: entry.path,
+                                mode: .bundled, newPath: storedPath)
+        }
+        return true
+    }
+
+    /// The stored source mode of one helper entry, or nil.
+    func helperMode(named name: String) -> SourceMode? {
+        helperEntry(named: name)?.sourceMode
+    }
+
+    /// The schema entry for one lifecycle role of the scoped component.
+    func scriptEntry(for role: ScriptRole) -> HoneyScriptItem? {
+        scopedProjectComponent?.scripts.first { $0.role == role }
     }
 
     // MARK: - Build (WP4)

@@ -462,6 +462,21 @@ public struct HoneySchema: Equatable, Sendable {
         }
     }
 
+    /// Rewrites one script's source mode and path, matched by its
+    /// stored path — helpers all share the `.helper` role, so the
+    /// path identifies one.
+    public mutating func updateScript(toComponent name: String, path: String,
+                                      mode: SourceMode, newPath: String) {
+        mutateComponentArray(named: name, key: "scripts") { values in
+            guard let index = values.firstIndex(where: {
+                $0.string("path") == path
+            }), var object = values[index].objectValue else { return }
+            object.set("sourceMode", value: .string(mode.rawValue))
+            object.set("path", value: .string(newPath))
+            values[index] = .object(object)
+        }
+    }
+
     /// Drops one payload item from a component.
     public mutating func removePayloadItem(toComponent name: String, destination: String) {
         mutateComponentArray(named: name, key: "payloadItems") { values in

@@ -8,10 +8,9 @@ import PackageKit
 /// bar. .pkg files open in `PkgViewerView` instead.
 struct PkgEditorView: View {
     @State private var model: PkgEditorModel
-    @State private var cloneAlertMessage: String?
 
-    init(url: URL) {
-        _model = State(initialValue: PkgEditorModel(url: url))
+    init(model: PkgEditorModel) {
+        _model = State(initialValue: model)
     }
 
     var body: some View {
@@ -28,13 +27,6 @@ struct PkgEditorView: View {
         // sidebar and its divider reach the top (ZimChrome.makeTitlebarLess).
         .ignoresSafeArea(.container, edges: .top)
         .task { await model.load() }
-        .alert("Clone Package", isPresented: Binding(
-            get: { cloneAlertMessage != nil },
-            set: { if !$0 { cloneAlertMessage = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(cloneAlertMessage ?? "")
-        }
     }
 
     // MARK: Content area
@@ -77,7 +69,8 @@ struct PkgEditorView: View {
         }
     }
 
-    /// Explore-mode toolbar (plan §3.2): Extract bubble + Clone primary.
+    /// Builder toolbar (plan §3.2): Reload bubble + Save primary.
+    /// Edits are staged in memory until Save commits them.
     private var toolbarBubbles: some View {
         HStack(spacing: 10) {
             ZimBubbleGroup {
@@ -87,11 +80,12 @@ struct PkgEditorView: View {
             }
 
             Button {
-                clonePackage()
+                model.save()
             } label: {
-                Label("Clone Package", systemImage: "square.and.pencil")
+                Label("Save", systemImage: "square.and.arrow.down")
             }
             .buttonStyle(ZimPrimaryPillStyle())
+            .disabled(!model.isDirty)
         }
     }
 
@@ -143,7 +137,12 @@ struct PkgEditorView: View {
                 .zimTooltip(signature.displayText)
                 Divider().frame(height: 12)
             }
-            Text("Editing")
+            if model.isDirty {
+                Text("Unsaved changes")
+                    .foregroundStyle(.orange)
+            } else {
+                Text("Editing")
+            }
         }
         .font(.callout)
         .foregroundStyle(HoneyPalette.textSecondary)
@@ -173,25 +172,4 @@ struct PkgEditorView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    // MARK: Actions
-
-    /// Clone the explored .pkg into an editable .honeypkg project
-    /// (WP2), then retarget this window onto the project.
-    private func clonePackage() {
-        guard let destination = PackageProjectFlow.askCloneDestination(for: model.url) else { return }
-        do {
-            _ = try HoneyProjectCloner.clone(pkgURL: model.url,
-                                             to: destination,
-                                             runner: ProcessRunner())
-            cloneAlertMessage = """
-            Cloned \(model.url.lastPathComponent) into \(destination.path). \
-            Reloading this window onto the editable project.
-            """
-            Task {
-                await model.retarget(to: destination)
-            }
-        } catch {
-            cloneAlertMessage = "Clone failed: \(error.localizedDescription)"
-        }
-    }
 }
