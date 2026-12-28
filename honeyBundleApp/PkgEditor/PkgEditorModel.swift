@@ -1370,7 +1370,7 @@ final class PkgEditorModel {
 
     func refreshReceipts() {
         let identifiers: [String]
-        if let schema {
+        if schema != nil {
             identifiers = projectComponents.map(\.identifier)
         } else {
             identifiers = (document?.components ?? []).compactMap {

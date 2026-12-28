@@ -606,7 +606,7 @@ struct PayloadPane: View {
             : ["None"] + Self.groupPresets
         let field: MetadataField = isOwner ? .owner : .group
         let isCustom = isOwner ? ownerCustom : groupCustom
-        return VStack(spacing: 0) {
+        VStack(spacing: 0) {
             HStack(spacing: 12) {
             Text(label)
                 .foregroundStyle(HoneyPalette.textSecondary)
@@ -677,7 +677,7 @@ struct PayloadPane: View {
     private func permissionMatrix(for item: HoneyPayloadItem,
                                   facts: PkgEditorModel.PayloadSourceFacts) -> some View {
         let current = currentMode(for: item, facts: facts)
-        return matrixBody(current: current) { newMode in
+        matrixBody(current: current) { newMode in
             permissionsText = String(newMode & 0o777, radix: 8)
             commitItemMetadata(item)
         }
@@ -685,7 +685,7 @@ struct PayloadPane: View {
 
     @ViewBuilder
     private func permissionMatrix(folder: HoneyFolder) -> some View {
-        return matrixBody(current: folderPermissionCurrent(folder: folder)) { newMode in
+        matrixBody(current: folderPermissionCurrent(folder: folder)) { newMode in
             permissionsText = String(newMode & 0o777, radix: 8)
             commitFolderMetadata(folder.destination)
         }
