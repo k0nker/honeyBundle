@@ -326,6 +326,40 @@ struct HoneyStagerTests {
             atPath: stagedTool.path)[.posixPermissions] as? NSNumber
         #expect(toolMode?.intValue == 0o755)
     }
+
+    @Test("user folders stage as empty 0o755 directories")
+    func stagedFolders() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("honeystage-\(UUID().uuidString)", isDirectory: true)
+        let project = root.appendingPathComponent("Example.honeypkg", isDirectory: true)
+        try FileManager.default.createDirectory(at: project,
+                                                withIntermediateDirectories: true)
+
+        var schema = try HoneySchema.newProject(
+            name: "Example", identifier: "com.example.app",
+            version: "1.0", kind: .flat)
+        schema.appendComponent(HoneyComponent(
+            name: "Example", identifier: "com.example.app", version: "1.0",
+            folders: ["/Library/Widgets", "/usr/local/share/docs"]))
+
+        let stageRoot = root.appendingPathComponent("stage", isDirectory: true)
+        let staged = try HoneyStager.stage(
+            schema: schema, projectURL: project, into: stageRoot,
+            runner: MockProcessRunner())
+
+        let component = try #require(staged["Example"])
+        let payloadURL = try #require(component.payloadURL)
+        for folder in ["Library/Widgets", "usr/local/share/docs"] {
+            let folderURL = payloadURL.appendingPathComponent(folder, isDirectory: true)
+            var isDirectory: ObjCBool = false
+            #expect(FileManager.default.fileExists(
+                atPath: folderURL.path, isDirectory: &isDirectory))
+            #expect(isDirectory.boolValue)
+            let mode = try FileManager.default.attributesOfItem(
+                atPath: folderURL.path)[.posixPermissions] as? NSNumber
+            #expect(mode?.intValue == 0o755)
+        }
+    }
 }
 
 @Suite("HoneyProjectExporter — Share as .zip (WP4)")

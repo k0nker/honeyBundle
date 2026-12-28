@@ -209,6 +209,22 @@ struct HoneySchemaMutationTests {
         #expect(schema.component(named: "widget")?.scripts.isEmpty == true)
     }
 
+    @Test("user folders round-trip through the component")
+    func componentFolders() throws {
+        var schema = try HoneySchema(text: Self.fixture)
+        #expect(schema.component(named: "widget")?.folders.isEmpty == true)
+        schema.addFolder(toComponent: "widget", destination: "/Library/Widgets")
+        schema.addFolder(toComponent: "widget", destination: "/usr/local/share/docs")
+        #expect(schema.component(named: "widget")?.folders ==
+                ["/Library/Widgets", "/usr/local/share/docs"])
+        let reparsed = try HoneySchema(data: schema.data())
+        #expect(reparsed.component(named: "widget")?.folders ==
+                ["/Library/Widgets", "/usr/local/share/docs"])
+        schema.removeFolder(toComponent: "widget", destination: "/Library/Widgets")
+        #expect(schema.component(named: "widget")?.folders ==
+                ["/usr/local/share/docs"])
+    }
+
     @Test("minOSVersion sets and clears")
     func minOSVersion() throws {
         var schema = try HoneySchema(text: Self.fixture)

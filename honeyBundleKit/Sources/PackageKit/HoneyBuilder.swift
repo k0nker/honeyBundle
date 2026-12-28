@@ -589,9 +589,23 @@ public enum HoneyStager {
                 at: componentStage, withIntermediateDirectories: true)
 
             var payloadURL: URL?
-            if !component.payloadItems.isEmpty {
+            if !component.payloadItems.isEmpty || !component.folders.isEmpty {
                 try FileManager.default.createDirectory(
                     at: payloadStage, withIntermediateDirectories: true)
+                // Empty folders the user created are made as plain
+                // directories (0o755) so the install path exists.
+                for folder in component.folders {
+                    let destination = strippedDestination(folder)
+                    if !destination.isEmpty {
+                        let folderStage = payloadStage.appendingPathComponent(
+                            destination, isDirectory: true)
+                        try FileManager.default.createDirectory(
+                            at: folderStage, withIntermediateDirectories: true)
+                        try FileManager.default.setAttributes(
+                            [.posixPermissions: 0o755],
+                            ofItemAtPath: folderStage.path)
+                    }
+                }
                 for item in component.payloadItems {
                     let source = PathModeResolver.resolve(
                         mode: item.sourceMode, path: item.path,

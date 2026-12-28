@@ -140,6 +140,9 @@ public struct HoneyComponent: Equatable, Sendable {
     public var minOSVersion: String?
     public var largePayload: Bool
     public var componentPlist: String?
+    /// Destinations of empty folders the user created in the
+    /// payload tree (install paths with nothing in them yet).
+    public var folders: [String]
     public var payloadItems: [HoneyPayloadItem]
     public var scripts: [HoneyScriptItem]
 
@@ -147,7 +150,8 @@ public struct HoneyComponent: Equatable, Sendable {
                 installLocation: String = "/", ownership: Ownership = .recommended,
                 compression: Compression? = nil, minOSVersion: String? = nil,
                 largePayload: Bool = false, componentPlist: String? = nil,
-                payloadItems: [HoneyPayloadItem] = [], scripts: [HoneyScriptItem] = []) {
+                folders: [String] = [], payloadItems: [HoneyPayloadItem] = [],
+                scripts: [HoneyScriptItem] = []) {
         self.name = name
         self.identifier = identifier
         self.version = version
@@ -157,6 +161,7 @@ public struct HoneyComponent: Equatable, Sendable {
         self.minOSVersion = minOSVersion
         self.largePayload = largePayload
         self.componentPlist = componentPlist
+        self.folders = folders
         self.payloadItems = payloadItems
         self.scripts = scripts
     }
@@ -176,6 +181,7 @@ public struct HoneyComponent: Equatable, Sendable {
         self.minOSVersion = value.string("minOSVersion")
         self.largePayload = value.bool("largePayload") ?? false
         self.componentPlist = value.string("componentPlist")
+        self.folders = (value.array("folders") ?? []).compactMap { $0.stringValue }
         self.payloadItems = (value.array("payloadItems") ?? [])
             .compactMap(HoneyPayloadItem.init(value:))
         self.scripts = (value.array("scripts") ?? [])
@@ -194,6 +200,7 @@ public struct HoneyComponent: Equatable, Sendable {
         if let minOSVersion { pairs.append(("minOSVersion", .string(minOSVersion))) }
         pairs.append(("largePayload", .bool(largePayload)))
         if let componentPlist { pairs.append(("componentPlist", .string(componentPlist))) }
+        pairs.append(("folders", .array(folders.map { .string($0) })))
         pairs.append(("payloadItems", .array(payloadItems.map(\.value))))
         pairs.append(("scripts", .array(scripts.map(\.value))))
         return .object(JSONObject(pairs: pairs))
@@ -404,6 +411,18 @@ public struct HoneySchema: Equatable, Sendable {
     public mutating func removePayloadItem(toComponent name: String, destination: String) {
         mutateComponentArray(named: name, key: "payloadItems") { values in
             values.removeAll { $0.string("destination") == destination }
+        }
+    }
+
+    /// Records an empty folder destination in a component.
+    public mutating func addFolder(toComponent name: String, destination: String) {
+        appendToComponentArray(named: name, key: "folders", value: .string(destination))
+    }
+
+    /// Drops one empty folder destination from a component.
+    public mutating func removeFolder(toComponent name: String, destination: String) {
+        mutateComponentArray(named: name, key: "folders") { values in
+            values.removeAll { $0.stringValue == destination }
         }
     }
 

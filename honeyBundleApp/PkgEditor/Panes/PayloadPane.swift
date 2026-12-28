@@ -15,6 +15,7 @@ struct PayloadPane: View {
 
     @State private var expandedFolders: Set<String> = []
     @State private var selectedDestination: String = "/"
+    @State private var didSeedExpansion = false
 
     var body: some View {
         if let component = model.scopedProjectComponent {
@@ -26,13 +27,21 @@ struct PayloadPane: View {
     }
 
     private func projectPayloadView(_ component: HoneyComponent) -> some View {
-        ScrollView {
+        let nodes = buildPayloadTree(items: component.payloadItems,
+                                     userFolders: component.folders)
+        return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 ZimSection("Payload — \(component.name)") {
                     VStack(spacing: 0) {
                         HStack(spacing: 10) {
                             Button("Add Files…") {
                                 model.pickPayloadSources(defaultDestination: selectedDestination)
+                            }
+                            .buttonStyle(.plain)
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(HoneyBrand.start)
+                            Button("Add Folder…") {
+                                model.promptAddFolder(parentDestination: selectedDestination)
                             }
                             .buttonStyle(.plain)
                             .font(.callout.weight(.medium))
@@ -44,20 +53,18 @@ struct PayloadPane: View {
                         }
                         .padding(.vertical, 7)
                         Divider().opacity(0.5)
-                        if component.payloadItems.isEmpty {
-                            Text("No payload items yet. Add files with the button above, or clone a package.")
+                        if component.payloadItems.isEmpty && component.folders.isEmpty {
+                            Text("No payload yet. Pick a folder below as the destination, then add files or new folders.")
                                 .font(.callout)
                                 .foregroundStyle(HoneyPalette.textSecondary)
                                 .padding(.vertical, 8)
-                        } else {
-                            let nodes = buildPayloadTree(component.payloadItems)
-                            ForEach(Array(nodes.enumerated()), id: \.offset) { index, node in
-                                PayloadTreeNodeView(node: node, depth: 0,
-                                                    isLast: index == nodes.count - 1,
-                                                    model: model,
-                                                    expandedFolders: $expandedFolders,
-                                                    selectedDestination: $selectedDestination)
-                            }
+                        }
+                        ForEach(Array(nodes.enumerated()), id: \.offset) { index, node in
+                            PayloadTreeNodeView(node: node, depth: 0,
+                                                isLast: index == nodes.count - 1,
+                                                model: model,
+                                                expandedFolders: $expandedFolders,
+                                                selectedDestination: $selectedDestination)
                         }
                     }
                 }
@@ -65,32 +72,106 @@ struct PayloadPane: View {
             .padding(24)
             .frame(maxWidth: 780, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .onAppear {
+                guard !didSeedExpansion else { return }
+                didSeedExpansion = true
+                // Expand the empty template hierarchy on first
+                // open so the standard install locations are visible.
+                expandedFolders.formUnion(emptyFolderPaths(in: nodes))
+            }
         }
     }
 }
 
-/// One destination-tree node: a folder derived from item
-/// destinations, or a payload item itself.
+/// How a folder node came to exist: a built-in standard install
+/// location, a folder the user created, or an ancestor implied by
+/// a payload item's destination.
+enum PayloadFolderKind {
+    case template
+    case user
+    case derived
+}
+
+/// One destination-tree node: a folder, or a payload item itself.
 enum PayloadTreeNode {
-    case folder(path: String, children: [PayloadTreeNode])
+    case folder(path: String, kind: PayloadFolderKind, isEmpty: Bool,
+                children: [PayloadTreeNode])
     case item(HoneyPayloadItem)
 }
 
-/// Builds the destination hierarchy from item destinations. Folder
-/// nodes sort before items, both alphabetically.
-func buildPayloadTree(_ items: [HoneyPayloadItem]) -> [PayloadTreeNode] {
+/// Standard install locations shown in every payload tree. They
+/// are display templates only: nothing is persisted for them until
+/// a file or user folder lands beneath them.
+let payloadTemplateFolders: [String] = [
+    "/Applications",
+    "/Library",
+    "/Library/Application Support",
+    "/Library/Automator",
+    "/Library/Documentation",
+    "/Library/Extensions",
+    "/Library/Filesystems",
+    "/Library/Frameworks",
+    "/Library/Input Methods",
+    "/Library/Internet Plug-Ins",
+    "/Library/Keyboard Layouts",
+    "/Library/LaunchAgents",
+    "/Library/LaunchDaemons",
+    "/Library/PreferencePanes",
+    "/Library/Preferences",
+    "/Library/Printers",
+    "/Library/PrivilegedHelperTools",
+    "/Library/QuickLook",
+    "/Library/QuickTime",
+    "/Library/Screen Savers",
+    "/Library/Scripts",
+    "/Library/Services",
+    "/Library/Widgets",
+    "/Users",
+    "/Users/Shared",
+]
+
+/// Builds the destination hierarchy from three sources: the
+/// standard template locations, the component's user-created
+/// folders, and folders implied by item destinations. Folder
+/// nodes sort before items, both alphabetically. A folder is
+/// `isEmpty` when no payload item sits beneath it.
+func buildPayloadTree(items: [HoneyPayloadItem],
+                      userFolders: [String]) -> [PayloadTreeNode] {
     var byParent: [String: [HoneyPayloadItem]] = [:]
-    var folderPaths: Set<String> = []
+    var folderKinds: [String: PayloadFolderKind] = [:]
+    for path in payloadTemplateFolders {
+        folderKinds[path] = .template
+    }
+    var folderPaths: Set<String> = Set(folderKinds.keys)
+    for folder in userFolders {
+        folderKinds[folder] = .user
+        folderPaths.insert(folder)
+        // Ancestors of a user folder appear as derived folders.
+        let segments = folder.split(separator: "/")
+        for end in 1..<segments.count {
+            let ancestor = "/" + segments.prefix(end).joined(separator: "/")
+            folderPaths.insert(ancestor)
+            if folderKinds[ancestor] == nil { folderKinds[ancestor] = .derived }
+        }
+    }
     for item in items {
         let segments = item.destination.split(separator: "/")
         // Every ancestor folder of the destination is a tree node.
         for end in 1..<segments.count {
-            folderPaths.insert("/" + segments.prefix(end).joined(separator: "/"))
+            let ancestor = "/" + segments.prefix(end).joined(separator: "/")
+            folderPaths.insert(ancestor)
+            if folderKinds[ancestor] == nil { folderKinds[ancestor] = .derived }
         }
         let parent = segments.count > 1
             ? "/" + segments.dropLast().joined(separator: "/")
             : "/"
         byParent[parent, default: []].append(item)
+    }
+    func hasItemsBeneath(_ path: String) -> Bool {
+        let prefix = path == "/" ? "/" : path + "/"
+        return items.contains {
+            $0.destination == path || $0.destination.hasPrefix(prefix)
+        }
     }
     func children(of path: String) -> [PayloadTreeNode] {
         var nodes: [PayloadTreeNode] = []
@@ -100,7 +181,10 @@ func buildPayloadTree(_ items: [HoneyPayloadItem]) -> [PayloadTreeNode] {
                 && !$0.dropFirst(prefix.count).contains("/") }
             .sorted()
         for subfolder in subfolders {
-            nodes.append(.folder(path: subfolder, children: children(of: subfolder)))
+            nodes.append(.folder(path: subfolder,
+                                 kind: folderKinds[subfolder] ?? .derived,
+                                 isEmpty: !hasItemsBeneath(subfolder),
+                                 children: children(of: subfolder)))
         }
         for item in (byParent[path] ?? []).sorted(by: { $0.destination < $1.destination }) {
             nodes.append(.item(item))
@@ -108,6 +192,18 @@ func buildPayloadTree(_ items: [HoneyPayloadItem]) -> [PayloadTreeNode] {
         return nodes
     }
     return children(of: "/")
+}
+
+/// Paths of every empty folder in a tree, for first-open expansion.
+func emptyFolderPaths(in nodes: [PayloadTreeNode]) -> Set<String> {
+    var paths: Set<String> = []
+    for node in nodes {
+        if case .folder(let path, _, let isEmpty, let children) = node {
+            if isEmpty { paths.insert(path) }
+            paths.formUnion(emptyFolderPaths(in: children))
+        }
+    }
+    return paths
 }
 
 struct PayloadTreeNodeView: View {
@@ -120,8 +216,12 @@ struct PayloadTreeNodeView: View {
 
     var body: some View {
         switch node {
-        case .folder(let path, let children):
+        case .folder(let path, let kind, let isEmpty, let children):
             let expanded = expandedFolders.contains(path)
+            // Standard locations with nothing placed in them yet
+            // are greyed out; anything beneath makes the folder
+            // render normally.
+            let dimmed = kind == .template && isEmpty
             VStack(spacing: 0) {
                 HStack(spacing: 8) {
                     Button {
@@ -138,9 +238,10 @@ struct PayloadTreeNodeView: View {
                     .buttonStyle(.plain)
                     Image(systemName: "folder")
                         .font(.system(size: 12))
-                        .foregroundStyle(HoneyPalette.textSecondary)
+                        .foregroundStyle(dimmed ? HoneyPalette.textSecondary : HoneyBrand.start)
                     Text(displayName(for: path))
                         .font(.system(.callout, design: .monospaced))
+                        .foregroundStyle(dimmed ? HoneyPalette.textSecondary : .primary)
                     Text(path)
                         .font(.system(.caption, design: .monospaced))
                         .foregroundStyle(HoneyPalette.textSecondary)
@@ -151,6 +252,14 @@ struct PayloadTreeNodeView: View {
                     .buttonStyle(.plain)
                     .font(.callout.weight(.medium))
                     .foregroundStyle(HoneyBrand.start)
+                    if kind == .user {
+                        Button("Remove") {
+                            model.removeProjectFolder(destination: path)
+                        }
+                        .buttonStyle(.plain)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(.red)
+                    }
                 }
                 .padding(.leading, CGFloat(depth) * 22)
                 .padding(.vertical, 6)

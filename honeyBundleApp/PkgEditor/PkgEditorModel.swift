@@ -591,6 +591,38 @@ final class PkgEditorModel {
                                             destination: destination) }
     }
 
+    /// "Add Folder…": prompts for a folder name under the selected
+    /// destination and records it as an empty install path.
+    func promptAddFolder(parentDestination: String) {
+        guard let component = scopedProjectComponent else { return }
+        let alert = NSAlert()
+        alert.messageText = "New Empty Folder"
+        alert.informativeText =
+            "Create an empty install path under \(parentDestination). "
+            + "The folder will be made at build time, ready for files to be added later."
+        let field = NSTextField()
+        field.placeholderString = "Folder name"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Create")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal().rawValue == 1000 else { return }
+        let name = field.stringValue.trimmingCharacters(
+            in: CharacterSet(charactersIn: " /\t\n\r"))
+        guard !name.isEmpty, !name.contains("/") else { return }
+        let destination = parentDestination.hasSuffix("/")
+            ? parentDestination + name
+            : parentDestination + "/" + name
+        updateSchema { $0.addFolder(toComponent: component.name,
+                                    destination: destination) }
+    }
+
+    func removeProjectFolder(destination: String) {
+        guard let component = scopedProjectComponent else { return }
+        updateSchema { $0.removeFolder(toComponent: component.name,
+                                       destination: destination) }
+    }
+
     /// Relocate…: pick a replacement file, then ask absolute /
     /// relative / bundle — same two steps as adding.
     func pickPayloadReplacement(destination: String) {
