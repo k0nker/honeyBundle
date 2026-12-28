@@ -414,6 +414,14 @@ public struct HoneySchema: Equatable, Sendable {
         }
     }
 
+    /// Drops one script matched by its stored path — helpers all
+    /// share the `.helper` role, so the path identifies one.
+    public mutating func removeScript(toComponent name: String, path: String) {
+        mutateComponentArray(named: name, key: "scripts") { values in
+            values.removeAll { $0.string("path") == path }
+        }
+    }
+
     private mutating func mutateComponent(named name: String,
                                           _ mutate: (inout JSONObject) -> Void) {
         var values = root.array("components") ?? []

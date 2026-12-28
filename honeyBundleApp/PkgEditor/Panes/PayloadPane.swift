@@ -219,16 +219,7 @@ struct PayloadTreeNodeView: View {
                         .foregroundStyle(.orange)
                         .help("Source missing: \(item.path)")
                     Button("Relocate…") {
-                        let panel = NSOpenPanel()
-                        panel.canChooseFiles = true
-                        panel.canChooseDirectories = true
-                        panel.allowsMultipleSelection = false
-                        panel.prompt = "Relocate"
-                        panel.message = "Choose the file for \(item.destination)."
-                        if panel.runModal() == .OK, let url = panel.url {
-                            model.relocateProjectPayloadItem(destination: item.destination,
-                                                            to: url)
-                        }
+                        model.pickPayloadReplacement(destination: item.destination)
                     }
                     .buttonStyle(.plain)
                     .font(.callout.weight(.medium))

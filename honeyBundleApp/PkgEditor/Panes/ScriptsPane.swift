@@ -25,8 +25,16 @@ struct ScriptsPane: View {
         Self.lifecycleScripts.filter { scripts.contains($0) }
     }
 
+    /// Non-lifecycle files in the Scripts directory. In the editor
+    /// these are the component's `.helper` entries (matched by file
+    /// name); elsewhere, anything not preinstall/postinstall.
     private var otherScripts: [String] {
-        scripts.filter { !Self.lifecycleScripts.contains($0) }
+        if model.isEditable {
+            return model.helperEntries.map {
+                URL(fileURLWithPath: $0.path).lastPathComponent
+            }
+        }
+        return scripts.filter { !Self.lifecycleScripts.contains($0) }
     }
 
     private var showsOtherTab: Bool {
@@ -395,7 +403,7 @@ struct ScriptsPane: View {
                         .font(.system(size: 10))
                         .foregroundStyle(.orange)
                 }
-                if let size = model.scriptFileSize(name) {
+                if let size = model.helperSize(name) {
                     Text(GeneralPane.formatBytes(size))
                         .font(.system(size: 10.5, design: .monospaced))
                         .foregroundStyle(HoneyPalette.microLabel)
@@ -420,7 +428,7 @@ struct ScriptsPane: View {
         VStack(spacing: 0) {
             if let name = helperSelection ?? otherScripts.first,
                otherScripts.contains(name) {
-                if let text = model.scriptText(name) {
+                if let text = model.helperText(name) {
                     scriptView(text)
                 } else {
                     binaryState(name)
@@ -453,7 +461,7 @@ struct ScriptsPane: View {
                 .foregroundStyle(HoneyPalette.textSecondary)
             Text(name)
                 .font(.system(.headline, design: .monospaced))
-            if let size = model.scriptFileSize(name) {
+            if let size = model.helperSize(name) {
                 Text(GeneralPane.formatBytes(size))
                     .font(.callout)
                     .foregroundStyle(HoneyPalette.textSecondary)
@@ -461,7 +469,7 @@ struct ScriptsPane: View {
             Text("Binary or non-text file.")
                 .font(.callout)
                 .foregroundStyle(HoneyPalette.textSecondary)
-            if let url = model.scriptFileURL(name) {
+            if let url = model.helperURL(name) {
                 Button {
                     model.revealInFinder(fileURL: url)
                 } label: {
@@ -497,52 +505,28 @@ struct ScriptsPane: View {
 
     // MARK: Helper file mutations (edit mode only)
 
+    /// Pick files, then ask absolute / relative / bundle once for
+    /// the whole batch — same as payload and lifecycle scripts.
     private func addHelperFile() {
-        guard let scriptsDir = model.scopedComponent?.rootURL.appending(path: "Scripts") else { return }
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = true
-        panel.prompt = "Add"
-        panel.message = "Choose files to add to the Scripts directory"
-        panel.begin { response in
-            guard response == .OK else { return }
-            try? FileManager.default.createDirectory(at: scriptsDir,
-                                                     withIntermediateDirectories: true)
-            for source in panel.urls {
-                let destination = scriptsDir.appendingPathComponent(source.lastPathComponent)
-                try? FileManager.default.removeItem(at: destination)
-                try? FileManager.default.copyItem(at: source, to: destination)
-                // Preserve the source's executable bit — helper tools need
-                // it at build time (see _NonRepoFiles/_Issues.md).
-                let values = try? source.resourceValues(forKeys: [.isExecutableKey])
-                if values?.isExecutable == true {
-                    try? FileManager.default.setAttributes([.posixPermissions: 0o755],
-                                                           ofItemAtPath: destination.path)
-                }
-            }
-            Task { @MainActor in await model.reload() }
-        }
+        model.pickHelperFiles()
     }
 
     private func removeHelperFile() {
-        guard let name = helperSelection,
-              let url = model.scriptFileURL(name) else { return }
-        try? FileManager.default.removeItem(at: url)
+        guard let name = helperSelection else { return }
+        model.removeProjectHelper(named: name)
         helperSelection = nil
-        Task { @MainActor in await model.reload() }
     }
 
     // MARK: File inspection
 
     private func isExecutable(_ name: String) -> Bool {
-        guard let url = model.scriptFileURL(name),
+        guard let url = model.helperURL(name),
               let values = try? url.resourceValues(forKeys: [.isExecutableKey]) else { return false }
         return values.isExecutable == true
     }
 
     private func isTextFile(_ name: String) -> Bool {
-        model.scriptText(name) != nil
+        model.helperText(name) != nil
     }
 
     private var emptyState: some View {
