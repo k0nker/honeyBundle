@@ -62,7 +62,7 @@ struct PayloadPane: View {
             HStack(alignment: .top, spacing: 14) {
                 treeCard(component: component, nodes: visible)
                 inspectorCard(component: component)
-                    .frame(width: 300)
+                    .frame(width: 360)
             }
         }
         .padding(24)
@@ -87,7 +87,7 @@ struct PayloadPane: View {
             .buttonStyle(.plain)
             .font(.callout.weight(.medium))
             .foregroundStyle(HoneyBrand.start)
-            Button("Add Folder…") {
+            Button("Stage Path Folder…") {
                 model.promptAddFolder(parentDestination: selectedDestination)
             }
             .buttonStyle(.plain)
@@ -139,7 +139,8 @@ struct PayloadPane: View {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(flattenedRows(nodes).enumerated()), id: \.offset) {
                         index, pair in
-                        treeRow(pair.node, depth: pair.depth, rowIndex: index)
+                        treeRow(pair.node, depth: pair.depth, rowIndex: index,
+                                component: component)
                     }
                 }
                 .padding(.vertical, 6)
@@ -220,12 +221,12 @@ struct PayloadPane: View {
 
     @ViewBuilder
     private func treeRow(_ node: PayloadTreeNode, depth: Int,
-                         rowIndex: Int) -> some View {
+                         rowIndex: Int, component: HoneyComponent) -> some View {
         switch node {
         case .folder(let path, let kind, let isEmpty, let children):
             folderRow(path: path, kind: kind, isEmpty: isEmpty,
                       hasChildren: !children.isEmpty,
-                      depth: depth, rowIndex: rowIndex)
+                      depth: depth, rowIndex: rowIndex, component: component)
         case .item(let item):
             itemRow(item, depth: depth, rowIndex: rowIndex)
         }
@@ -234,7 +235,8 @@ struct PayloadPane: View {
     @ViewBuilder
     private func folderRow(path: String, kind: PayloadFolderKind,
                            isEmpty: Bool, hasChildren: Bool,
-                           depth: Int, rowIndex: Int) -> some View {
+                           depth: Int, rowIndex: Int,
+                           component: HoneyComponent) -> some View {
         let expanded = expandedFolders.contains(path)
         // Standard locations with nothing placed in them yet are
         // greyed out; anything beneath makes the folder render
@@ -304,6 +306,14 @@ struct PayloadPane: View {
         .contentShape(Rectangle())
         .onTapGesture {
             model.payloadSelection = path
+            selectedDestination = path
+        }
+        .draggable(path)
+        .dropDestination(for: String.self) { dropped, _ in
+            if let first = dropped.first {
+                handleDrop(first, onto: path, component: component)
+            }
+            return true
         }
     }
 
@@ -363,7 +373,10 @@ struct PayloadPane: View {
         .contentShape(Rectangle())
         .onTapGesture {
             model.payloadSelection = item.destination
+            // Adding from an item row targets its parent folder.
+            selectedDestination = parentDestination(of: item.destination)
         }
+        .draggable(item.destination)
     }
 
     // MARK: Inspector card
@@ -506,12 +519,6 @@ struct PayloadPane: View {
                 }
 
                 HStack(spacing: 10) {
-                    Button("Relocate…") {
-                        model.pickPayloadReplacement(destination: item.destination)
-                    }
-                    .buttonStyle(.plain)
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(HoneyBrand.start)
                     Button("Remove") {
                         model.removeProjectPayloadItem(destination: item.destination)
                     }
@@ -593,22 +600,16 @@ struct PayloadPane: View {
                         .foregroundStyle(HoneyPalette.textSecondary)
                 }
 
-                HStack(spacing: 10) {
-                    Button("Use as destination") {
-                        selectedDestination = path
-                    }
-                    .buttonStyle(.plain)
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(HoneyBrand.start)
-                    if info.kind == .user {
+                if info.kind == .user {
+                    HStack(spacing: 10) {
                         Button("Remove") {
                             model.removeProjectFolder(destination: path)
                         }
                         .buttonStyle(.plain)
                         .font(.callout.weight(.medium))
                         .foregroundStyle(.red)
+                        Spacer()
                     }
-                    Spacer()
                 }
             }
             .padding(14)
@@ -876,6 +877,34 @@ struct PayloadPane: View {
     }
 
     // MARK: Formatting
+
+    /// The folder a destination lives in (`/` for top-level).
+    private func parentDestination(of destination: String) -> String {
+        let segments = destination.split(separator: "/")
+        guard segments.count > 1 else { return "/" }
+        return "/" + segments.dropLast().joined(separator: "/")
+    }
+
+    /// Drag placement: drop an item or user folder onto a folder
+    /// row to re-plan its destination beneath that folder. Drops
+    /// keep the source; only the planned destination moves.
+    private func handleDrop(_ dropped: String, onto target: String,
+                            component: HoneyComponent) {
+        selectedDestination = target
+        guard let name = dropped.split(separator: "/").last,
+              !name.isEmpty else { return }
+        let newDestination = target == "/"
+            ? String("/") + String(name)
+            : target + "/" + String(name)
+        if component.payloadItems.contains(where: { $0.destination == dropped }) {
+            guard parentDestination(of: dropped) != target else { return }
+            model.movePayloadItem(destination: dropped, to: newDestination)
+        } else if component.folders.contains(where: { $0.destination == dropped }) {
+            // Never move a folder into itself or a descendant.
+            guard dropped != target, !target.hasPrefix(dropped + "/") else { return }
+            model.moveFolder(destination: dropped, to: newDestination)
+        }
+    }
 
     private func displayName(for path: String) -> String {
         String(path.split(separator: "/").last ?? "")

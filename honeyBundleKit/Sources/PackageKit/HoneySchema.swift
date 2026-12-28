@@ -475,6 +475,51 @@ public struct HoneySchema: Equatable, Sendable {
         }
     }
 
+    /// Re-plans one payload item's destination, keeping its
+    /// source mode, path, and any unknown keys.
+    public mutating func movePayloadItem(toComponent name: String,
+                                         from: String, to: String) {
+        mutateComponentArray(named: name, key: "payloadItems") { values in
+            guard let index = values.firstIndex(where: {
+                $0.string("destination") == from
+            }), var object = values[index].objectValue else { return }
+            object.set("destination", value: .string(to))
+            values[index] = .object(object)
+        }
+    }
+
+    /// Re-plans one user folder and everything beneath it:
+    /// rewrites the `from` prefix of every folder and payload
+    /// item destination under it to `to`.
+    public mutating func moveFolder(toComponent name: String,
+                                    from: String, to: String) {
+        mutateComponentArray(named: name, key: "folders") { values in
+            for index in values.indices {
+                let destination = values[index].stringValue
+                    ?? values[index].string("destination")
+                guard let destination, destination == from
+                        || destination.hasPrefix(from + "/") else { continue }
+                let moved = to + destination.dropFirst(from.count)
+                if var object = values[index].objectValue {
+                    object.set("destination", value: .string(moved))
+                    values[index] = .object(object)
+                } else {
+                    values[index] = .string(moved)
+                }
+            }
+        }
+        mutateComponentArray(named: name, key: "payloadItems") { values in
+            for index in values.indices {
+                guard let destination = values[index].string("destination"),
+                      destination.hasPrefix(from + "/"),
+                      var object = values[index].objectValue else { continue }
+                object.set("destination",
+                           value: .string(to + destination.dropFirst(from.count)))
+                values[index] = .object(object)
+            }
+        }
+    }
+
     /// Drops one payload item from a component.
     public mutating func removePayloadItem(toComponent name: String, destination: String) {
         mutateComponentArray(named: name, key: "payloadItems") { values in

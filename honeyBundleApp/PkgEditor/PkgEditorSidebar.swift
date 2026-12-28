@@ -310,13 +310,12 @@ struct PkgEditorSidebar: View {
     /// Destinations matching the search text (empty search = all).
     /// Entitlements appears only once the scan found entitled items.
     /// Distribution & UI is hidden for flat packages — they have no
-    /// distribution to describe. Projects keep the row until the
-    /// flat-vs-distribution project type decision lands.
+    /// distribution to describe.
     private var visibleDestinations: [PkgEditorModel.Destination] {
         PkgEditorModel.Destination.allCases.filter { destination in
             matchesSearch(destination)
                 && (destination != .entitlements || model.documentHasEntitlements)
-                && (destination != .distribution || model.isEditable)
+                && (destination != .distribution || model.isDistributionProject)
         }
     }
 

@@ -101,7 +101,11 @@ struct PkgEditorView: View {
         case .scripts:
             ScriptsPane(model: model)
         case .distribution:
-            DistributionPane(model: model)
+            if model.isDistributionProject {
+                DistributionPane(model: model)
+            } else {
+                GeneralPane(model: model)
+            }
         case .requirements:
             RequirementsPane(model: model)
         case .signing:

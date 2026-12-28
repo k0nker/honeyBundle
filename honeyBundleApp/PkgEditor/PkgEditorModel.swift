@@ -678,6 +678,26 @@ final class PkgEditorModel {
                                        destination: destination) }
     }
 
+    /// Drag placement: re-plans one payload item's destination.
+    /// Sources are untouched; selection follows the item.
+    func movePayloadItem(destination: String, to newDestination: String) {
+        guard let component = scopedProjectComponent,
+              destination != newDestination else { return }
+        updateSchema { $0.movePayloadItem(toComponent: component.name,
+                                         from: destination, to: newDestination) }
+        payloadSelection = newDestination
+    }
+
+    /// Drag placement: re-plans a user folder and everything
+    /// beneath it. Selection follows the folder.
+    func moveFolder(destination: String, to newDestination: String) {
+        guard let component = scopedProjectComponent,
+              destination != newDestination else { return }
+        updateSchema { $0.moveFolder(toComponent: component.name,
+                                     from: destination, to: newDestination) }
+        payloadSelection = newDestination
+    }
+
     /// Relocate…: pick a replacement file, then ask absolute /
     /// relative / bundle — same two steps as adding.
     func pickPayloadReplacement(destination: String) {

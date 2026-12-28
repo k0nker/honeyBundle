@@ -248,6 +248,33 @@ struct HoneySchemaMutationTests {
                 [HoneyFolder(destination: "/Library/Widgets")])
     }
 
+    @Test("moves re-plan destinations and re-prefix children")
+    func moveDestinations() throws {
+        var schema = try HoneySchema(text: Self.fixture)
+        schema.movePayloadItem(toComponent: "widget",
+                               from: "/usr/local/bin/widget",
+                               to: "/Library/Widgets/widget")
+        let item = schema.component(named: "widget")?.payloadItems.first
+        #expect(item?.destination == "/Library/Widgets/widget")
+        #expect(item?.path == "Components/widget/Payload/usr/local/bin/widget")
+        #expect(item?.sourceMode == .bundled)
+        #expect(schema.text().contains("abc123"))
+
+        schema.addFolder(toComponent: "widget", destination: "/Library/Widgets")
+        schema.addFolder(toComponent: "widget", destination: "/Library/Widgets/sub")
+        schema.moveFolder(toComponent: "widget", from: "/Library/Widgets",
+                          to: "/usr/local/share/widgets")
+        #expect(schema.component(named: "widget")?.folders ==
+                [HoneyFolder(destination: "/usr/local/share/widgets"),
+                 HoneyFolder(destination: "/usr/local/share/widgets/sub")])
+        #expect(schema.component(named: "widget")?.payloadItems.first?.destination ==
+                "/usr/local/share/widgets/widget")
+        let reparsed = try HoneySchema(data: schema.data())
+        #expect(reparsed.component(named: "widget")?.folders ==
+                [HoneyFolder(destination: "/usr/local/share/widgets"),
+                 HoneyFolder(destination: "/usr/local/share/widgets/sub")])
+    }
+
     @Test("minOSVersion sets and clears")
     func minOSVersion() throws {
         var schema = try HoneySchema(text: Self.fixture)
