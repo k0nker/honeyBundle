@@ -1057,6 +1057,39 @@ final class PkgEditorModel {
         return true
     }
 
+    /// Re-confirms an already-staged payload bundle: shows the
+    /// confirmation dialog again and, on confirm, re-records the
+    /// pending copy against the original source. Cancel leaves the
+    /// staged bundle untouched.
+    @discardableResult
+    func reconfirmPendingBundle(destination: String) -> Bool {
+        guard let pending = pendingSource(payloadDestination: destination),
+              let component = scopedProjectComponent,
+              let item = component.payloadItems.first(
+                where: { $0.destination == destination }),
+              item.sourceMode == .bundled else { return false }
+        guard confirmBundleAction(
+            title: "Bundle \(URL(fileURLWithPath: destination).lastPathComponent)?",
+            informative: "The file is already staged for bundling and will be copied into the .honeypkg project on Save.") else {
+            return false
+        }
+        recordPendingBundle(PendingBundle(
+            target: .payloadItem(destination: destination),
+            source: pending, bundledPath: item.path))
+        return true
+    }
+
+    /// Shows an informative note when a saved bundle's "Bundle"
+    /// segment is tapped: the file was already copied into the
+    /// project on Save and stays bundled.
+    func noteAlreadyBundled(destination: String) {
+        let alert = NSAlert()
+        alert.messageText = "Already bundled"
+        alert.informativeText = "\(URL(fileURLWithPath: destination).lastPathComponent) was copied into the .honeypkg project on Save. A saved bundle stays bundled."
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+    }
+
     /// Stages one lifecycle script's conversion to `.bundled` under
     /// `Components/<name>/Scripts/<role>`: schema shows the bundled
     /// path and the project is marked dirty, but the copy lands only

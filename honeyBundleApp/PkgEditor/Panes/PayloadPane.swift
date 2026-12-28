@@ -364,7 +364,37 @@ struct PayloadPane: View {
                                     mono: true, showsDivider: false, plain: true)
                     }
                     .padding(.horizontal, 2)
-                    Picker("Source Mode", selection: $modeSelection) {
+                    // Driven through a Binding so every tap runs the
+                    // handler, including re-tapping the already-selected
+                    // "Bundle" segment (where `onChange` would not fire).
+                    Picker("Source Mode", selection: Binding(
+                        get: { modeSelection },
+                        set: { newValue in
+                            modeSelection = newValue
+                            if newValue == .bundled {
+                                if item.sourceMode != .bundled {
+                                    if !model.makePayloadItemBundled(
+                                        destination: item.destination) {
+                                        modeSelection = item.sourceMode
+                                    }
+                                } else if model.isPendingBundle(
+                                    payloadDestination: item.destination) {
+                                    // Already staged: confirm again.
+                                    _ = model.reconfirmPendingBundle(
+                                        destination: item.destination)
+                                } else {
+                                    // Saved bundle: locked to bundled.
+                                    model.noteAlreadyBundled(
+                                        destination: item.destination)
+                                }
+                            } else if newValue != item.sourceMode {
+                                if !model.changePayloadItemMode(
+                                    destination: item.destination, mode: newValue) {
+                                    modeSelection = item.sourceMode
+                                }
+                            }
+                        }
+                    )) {
                         // A saved bundle locks the item to bundled;
                         // a staged (pending) bundle can still switch
                         // away before Save.
@@ -376,18 +406,6 @@ struct PayloadPane: View {
                         Text("Bundle").tag(SourceMode.bundled)
                     }
                     .pickerStyle(.segmented)
-                    .onChange(of: modeSelection) { _, newValue in
-                        if newValue == .bundled, item.sourceMode != .bundled {
-                            if !model.makePayloadItemBundled(destination: item.destination) {
-                                modeSelection = item.sourceMode
-                            }
-                        } else if newValue != item.sourceMode {
-                            if !model.changePayloadItemMode(destination: item.destination,
-                                                           mode: newValue) {
-                                modeSelection = item.sourceMode
-                            }
-                        }
-                    }
                     if model.isPendingBundle(payloadDestination: item.destination) {
                         Text("Staged bundle — copies into the project on Save.")
                             .font(.system(size: 11))
@@ -746,25 +764,25 @@ struct PayloadPane: View {
     }
 
     private func matrixSquare(set: Bool, onTap: @escaping () -> Void) -> some View {
-        Button(action: onTap) {
-            ZStack {
+        // Fixed 34×16 cell: the whole cell toggles in both states.
+        ZStack {
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(set ? HoneyBrand.start : Color.clear)
+                .frame(width: 16, height: 16)
+            if !set {
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(set ? HoneyBrand.start : Color.clear)
+                    .strokeBorder(HoneyPalette.cardStroke, lineWidth: 1)
                     .frame(width: 16, height: 16)
-                if !set {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
-                        .strokeBorder(HoneyPalette.cardStroke, lineWidth: 1)
-                        .frame(width: 16, height: 16)
-                }
-                if set {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.white)
-                }
             }
-            .frame(width: 34)
+            if set {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.white)
+            }
         }
-        .buttonStyle(.plain)
+        .frame(width: 34, height: 16)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onTap)
     }
 
     // MARK: State sync & commits
