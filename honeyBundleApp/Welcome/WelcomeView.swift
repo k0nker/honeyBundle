@@ -697,7 +697,7 @@ struct RecentItemRow: View {
     }
 
     /// 32×32 tonal well with the kind's glyph: extension text for archives,
-    /// "Z" for honeyPkg, "PKG" for .pkg (mockup).
+    /// "hPkg" for honeyPkg, "PKG" for .pkg (mockup).
     private var iconWell: some View {
         ZStack {
             Text(glyph.text)
@@ -717,7 +717,7 @@ struct RecentItemRow: View {
             let ext = (item.name.split(separator: ".").last.map(String.init) ?? "?").upperPrefix(4)
             return (ext, ext.count > 3 ? 9 : 11, .blue, .blue)
         case .honeypkg:
-            return ("Z", 13, Color(red: 0xF5 / 255, green: 0x9E / 255, blue: 0x0B / 255), .orange)
+            return ("hPkg", 10.5, Color(red: 0xF5 / 255, green: 0x9E / 255, blue: 0x0B / 255), .orange)
         case .pkg:
             return ("PKG", 9.5, Color(red: 0x34 / 255, green: 0xD3 / 255, blue: 0x99 / 255), .green)
         }
