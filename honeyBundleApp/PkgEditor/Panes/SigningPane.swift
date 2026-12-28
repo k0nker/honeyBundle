@@ -142,13 +142,21 @@ struct SigningPane: View {
                             .foregroundStyle(HoneyPalette.textSecondary)
                         Picker("", selection: identitySelection) {
                             Text("None (unsigned)").tag(String?.none)
-                            ForEach(model.signingIdentities) { identity in
+                            // Only installer identities sign packages —
+                            // `productsign` rejects application identities
+                            // ("Developer ID Application", …).
+                            ForEach(model.signingIdentities.filter(\.isInstaller)) { identity in
                                 Text(identity.displayName)
                                     .tag(String?.some(identity.displayName))
                             }
                         }
                         .labelsHidden()
                         .pickerStyle(.menu)
+                        if !model.signingIdentities.contains(where: \.isInstaller) {
+                            Text("No installer identity found. Create a Developer ID Installer certificate to sign packages.")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        }
                     }
                     .padding(.vertical, 9)
                     Divider().opacity(0.5)

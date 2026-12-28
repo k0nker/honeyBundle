@@ -1405,7 +1405,10 @@ final class PkgEditorModel {
     }
 
     func selectSigningIdentity(_ identity: SigningIdentity?) {
-        buildOptions.signingIdentity = identity?.displayName
+        // Only installer identities can sign a package; a stale
+        // non-installer pick falls back to unsigned.
+        buildOptions.signingIdentity = (identity?.isInstaller ?? true)
+            ? identity?.displayName : nil
     }
 
     func selectNotaryProfile(_ name: String?) {

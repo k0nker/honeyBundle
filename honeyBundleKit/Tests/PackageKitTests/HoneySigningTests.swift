@@ -27,6 +27,9 @@ struct HoneySigningTests {
         #expect(identities[3].displayName.hasPrefix("Apple Distribution"))
         #expect(identities[0].id == "7A1481E31ADD23895AC5B24F4A192B12EF064B17")
         #expect(identities[0].teamId == "69SD3NQCD8")
+        // This keychain has no installer identity — the picker must
+        // not offer any of these to `productsign`.
+        #expect(identities.allSatisfy { !$0.isInstaller })
     }
 
     @Test("Installer identity sorts before Application")
