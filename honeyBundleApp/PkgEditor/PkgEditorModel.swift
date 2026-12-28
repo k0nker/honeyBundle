@@ -215,6 +215,100 @@ final class PkgEditorModel {
         return true
     }
 
+    /// On Save, makes the on-disk bundled copies match the schema.
+    /// A `.bundled` payload item's stored path must mirror its
+    /// destination (`Components/<name>/Payload<stripped
+    /// destination>`); if a drag or bundle ever left the path
+    /// behind, the physical copy moves and the schema is updated.
+    /// Then `Payload/` and `Scripts/` are pruned of every file
+    /// no longer referenced by a bundled item or script, so
+    /// removed payload entries don't leave orphans behind.
+    private func reconcileBundledFiles() {
+        guard let schema else { return }
+        for component in schema.components {
+            var expectedPayloadPaths: Set<String> = []
+            for item in component.payloadItems where item.sourceMode == .bundled {
+                let canonical = "Components/\(component.name)/Payload\(HoneyStager.strippedDestination(item.destination))"
+                expectedPayloadPaths.insert(canonical)
+                if item.path != canonical {
+                    let oldURL = url.appendingPathComponent(item.path)
+                    let newURL = url.appendingPathComponent(canonical)
+                    if FileManager.default.fileExists(atPath: oldURL.path) {
+                        try? FileManager.default.createDirectory(
+                            at: newURL.deletingLastPathComponent(),
+                            withIntermediateDirectories: true)
+                        try? FileManager.default.removeItem(at: newURL)
+                        try? FileManager.default.moveItem(at: oldURL, to: newURL)
+                    }
+                    updateSchema { s in
+                        s.updatePayloadItem(toComponent: component.name,
+                                            destination: item.destination,
+                                            mode: .bundled, path: canonical)
+                    }
+                }
+            }
+            pruneUnreferencedFiles(
+                root: url.appendingPathComponent("Components/\(component.name)/Payload"),
+                keep: expectedPayloadPaths)
+            // Bundled script copies are keyed by role or file name,
+            // so their stored paths are already canonical; only
+            // pruning applies.
+            let expectedScriptPaths: Set<String> = Set(
+                component.scripts.filter { $0.sourceMode == .bundled }
+                    .map(\.path))
+            pruneUnreferencedFiles(
+                root: url.appendingPathComponent("Components/\(component.name)/Scripts"),
+                keep: expectedScriptPaths)
+        }
+    }
+
+    /// Removes every file under `root` whose path relative to the
+    /// project root is not in `keep`, then removes directories left
+    /// empty by the pruning, deepest first.
+    private func pruneUnreferencedFiles(root: URL, keep: Set<String>) {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: root.path,
+                                             isDirectory: &isDirectory),
+              isDirectory.boolValue,
+              let enumerator = FileManager.default.enumerator(
+                at: root, includingPropertiesForKeys: nil) else { return }
+        var files: [URL] = []
+        for case let fileURL as URL in enumerator {
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: fileURL.path,
+                                               isDirectory: &isDir), !isDir.boolValue {
+                files.append(fileURL)
+            }
+        }
+        for fileURL in files {
+            let relative = fileURL.path.replacingOccurrences(
+                of: url.path + "/", with: "")
+            if !keep.contains(relative) {
+                try? FileManager.default.removeItem(at: fileURL)
+            }
+        }
+        var directories: [URL] = []
+        if let dirEnumerator = FileManager.default.enumerator(
+            at: root, includingPropertiesForKeys: nil) {
+            for case let dirURL as URL in dirEnumerator {
+                var isDir: ObjCBool = false
+                if FileManager.default.fileExists(atPath: dirURL.path,
+                                                   isDirectory: &isDir),
+                   isDir.boolValue {
+                    directories.append(dirURL)
+                }
+            }
+        }
+        for dirURL in directories.sorted(by: { $0.path.count > $1.path.count })
+        where dirURL != root {
+            let contents = try? FileManager.default.contentsOfDirectory(
+                atPath: dirURL.path)
+            if contents?.isEmpty == true {
+                try? FileManager.default.removeItem(at: dirURL)
+            }
+        }
+    }
+
     /// Facts the General & Metadata pane gathers beyond the parsed
     /// document (quarantine provenance, staple state, receipts, deep
     /// scan). Loaded once per document, lazily, on pane appear.
@@ -391,6 +485,10 @@ final class PkgEditorModel {
         // Staged bundle copies land first, so a saved bundle is on
         // disk before the schema that refers to it is written.
         if !pendingBundles.isEmpty, !performPendingBundles() { return false }
+        // Reconcile before the write: bundled copies land at their
+        // canonical paths and unreferenced copies are pruned, so
+        // the schema that lands on disk matches what's on disk.
+        reconcileBundledFiles()
         do {
             try schema.data().write(to: url.appendingPathComponent("schema.json"),
                                     options: .atomic)
