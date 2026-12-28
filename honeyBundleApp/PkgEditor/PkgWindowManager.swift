@@ -15,7 +15,8 @@ final class PkgWindowManager {
 
     func open(url: URL) {
         activateAppAndMaybeCloseWelcome()
-        RecentItemsStore.shared.record(url, kind: .pkg)
+        RecentItemsStore.shared.record(
+            url, kind: url.pathExtension.lowercased() == "honeypkg" ? .honeypkg : .pkg)
         presentWindow(key: url.resolvingSymlinksInPath().standardizedFileURL.path,
                       title: url.lastPathComponent,
                       view: PkgWindowView(url: url))

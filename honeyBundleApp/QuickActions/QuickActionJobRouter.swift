@@ -125,6 +125,10 @@ final class QuickActionJobRouter {
                     // §1.9: .pkg files are not archives; they open in the
                     // read-only package browser.
                     PkgWindowManager.shared.open(url: url)
+                } else if url.pathExtension.lowercased() == "honeypkg" {
+                    // .honeypkg projects open in the editable builder
+                    // window, never the archive explorer.
+                    PkgWindowManager.shared.open(url: url)
                 } else if HoneyBundleSettings().doubleClickBehavior == .extract,
                    ArchiveFormat.format(forFileName: url.lastPathComponent) != nil {
                     extractOnDoubleClick(files: [url])

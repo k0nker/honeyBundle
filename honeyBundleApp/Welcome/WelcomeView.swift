@@ -940,11 +940,10 @@ final class WelcomeModel: ObservableObject {
         openPackageProject(url: url)
     }
 
-    /// Opens a .honeypkg project chosen elsewhere (recent items column),
-    /// recording it in the recents history either way.
+    /// Opens a .honeypkg project chosen elsewhere (open panel or the
+    /// recent items column) in the editable builder window.
     func openPackageProject(url: URL) {
-        RecentItemsStore.shared.record(url, kind: .honeypkg)
-        reportStatus("Opening \(url.lastPathComponent) — the project editor arrives in Milestone 5.")
+        PkgWindowManager.shared.open(url: url)
     }
 
     /// §4.2.1: type first, location second. Both entry points (the
@@ -959,7 +958,7 @@ final class WelcomeModel: ObservableObject {
         let name = url.deletingPathExtension().lastPathComponent
         do {
             _ = try HoneyProjectCreator.create(at: url, name: name, kind: kind)
-            reportStatus("Created \(url.lastPathComponent) (\(kind.rawValue) project).")
+            PkgWindowManager.shared.open(url: url)
         } catch {
             reportStatus("Could not create \(url.lastPathComponent): \(error.localizedDescription)")
         }
@@ -978,7 +977,7 @@ final class WelcomeModel: ObservableObject {
         guard let destination = PackageProjectFlow.askCloneDestination(for: pkg) else { return }
         do {
             _ = try HoneyProjectCloner.clone(pkgURL: pkg, to: destination)
-            reportStatus("Cloned \(pkg.lastPathComponent) into \(destination.lastPathComponent).")
+            PkgWindowManager.shared.open(url: destination)
         } catch {
             reportStatus("Could not clone \(pkg.lastPathComponent): \(error.localizedDescription)")
         }
