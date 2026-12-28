@@ -795,14 +795,39 @@ final class PkgEditorModel {
     func movePayloadItem(destination: String, to newDestination: String) {
         guard let component = scopedProjectComponent,
               destination != newDestination else { return }
-        // Re-key a staged bundle for the item under its new
-        // destination, recomputing the bundled path.
+        let newBundledPath = "Components/\(component.name)/Payload\(HoneyStager.strippedDestination(newDestination))"
         if let pending = pendingSource(payloadDestination: destination) {
+            // Re-key the staged bundle and keep the schema's stored
+            // path in lockstep with the copy that lands at Save —
+            // otherwise the view resolves the old bundled path.
             clearPendingBundle(.payloadItem(destination: destination))
             recordPendingBundle(PendingBundle(
                 target: .payloadItem(destination: newDestination),
-                source: pending,
-                bundledPath: "Components/\(component.name)/Payload\(HoneyStager.strippedDestination(newDestination))"))
+                source: pending, bundledPath: newBundledPath))
+            updateSchema { schema in
+                schema.updatePayloadItem(toComponent: component.name,
+                                         destination: destination,
+                                         mode: .bundled, path: newBundledPath)
+            }
+        } else if let item = component.payloadItems.first(
+                    where: { $0.destination == destination }),
+                  item.sourceMode == .bundled {
+            // Saved bundle: move the physical copy so the stored
+            // path keeps mirroring the destination.
+            let oldPath = url.appendingPathComponent(item.path)
+            let newPath = url.appendingPathComponent(newBundledPath)
+            if FileManager.default.fileExists(atPath: oldPath.path) {
+                try? FileManager.default.createDirectory(
+                    at: newPath.deletingLastPathComponent(),
+                    withIntermediateDirectories: true)
+                try? FileManager.default.removeItem(at: newPath)
+                try? FileManager.default.moveItem(at: oldPath, to: newPath)
+            }
+            updateSchema { schema in
+                schema.updatePayloadItem(toComponent: component.name,
+                                         destination: destination,
+                                         mode: .bundled, path: newBundledPath)
+            }
         }
         updateSchema { $0.movePayloadItem(toComponent: component.name,
                                          from: destination, to: newDestination) }
@@ -814,20 +839,53 @@ final class PkgEditorModel {
     func moveFolder(destination: String, to newDestination: String) {
         guard let component = scopedProjectComponent,
               destination != newDestination else { return }
-        // Re-key staged bundles for every payload item beneath
-        // the folder under its new destination.
         let prefix = destination.hasSuffix("/") ? destination : destination + "/"
+        // Every bundled item beneath the folder keeps its stored
+        // path in lockstep with its new destination: pending
+        // bundles re-key and update the schema path; saved bundles
+        // move their physical copy and update the schema path.
+        var pathUpdates: [(oldDestination: String, newBundledPath: String)] = []
         for bundle in pendingBundles {
             guard case .payloadItem(let oldDestination) = bundle.target,
                   oldDestination.hasPrefix(prefix) else { continue }
             let newItemDestination = newDestination.hasSuffix("/")
                 ? newDestination + String(oldDestination.dropFirst(prefix.count))
                 : newDestination + "/" + String(oldDestination.dropFirst(prefix.count))
+            let newBundledPath = "Components/\(component.name)/Payload\(HoneyStager.strippedDestination(newItemDestination))"
             clearPendingBundle(bundle.target)
             recordPendingBundle(PendingBundle(
                 target: .payloadItem(destination: newItemDestination),
-                source: bundle.source,
-                bundledPath: "Components/\(component.name)/Payload\(HoneyStager.strippedDestination(newItemDestination))"))
+                source: bundle.source, bundledPath: newBundledPath))
+            pathUpdates.append((oldDestination, newBundledPath))
+        }
+        for item in component.payloadItems
+            where item.sourceMode == .bundled
+                && item.destination.hasPrefix(prefix)
+                && !isPendingBundle(payloadDestination: item.destination) {
+            let newItemDestination = newDestination.hasSuffix("/")
+                ? newDestination + String(item.destination.dropFirst(prefix.count))
+                : newDestination + "/" + String(item.destination.dropFirst(prefix.count))
+            let newBundledPath = "Components/\(component.name)/Payload\(HoneyStager.strippedDestination(newItemDestination))"
+            let oldPath = url.appendingPathComponent(item.path)
+            let newPath = url.appendingPathComponent(newBundledPath)
+            if FileManager.default.fileExists(atPath: oldPath.path) {
+                try? FileManager.default.createDirectory(
+                    at: newPath.deletingLastPathComponent(),
+                    withIntermediateDirectories: true)
+                try? FileManager.default.removeItem(at: newPath)
+                try? FileManager.default.moveItem(at: oldPath, to: newPath)
+            }
+            pathUpdates.append((item.destination, newBundledPath))
+        }
+        if !pathUpdates.isEmpty {
+            updateSchema { schema in
+                for update in pathUpdates {
+                    schema.updatePayloadItem(toComponent: component.name,
+                                             destination: update.oldDestination,
+                                             mode: .bundled,
+                                             path: update.newBundledPath)
+                }
+            }
         }
         updateSchema { $0.moveFolder(toComponent: component.name,
                                      from: destination, to: newDestination) }
