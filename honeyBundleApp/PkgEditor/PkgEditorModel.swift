@@ -1386,21 +1386,21 @@ final class PkgEditorModel {
 
     /// Valid `security find-identity -v` identities for the picker.
     private(set) var signingIdentities: [SigningIdentity] = []
-    /// Stored `notarytool` keychain profiles for the dropdown.
-    private(set) var notaryProfiles: [String] = []
+    /// Last `notarytool history` check for `buildOptions.keychainProfile`
+    /// (nil = not validated yet). Profiles are typed by name — the
+    /// keychain never enumerates them.
+    private(set) var notaryProfileValid: Bool?
 
     func updateBuildOptions(_ mutate: (inout BuildOptions) -> Void) {
         mutate(&buildOptions)
     }
 
-    /// Populate `signingIdentities` and `notaryProfiles` from the
-    /// keychain. Called on editable-project load and after storing
-    /// a profile; synchronous (both calls are fast).
+    /// Populate `signingIdentities` from the keychain. Called on
+    /// editable-project load and after storing a profile; synchronous
+    /// (the call is fast).
     func refreshSigning() {
         guard isEditable else { return }
         signingIdentities = (try? HoneySigning.listIdentities(
-            runner: ProcessRunner())) ?? []
-        notaryProfiles = (try? HoneySigning.listKeychainProfiles(
             runner: ProcessRunner())) ?? []
     }
 
@@ -1410,6 +1410,18 @@ final class PkgEditorModel {
 
     func selectNotaryProfile(_ name: String?) {
         buildOptions.keychainProfile = name
+        notaryProfileValid = nil
+    }
+
+    /// Probe the named profile with `notarytool history`.
+    func validateNotaryProfile() {
+        guard let name = buildOptions.keychainProfile,
+              !name.trimmingCharacters(in: .whitespaces).isEmpty else {
+            notaryProfileValid = nil
+            return
+        }
+        notaryProfileValid = HoneySigning.validateProfile(
+            name, runner: ProcessRunner())
     }
 
     /// Store an Apple ID + app-specific password profile (§6.4).
@@ -1422,6 +1434,7 @@ final class PkgEditorModel {
               result.succeeded else { return nil }
         refreshSigning()
         buildOptions.keychainProfile = profile
+        validateNotaryProfile()
         return result
     }
 
@@ -1434,6 +1447,7 @@ final class PkgEditorModel {
               result.succeeded else { return nil }
         refreshSigning()
         buildOptions.keychainProfile = profile
+        validateNotaryProfile()
         return result
     }
 
@@ -1512,7 +1526,7 @@ final class PkgEditorModel {
         guard let schema, !isBuilding,
               let dmg = pickBuildOutput(extension: "dmg",
                                         message: "Choose where to save the built DMG.",
-                                        prompt: "Build and Bundle") else { return }
+                                        prompt: "Build and Bundle .DMG") else { return }
         beginBuild { box in
             try await HoneyBuilder.buildAndBundle(
                 schema: schema, projectURL: self.url, dmgURL: dmg,

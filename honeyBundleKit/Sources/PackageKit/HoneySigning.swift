@@ -96,13 +96,16 @@ public enum HoneySigning {
     }
 
     /// `notarytool store-credentials <profile> --apple-id <id>
-    /// --password-stdin --team <team>` — password goes over stdin
-    /// so it never appears in argv / process listings.
+    /// --password <password> --team-id <team>`. Xcode 27.3 dropped
+    /// `--password-stdin` / `--team` in favor of `--password` /
+    /// `--team-id` (see `build_and_notarize.sh`).
     public static func storeCredentialsArguments(profile: String,
                                                  appleId: String,
-                                                 team: String) -> [String] {
+                                                 team: String,
+                                                 password: String) -> [String] {
         ["notarytool", "store-credentials", profile,
-         "--apple-id", appleId, "--password-stdin", "--team", team]
+         "--apple-id", appleId, "--password", password,
+         "--team-id", team]
     }
 
     /// `notarytool store-credentials <profile> --key <path>
@@ -122,9 +125,10 @@ public enum HoneySigning {
         -> ProcessResult {
         try runner.run(executable: xcrun,
                        arguments: storeCredentialsArguments(
-                           profile: profile, appleId: appleId, team: team),
+                           profile: profile, appleId: appleId, team: team,
+                           password: password),
                        currentDirectory: nil, environment: nil, timeout: nil,
-                       standardInput: Data(password.utf8), shouldCancel: { false })
+                       standardInput: nil, shouldCancel: { false })
     }
 
     /// Store an API-key profile.
@@ -140,18 +144,23 @@ public enum HoneySigning {
                        standardInput: nil, shouldCancel: { false })
     }
 
-    /// `xcrun notarytool list-keychain-profiles` — one name per line.
-    public static func listKeychainProfiles(runner: ProcessRunning) throws
-        -> [String] {
-        let result = try runner.run(executable: xcrun,
-                                    arguments: ["notarytool",
-                                                "list-keychain-profiles"],
-                                    currentDirectory: nil, environment: nil,
-                                    timeout: nil, standardInput: nil,
-                                    shouldCancel: { false })
-        guard result.succeeded else { return [] }
-        return result.outputText.split(whereSeparator: { $0.isNewline })
-            .map { String($0).trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
+    /// `xcrun notarytool history --keychain-profile <name>` — true when
+    /// the named profile exists and is usable. Profiles live in the
+    /// new-format per-user keychain where `list-keychain-profiles`
+    /// (removed in Xcode 27.3) never surfaced them, so the pane asks
+    /// the user to type the name instead of enumerating.
+    public static func validateProfile(_ name: String,
+                                       runner: ProcessRunning) -> Bool {
+        guard let result = try? runner.run(executable: xcrun,
+                                           arguments: ["notarytool", "history",
+                                                       "--keychain-profile",
+                                                       name],
+                                           currentDirectory: nil,
+                                           environment: nil, timeout: nil,
+                                           standardInput: nil,
+                                           shouldCancel: { false }) else {
+            return false
+        }
+        return result.succeeded
     }
 }

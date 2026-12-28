@@ -54,13 +54,26 @@ struct HoneySigningTests {
         #expect(identities[0].teamId == "")
     }
 
-    @Test("store-credentials argv for Apple ID mode uses stdin password")
+    @Test("store-credentials argv for Apple ID mode uses --password / --team-id")
     func storeCredentialsAppleId() {
         let args = HoneySigning.storeCredentialsArguments(
-            profile: "Notary", appleId: "me@example.com", team: "69SD3NQCD8")
+            profile: "Notary", appleId: "me@example.com", team: "69SD3NQCD8",
+            password: "secret")
         #expect(args == ["notarytool", "store-credentials", "Notary",
                          "--apple-id", "me@example.com",
-                         "--password-stdin", "--team", "69SD3NQCD8"])
+                         "--password", "secret", "--team-id", "69SD3NQCD8"])
+    }
+
+    @Test("validateProfile runs history with the named profile")
+    func validateProfileArgs() {
+        let box = CaptureBox()
+        let runner = FakeRunner(exitCode: 0) { args in box.args = args }
+        #expect(HoneySigning.validateProfile("sschatmix-notary",
+                                             runner: runner))
+        #expect(box.args == ["notarytool", "history",
+                             "--keychain-profile", "sschatmix-notary"])
+        let failing = FakeRunner(exitCode: 64)
+        #expect(!HoneySigning.validateProfile("nope", runner: failing))
     }
 
     @Test("store-credentials argv for API key mode")
@@ -87,5 +100,30 @@ struct HoneySigningTests {
             outputURL: output, useTimestamp: false)
             == ["--sign", "Developer ID Installer: X (T)",
                 "/tmp/Example.pkg", "/tmp/Example.pkg.signed"])
+    }
+}
+
+final class CaptureBox: @unchecked Sendable {
+    var args: [String] = []
+}
+
+/// Captures argv and returns a fixed exit code.
+struct FakeRunner: ProcessRunning {
+    let exitCode: Int32
+    let onRun: @Sendable ([String]) -> Void
+
+    init(exitCode: Int32, onRun: @escaping @Sendable ([String]) -> Void = { _ in }) {
+        self.exitCode = exitCode
+        self.onRun = onRun
+    }
+
+    func run(executable: String, arguments: [String],
+             currentDirectory: String?, environment: [String: String]?,
+             timeout: Duration?, standardInput: Data?,
+             shouldCancel: @escaping @Sendable () -> Bool) throws -> ProcessResult {
+        onRun(arguments)
+        return ProcessResult(executable: executable, arguments: arguments,
+                             exitCode: exitCode, standardOutput: Data(),
+                             standardError: Data(), duration: .zero)
     }
 }

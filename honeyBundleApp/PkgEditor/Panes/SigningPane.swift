@@ -271,17 +271,54 @@ struct SigningPane: View {
         ZimSection("Notarization & Stapling") {
             VStack(spacing: 0) {
                 if model.isEditable {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Text("Notary Profile")
                             .foregroundStyle(HoneyPalette.textSecondary)
-                        Picker("", selection: profileSelection) {
-                            Text("None").tag(String?.none)
-                            ForEach(model.notaryProfiles, id: \.self) { name in
-                                Text(name).tag(String?.some(name))
+                        HStack(spacing: 8) {
+                            TextField("Profile name (e.g. sschatmix-notary)",
+                                      text: Binding(
+                                        get: {
+                                            model.buildOptions.keychainProfile
+                                                ?? ""
+                                        },
+                                        set: { model.selectNotaryProfile(
+                                            $0.isEmpty ? nil : $0) }))
+                                .textFieldStyle(.roundedBorder)
+                            Button("Validate") {
+                                model.validateNotaryProfile()
+                            }
+                            if let valid = model.notaryProfileValid {
+                                ZimStatusPill(
+                                    text: valid ? "Profile valid"
+                                                : "Profile not found",
+                                    systemImage: valid
+                                        ? "checkmark.seal.fill"
+                                        : "exclamationmark.seal",
+                                    color: valid ? HoneyPalette.success
+                                                 : HoneyPalette.warning)
                             }
                         }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
+                        Text("Profiles are stored in the keychain by name and are never enumerated — type the name you created, then Validate runs `xcrun notarytool history --keychain-profile <name>`. At build time the same name goes to `notarytool submit --keychain-profile`.")
+                            .font(.callout)
+                            .foregroundStyle(HoneyPalette.textSecondary)
+                        DisclosureGroup("How to create a notary profile") {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("Apple ID + app-specific password:")
+                                    .font(.callout)
+                                Text("xcrun notarytool store-credentials <name> --apple-id <you@example.com> --team-id <TEAMID> --password <app-specific password>")
+                                    .font(.callout.monospaced())
+                                    .foregroundStyle(HoneyPalette.textSecondary)
+                                Text("App Store Connect API key:")
+                                    .font(.callout)
+                                Text("xcrun notarytool store-credentials <name> --key <AuthKey_XXXX.p8> --key-id <ID> --issuer <ID>")
+                                    .font(.callout.monospaced())
+                                    .foregroundStyle(HoneyPalette.textSecondary)
+                                Text("Or use “Add Profile…” below — it runs the same `store-credentials` call. Create the profile once; the same name works for the app and for pkg builds.")
+                                    .font(.callout)
+                                    .foregroundStyle(HoneyPalette.textSecondary)
+                            }
+                            .padding(.top, 6)
+                        }
                         Button("Add Profile…") {
                             showOnboarding = true
                         }
@@ -323,12 +360,6 @@ struct SigningPane: View {
         }
     }
 
-    private var profileSelection: Binding<String?> {
-        Binding(
-            get: { model.buildOptions.keychainProfile },
-            set: { model.selectNotaryProfile($0) })
-    }
-
     private var stapleLabel: String {
         if let summary = model.lastBuildSummary {
             if summary.notarized { return "Stapled" }
@@ -366,7 +397,7 @@ struct SigningPane: View {
 
 /// Onboarding sheet wrapping `xcrun notarytool store-credentials`
 /// (plan §6.4): Apple ID + app-specific password, or an App Store
-/// Connect API key. The password goes over stdin, never argv.
+/// Connect API key.
 struct NotaryOnboardingSheet: View {
     @Bindable var model: PkgEditorModel
     @Environment(\.dismiss) private var dismiss
