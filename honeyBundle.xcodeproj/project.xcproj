@@ -122,11 +122,10 @@
         { "path": "honeyBundleApp/Extract/ExtractDialogView.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
         { "path": "honeyBundleApp/Extract/ExtractSession.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
         { "path": "honeyBundleApp/PkgEditor/PackageProjectFlow.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
-        { "path": "honeyBundleApp/PkgEditor/PkgDocumentModel.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
-        { "path": "honeyBundleApp/PkgEditor/PkgWindowManager.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
-        { "path": "honeyBundleApp/PkgEditor/PkgWindowView.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
-        { "path": "honeyBundleApp/PkgEditor/PkgSidebar.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
-        { "path": "honeyBundleApp/PkgEditor/PkgInspector.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
+        { "path": "honeyBundleApp/PkgEditor/PkgEditorModel.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
+        { "path": "honeyBundleApp/PkgEditor/PkgEditorWindowManager.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
+        { "path": "honeyBundleApp/PkgEditor/PkgEditorView.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
+        { "path": "honeyBundleApp/PkgEditor/PkgEditorSidebar.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
         { "path": "honeyBundleApp/PkgEditor/Components/HoneyCards.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
         { "path": "honeyBundleApp/PkgEditor/Components/HoneyPills.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
         { "path": "honeyBundleApp/PkgEditor/Panes/GeneralPane.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
@@ -137,6 +136,35 @@
         { "path": "honeyBundleApp/PkgEditor/Panes/RequirementsPane.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
         { "path": "honeyBundleApp/PkgEditor/Panes/SigningPane.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
         { "path": "honeyBundleApp/PkgEditor/Panes/BuildPane.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
+
+
+        { "path": "honeyBundleApp/PkgViewer/PkgViewerModel.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
+
+        { "path": "honeyBundleApp/PkgViewer/PkgViewerWindowManager.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
+
+        { "path": "honeyBundleApp/PkgViewer/PkgViewerView.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
+
+        { "path": "honeyBundleApp/PkgViewer/PkgViewerSidebar.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
+
+        { "path": "honeyBundleApp/PkgViewer/PkgInspector.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
+
+
+
+        { "path": "honeyBundleApp/PkgViewer/Panes/ViewerGeneralPane.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
+
+        { "path": "honeyBundleApp/PkgViewer/Panes/ViewerPayloadPane.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
+
+        { "path": "honeyBundleApp/PkgViewer/Panes/ViewerEntitlementsPane.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
+
+        { "path": "honeyBundleApp/PkgViewer/Panes/ViewerScriptsPane.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
+
+        { "path": "honeyBundleApp/PkgViewer/Panes/ViewerDistributionPane.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
+
+        { "path": "honeyBundleApp/PkgViewer/Panes/ViewerRequirementsPane.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
+
+        { "path": "honeyBundleApp/PkgViewer/Panes/ViewerSigningPane.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
+
+        { "path": "honeyBundleApp/PkgViewer/Panes/ViewerBuildPane.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
         { "path": "honeyBundleApp/QuickActions/QuickActionJobRouter.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
         { "path": "honeyBundleApp/QuickActions/QuickCreateRunner.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },
         { "path": "honeyBundleApp/Settings/FileTypeAssociations.swift", "index": true, "target-membership": [ "honeyBundleApp/compile-sources" ] },

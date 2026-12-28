@@ -3,21 +3,20 @@ import AppKit
 import ArchiveKit
 import PackageKit
 
-/// The package window shell (honeypkg-window-plan.md §3): custom sidebar,
-/// floating bubble toolbar, pane router, and status bar. One window, two
-/// modes — this build is explore (.pkg, read-only); the editor's mutation
-/// affordances land with the later overhaul phases and work packages.
-struct PkgWindowView: View {
-    @State private var model: PkgDocumentModel
+/// The .honeypkg builder window shell (honeypkg-window-plan.md §3):
+/// custom sidebar, floating bubble toolbar, pane router, and status
+/// bar. .pkg files open in `PkgViewerView` instead.
+struct PkgEditorView: View {
+    @State private var model: PkgEditorModel
     @State private var cloneAlertMessage: String?
 
     init(url: URL) {
-        _model = State(initialValue: PkgDocumentModel(url: url))
+        _model = State(initialValue: PkgEditorModel(url: url))
     }
 
     var body: some View {
         HStack(spacing: 0) {
-            PkgSidebar(model: model)
+            PkgEditorSidebar(model: model)
 
             Divider()
 
@@ -85,10 +84,6 @@ struct PkgWindowView: View {
                 ZimBubbleButton(title: "Reload", systemImage: "arrow.clockwise") {
                     Task { await model.reload() }
                 }
-                ZimBubbleButton(title: "Extract",
-                                systemImage: "arrow.down.to.line.compact",
-                                enabled: exportableSelection != nil,
-                                action: exportSelection)
             }
 
             Button {
@@ -148,7 +143,7 @@ struct PkgWindowView: View {
                 .zimTooltip(signature.displayText)
                 Divider().frame(height: 12)
             }
-            Text(model.isEditable ? "Editing" : "Read Only")
+            Text("Editing")
         }
         .font(.callout)
         .foregroundStyle(HoneyPalette.textSecondary)
@@ -180,33 +175,8 @@ struct PkgWindowView: View {
 
     // MARK: Actions
 
-    /// The payload file currently selected for export, if any.
-    private var exportableSelection: String? {
-        guard let path = model.payloadSelection else { return nil }
-        return model.entry(path: path) != nil ? path : nil
-    }
-
-    /// Copies the selected payload file out of the temp expansion.
-    private func exportSelection() {
-        guard let path = exportableSelection,
-              let source = model.payloadFileURL(path: path) else { return }
-
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.canCreateDirectories = true
-        panel.prompt = "Export"
-        panel.message = "Choose a folder to export \(source.lastPathComponent) to."
-        guard panel.runModal() == .OK, let directory = panel.url else { return }
-
-        let destination = directory.appendingPathComponent(source.lastPathComponent)
-        try? FileManager.default.removeItem(at: destination)
-        try? FileManager.default.copyItem(at: source, to: destination)
-    }
-
     /// Clone the explored .pkg into an editable .honeypkg project
-    /// (WP2), then reload this window onto the project.
+    /// (WP2), then retarget this window onto the project.
     private func clonePackage() {
         guard let destination = PackageProjectFlow.askCloneDestination(for: model.url) else { return }
         do {

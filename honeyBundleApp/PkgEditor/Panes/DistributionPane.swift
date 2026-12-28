@@ -6,7 +6,7 @@ import PackageKit
 /// dark/light preview toggle, comments, and a raw XML disclosure. Explore
 /// mode is read-only; the editor's mutation controls arrive with WP3.
 struct DistributionPane: View {
-    @Bindable var model: PkgDocumentModel
+    @Bindable var model: PkgEditorModel
 
     /// Appearance used by the live simulation only.
     private enum PreviewMode: CaseIterable {

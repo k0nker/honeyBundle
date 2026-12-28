@@ -8,7 +8,7 @@ import PackageKit
 /// Build / Build and Bundle / Share as .zip + activity log; receipts
 /// refresh arrives with WP6).
 struct BuildPane: View {
-    @Bindable var model: PkgDocumentModel
+    @Bindable var model: PkgEditorModel
 
     @State private var mdmTab: MDMTab = .jamf
     @State private var forgetOlderReceipts = true

@@ -7,7 +7,7 @@ import PackageKit
 /// distribution XML those checks compile to. Editor controls ("+ Add Check
 /// Rule", pickers) arrive with WP3.
 struct RequirementsPane: View {
-    @Bindable var model: PkgDocumentModel
+    @Bindable var model: PkgEditorModel
 
     private var distribution: PkgDistribution? { model.document?.distribution }
 

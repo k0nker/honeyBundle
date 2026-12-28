@@ -123,12 +123,12 @@ final class QuickActionJobRouter {
             if url.isFileURL {
                 if url.pathExtension.lowercased() == "pkg" {
                     // §1.9: .pkg files are not archives; they open in the
-                    // read-only package browser.
-                    PkgWindowManager.shared.open(url: url)
+                    // read-only package viewer.
+                    PkgViewerWindowManager.shared.open(url: url)
                 } else if url.pathExtension.lowercased() == "honeypkg" {
                     // .honeypkg projects open in the editable builder
                     // window, never the archive explorer.
-                    PkgWindowManager.shared.open(url: url)
+                    PkgEditorWindowManager.shared.open(url: url)
                 } else if HoneyBundleSettings().doubleClickBehavior == .extract,
                    ArchiveFormat.format(forFileName: url.lastPathComponent) != nil {
                     extractOnDoubleClick(files: [url])
@@ -391,7 +391,7 @@ final class QuickActionJobRouter {
                     message: "\(url.lastPathComponent) is not a .pkg package.")
             return
         }
-        PkgWindowManager.shared.open(url: url)
+        PkgViewerWindowManager.shared.open(url: url)
     }
 
     // "honeyBundle: Create Archive": stage the selected items and present the

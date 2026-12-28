@@ -3,8 +3,8 @@ import SwiftUI
 /// The package window sidebar (honeypkg-window-plan.md §3.1): search pill,
 /// project identity card, symbol nav rows with tonal active pills,
 /// a divider before the pipeline destinations, and a footer status card.
-struct PkgSidebar: View {
-    @Bindable var model: PkgDocumentModel
+struct PkgEditorSidebar: View {
+    @Bindable var model: PkgEditorModel
     @State private var searchText = ""
 
     private static let sidebarWidth: CGFloat = 240
@@ -128,14 +128,14 @@ struct PkgSidebar: View {
         // General & Metadata gets a product-level row for distributions
         // (whole-product overview) in addition to the per-component rows
         // inside each group below.
-        let productLevel = PkgDocumentModel.Destination.allCases
+        let productLevel = PkgEditorModel.Destination.allCases
             .filter { (!$0.isComponentScoped || $0 == .general || $0 == .entitlements)
                 && !$0.isPipelineDestination }
             // Entitlements only exist as a destination once the deep
             // scan has found executables that request them.
             .filter { $0 != .entitlements || model.documentHasEntitlements }
             .filter(matchesSearch)
-        let pipeline = PkgDocumentModel.Destination.allCases
+        let pipeline = PkgEditorModel.Destination.allCases
             .filter { $0.isPipelineDestination }
             .filter(matchesSearch)
         let visibleComponents = visibleComponentIndices
@@ -189,8 +189,8 @@ struct PkgSidebar: View {
     }
 
 
-    private var componentDestinations: [PkgDocumentModel.Destination] {
-        PkgDocumentModel.Destination.allCases.filter(\.isComponentScoped)
+    private var componentDestinations: [PkgEditorModel.Destination] {
+        PkgEditorModel.Destination.allCases.filter(\.isComponentScoped)
     }
 
     /// One collapsible component group: header + its scoped destinations.
@@ -251,7 +251,7 @@ struct PkgSidebar: View {
     }
 
     /// A destination row nested under a component group header.
-    private func componentNavRow(_ destination: PkgDocumentModel.Destination,
+    private func componentNavRow(_ destination: PkgEditorModel.Destination,
                                  componentIndex: Int) -> some View {
         let isActive = model.destination == destination
             && model.componentScope == componentIndex
@@ -300,7 +300,7 @@ struct PkgSidebar: View {
     // MARK: Search
 
     /// Whether a product-level destination passes the search filter.
-    private func matchesSearch(_ destination: PkgDocumentModel.Destination) -> Bool {
+    private func matchesSearch(_ destination: PkgEditorModel.Destination) -> Bool {
         guard !searchText.isEmpty else { return true }
         let query = searchText.lowercased()
         return destination.title.lowercased().contains(query)
@@ -312,19 +312,19 @@ struct PkgSidebar: View {
     /// Distribution & UI is hidden for flat packages — they have no
     /// distribution to describe. Projects keep the row until the
     /// flat-vs-distribution project type decision lands.
-    private var visibleDestinations: [PkgDocumentModel.Destination] {
-        PkgDocumentModel.Destination.allCases.filter { destination in
+    private var visibleDestinations: [PkgEditorModel.Destination] {
+        PkgEditorModel.Destination.allCases.filter { destination in
             matchesSearch(destination)
                 && (destination != .entitlements || model.documentHasEntitlements)
                 && (destination != .distribution || model.isEditable)
         }
     }
 
-    private var firstPipelineDestination: PkgDocumentModel.Destination {
-        PkgDocumentModel.Destination.allCases.first { $0.isPipelineDestination }!
+    private var firstPipelineDestination: PkgEditorModel.Destination {
+        PkgEditorModel.Destination.allCases.first { $0.isPipelineDestination }!
     }
 
-    private func navRow(_ destination: PkgDocumentModel.Destination) -> some View {
+    private func navRow(_ destination: PkgEditorModel.Destination) -> some View {
         // The product-level General and Entitlements rows are only
         // active while the scope is product-level (nil); a component's
         // own rows (in its group) own the non-nil scopes.

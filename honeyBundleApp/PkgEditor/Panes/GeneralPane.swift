@@ -12,7 +12,7 @@ import PackageKit
 /// renders read-only wells; the editor's mutation controls land with
 /// WP1/WP3.
 struct GeneralPane: View {
-    @Bindable var model: PkgDocumentModel
+    @Bindable var model: PkgEditorModel
 
     var body: some View {
         ScrollView {

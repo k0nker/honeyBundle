@@ -7,7 +7,7 @@ import PackageKit
 /// highlighting. Read-only in explore mode; the build pipeline stepper and
 /// script editing land with the editor work packages.
 struct ScriptsPane: View {
-    @Bindable var model: PkgDocumentModel
+    @Bindable var model: PkgEditorModel
 
     /// Well-known component-level installer scripts. Anything else in
     /// Scripts/ (helper tools, bundled binaries, …) collects under the

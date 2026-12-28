@@ -10,7 +10,7 @@ import PackageKit
 /// row; a component's own row lists only its executables; flat
 /// packages list theirs directly.
 struct EntitlementsPane: View {
-    @Bindable var model: PkgDocumentModel
+    @Bindable var model: PkgEditorModel
 
     var body: some View {
         ScrollView {

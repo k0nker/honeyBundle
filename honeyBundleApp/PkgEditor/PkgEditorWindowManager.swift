@@ -2,11 +2,12 @@ import AppKit
 import SwiftUI
 import SharedSettings
 
-/// Owns the package windows (honeypkg-window-plan.md), one per package path.
-/// Opening a .pkg that already has a window focuses that window instead.
+/// Owns the .honeypkg builder windows (honeypkg-window-plan.md),
+/// one per project path. Opening a project that already has a window
+/// focuses that window instead.
 @MainActor
-final class PkgWindowManager {
-    static let shared = PkgWindowManager()
+final class PkgEditorWindowManager {
+    static let shared = PkgEditorWindowManager()
 
     private var windows: [String: NSWindow] = [:]
     private var delegates: [String: PkgWindowCloseDelegate] = [:]
@@ -15,11 +16,10 @@ final class PkgWindowManager {
 
     func open(url: URL) {
         activateAppAndMaybeCloseWelcome()
-        RecentItemsStore.shared.record(
-            url, kind: url.pathExtension.lowercased() == "honeypkg" ? .honeypkg : .pkg)
+        RecentItemsStore.shared.record(url, kind: .honeypkg)
         presentWindow(key: url.resolvingSymlinksInPath().standardizedFileURL.path,
                       title: url.lastPathComponent,
-                      view: PkgWindowView(url: url))
+                      view: PkgEditorView(url: url))
     }
 
     private func activateAppAndMaybeCloseWelcome() {

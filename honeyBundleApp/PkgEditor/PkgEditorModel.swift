@@ -3,13 +3,12 @@ import AppKit
 import ArchiveKit
 import PackageKit
 
-/// Drives the package window (honeypkg-window-plan.md). One model, two modes:
-/// explore (.pkg, read-only) and editor (.honeypkg, mutations enabled — the
-/// mutation paths land with the later work packages). The explore document
-/// is a `PkgDocument` expanded on disk; the window never modifies it.
+/// Drives the .honeypkg builder window (honeypkg-window-plan.md). The
+/// schema is the source of truth; the window edits it in place and
+/// builds through `HoneyBuilder`. .pkg files use `PkgViewerModel`.
 @MainActor
 @Observable
-final class PkgDocumentModel {
+final class PkgEditorModel {
     enum LoadState: Equatable {
         case idle
         case loading
@@ -185,62 +184,22 @@ final class PkgDocumentModel {
         payloadSelection = nil
         scriptSelection = nil
 
-        if isEditable {
-            // Editor mode: the schema is the source of truth and the
-            // Distribution.xml is read as-is (§5); nothing expands.
-            do {
-                let data = try Data(contentsOf: url.appendingPathComponent("schema.json"))
-                schema = try HoneySchema(data: data)
-                if let distributionURL = distributionFileURL,
-                   let text = try? String(contentsOf: distributionURL, encoding: .utf8) {
-                    projectDistribution = PkgDistribution(text: text)
-                }
-                componentScope = 0
-                if !hasSetInitialDestination {
-                    hasSetInitialDestination = true
-                    destination = .general
-                }
-                enrichmentTask?.cancel()
-                enrichmentTask = nil
-                enrichment = .empty
-                refreshSigning()
-                refreshReceipts()
-                state = .loaded
-            } catch {
-                state = .failed(error.localizedDescription)
-            }
-            return
-        }
-
-        let target = url
         do {
-            let loaded = try await Task.detached(priority: .userInitiated) {
-                try PkgDocument.load(pkgURL: target)
-            }.value
-            document = loaded
-            expansionPathBox.path = loaded.expansionURL?.path
+            let data = try Data(contentsOf: url.appendingPathComponent("schema.json"))
+            schema = try HoneySchema(data: data)
+            if let distributionURL = distributionFileURL,
+               let text = try? String(contentsOf: distributionURL, encoding: .utf8) {
+                projectDistribution = PkgDistribution(text: text)
+            }
             componentScope = 0
-            payloadSelection = nil
-            // First open lands on General & Metadata for every package
-            // kind. Distribution packages open on the product-level view
-            // (nil scope); flat packages and projects use component 0.
             if !hasSetInitialDestination {
                 hasSetInitialDestination = true
                 destination = .general
-                if loaded.isProduct {
-                    componentScope = nil
-                }
             }
-            // Provenance and deep-scan facts belong to the previous
-            // document once we reload; cancel any in-flight gather.
             enrichmentTask?.cancel()
             enrichmentTask = nil
             enrichment = .empty
-            // Canonical install order: preinstall before postinstall,
-            // not the directory's alphabetical order.
-            let names = loaded.components.first?.scriptNames ?? []
-            scriptSelection = ["preinstall", "postinstall"].first(where: names.contains)
-                ?? names.first
+            refreshSigning()
             refreshReceipts()
             state = .loaded
         } catch {
@@ -255,61 +214,47 @@ final class PkgDocumentModel {
 
     // MARK: - Derived facts
 
-    var signature: PkgSignature? { document?.signature }
-    var isProduct: Bool { document?.isProduct ?? false }
-    var packageCount: Int { document?.components.count ?? 0 }
+    var signature: PkgSignature? { nil }
+    var isProduct: Bool { isDistributionProject }
+    var packageCount: Int { projectComponents.count }
 
     var scopedComponent: PkgComponent? {
         componentScope.flatMap { document?.components[safe: $0] }
     }
 
-    /// True when the sidebar sits on the product-level General &
-    /// Metadata row of a distribution package (vs. a component's own).
-    var isProductLevelGeneral: Bool {
-        destination == .general && isProduct && componentScope == nil
-    }
+    /// Projects always open component-scoped; there is no
+    /// product-level General view in the editor.
+    var isProductLevelGeneral: Bool { false }
 
     var totalPayloadFileCount: Int {
-        document?.components.reduce(0) { count, component in
-            count + component.bomEntries.filter(\.isRegularFile).count
-        } ?? 0
+        projectComponents.reduce(0) { $0 + $1.payloadItems.count }
     }
 
     /// Regular-file payload count for one component (sidebar group badges).
     func payloadFileCount(componentIndex: Int) -> Int {
-        document?.components[safe: componentIndex]?
-            .bomEntries.filter(\.isRegularFile).count ?? 0
+        projectComponents[safe: componentIndex]?.payloadItems.count ?? 0
     }
 
     /// Install size (kB) declared by one component's PackageInfo.
-    func componentInstallKBytes(_ index: Int) -> Int {
-        document?.components[safe: index]?.packageInfo?.payloadInstallKBytes ?? 0
-    }
+    func componentInstallKBytes(_ index: Int) -> Int { 0 }
 
     /// Number of install scripts shipped with one component.
     func componentScriptCount(_ index: Int) -> Int {
-        document?.components[safe: index]?.scriptNames.count ?? 0
+        projectComponents[safe: index]?.scripts.count ?? 0
     }
 
     /// Display names of the product's components, in order.
     var componentNames: [String] {
-        document?.components.map { component in
-            component.name.isEmpty ? "Component" : component.name
-        } ?? []
+        projectComponents.map { $0.name.isEmpty ? "Component" : $0.name }
     }
 
-    var totalInstallKBytes: Int {
-        document?.components.reduce(0) { count, component in
-            count + (component.packageInfo?.payloadInstallKBytes ?? 0)
-        } ?? 0
-    }
+    var totalInstallKBytes: Int { 0 }
 
-    /// Sidebar identity card subtitle: type • version.
+    /// Sidebar identity card subtitle: kind • version.
     var identitySubtitle: String {
         var parts: [String] = []
-        parts.append(document?.distribution != nil ? "Distribution" : "Package")
-        if let version = document?.components.lazy.compactMap({ $0.packageInfo?.version })
-            .first(where: { !$0.isEmpty }) {
+        parts.append(schema?.kind == .distribution ? "Distribution" : "Flat Package")
+        if let version = schema?.version, !version.isEmpty {
             parts.append("v\(version)")
         }
         return parts.joined(separator: " • ")
@@ -319,11 +264,8 @@ final class PkgDocumentModel {
         url.deletingPathExtension().lastPathComponent
     }
 
-    /// True when the window is editing a .honeypkg project rather than
-    /// exploring a .pkg; panes use this to gate mutation affordances.
-    var isEditable: Bool {
-        url.pathExtension.lowercased() == "honeypkg"
-    }
+    /// The editor only ever opens .honeypkg projects.
+    var isEditable: Bool { true }
 
     // MARK: - Project (editor) state
 
@@ -649,69 +591,6 @@ final class PkgDocumentModel {
         }
     }
 
-    // MARK: - Payload tree (destination pane)
-
-    /// Builds the payload folder tree for a component from its Bom entries.
-    func payloadNode(componentIndex: Int) -> PkgNode? {
-        guard let component = document?.components[safe: componentIndex] else { return nil }
-        let nodes = buildPayloadFolders(componentIndex: componentIndex,
-                                        component: component,
-                                        folderPath: "")
-        guard !nodes.isEmpty else { return nil }
-        return PkgNode(id: .payloadFolder(componentIndex: componentIndex, path: ""),
-                       name: "/",
-                       systemImage: "shippingbox",
-                       children: nodes)
-    }
-
-    private func buildPayloadFolders(componentIndex: Int,
-                                     component: PkgComponent,
-                                     folderPath: String) -> [PkgNode] {
-        let prefix = folderPath.isEmpty ? "" : folderPath + "/"
-        var folderNames: [String: Bool] = [:]
-        var files: [PkgNode] = []
-
-        for entry in component.bomEntries {
-            guard entry.path.hasPrefix(prefix), entry.path != folderPath else { continue }
-            let remainder = String(entry.path.dropFirst(prefix.count))
-            guard !remainder.isEmpty else { continue }
-            // Directory entries are structural only: the tree derives its
-            // folders from child paths, so listing them as files would
-            // create phantom rows that shadow every folder name.
-            if entry.isDirectory { continue }
-            if let slash = remainder.firstIndex(of: "/") {
-                folderNames[String(remainder[remainder.startIndex..<slash])] = true
-            } else {
-                files.append(PkgNode(id: .payloadFile(componentIndex: componentIndex,
-                                                      path: entry.path),
-                                     name: remainder,
-                                     systemImage: entry.isSymlink ? "link" : "doc",
-                                     entry: entry))
-            }
-        }
-
-        var nodes: [PkgNode] = folderNames.keys.sorted().map { folderName in
-            let childPath = folderPath.isEmpty ? folderName
-                                               : folderPath + "/" + folderName
-            return PkgNode(id: .payloadFolder(componentIndex: componentIndex,
-                                              path: childPath),
-                           name: folderName,
-                           systemImage: "folder",
-                           children: buildPayloadFolders(componentIndex: componentIndex,
-                                                         component: component,
-                                                         folderPath: childPath),
-                           // Folders carry their Bom directory entry too,
-                           // so they can be selected and inspected.
-                           entry: component.bomEntries.first { $0.path == childPath })
-        }
-        nodes += files.sorted { $0.name < $1.name }
-        return nodes
-    }
-
-    /// The Bom entry for a payload path, within the scoped component.
-    func entry(path: String) -> BomEntry? {
-        scopedComponent?.bomEntries.first { $0.path == path }
-    }
 
     // MARK: - Scripts
 
@@ -748,21 +627,11 @@ final class PkgDocumentModel {
 
     /// Status list for the General & Metadata pane. Component-scoped
     /// views only receive facts about that component.
-    var generalNotices: [PkgNotice] {
-        PkgInspector.notices(document: document,
-                             enrichment: enrichment,
-                             componentScope: componentScope)
-    }
+    var generalNotices: [PkgNotice] { [] }
 
     /// Install receipts narrowed to the visible component; the
     /// product-level view sees every receipt.
-    var generalReceipts: [PkgInstallReceipt] {
-        guard isProduct, let scope = componentScope,
-              let identifier = document?.components[safe: scope]?
-                .packageInfo?.identifier,
-              !identifier.isEmpty else { return enrichment.receipts }
-        return enrichment.receipts.filter { $0.identifier == identifier }
-    }
+    var generalReceipts: [PkgInstallReceipt] { [] }
 
     // MARK: - Entitlements
 
@@ -813,37 +682,8 @@ final class PkgDocumentModel {
     /// Kicks off the one-per-document provenance/staple/receipt/deep-scan
     /// gather. Repeated calls (pane re-appear) are no-ops; the task
     /// cancels when the pane goes away mid-gather.
-    func loadEnrichmentIfNeeded() {
-        guard state == .loaded, enrichmentTask == nil else { return }
-        let pkgURL = url
-        enrichmentTask = Task { [weak self] in
-            guard let self else { return }
-            let provenance = await PkgInspector.fileProvenance(pkgURL: pkgURL)
-            guard !Task.isCancelled else { return }
-            self.enrichment.quarantine = provenance.0
-            self.enrichment.sourceURL = provenance.1
-            self.enrichment.fileCreated = provenance.2
-            self.enrichment.fileModified = provenance.3
-            self.enrichment.provenanceLoaded = true
-
-            let identifiers = (self.document?.components ?? [])
-                .compactMap { $0.packageInfo?.identifier }
-                .filter { !$0.isEmpty }
-            let receipts = await PkgInspector.installReceipts(identifiers: identifiers)
-            guard !Task.isCancelled else { return }
-            self.enrichment.receipts = receipts
-            self.enrichment.receiptsLoaded = true
-
-            let staple = await PkgInspector.stapleState(pkgURL: pkgURL)
-            guard !Task.isCancelled else { return }
-            self.enrichment.isStapled = staple
-
-            let scan = await PkgInspector.scanPayload(
-                components: self.document?.components ?? [])
-            guard !Task.isCancelled else { return }
-            self.enrichment.componentScans = scan
-        }
-    }
+    /// Projects have no expansion to scan; nothing to gather.
+    func loadEnrichmentIfNeeded() {}
 
     // MARK: - Actions
 
@@ -873,31 +713,3 @@ private extension Array {
     }
 }
 
-// MARK: - Tree node
-
-/// Identifies a node inside the payload tree.
-enum PkgNodeID: Hashable {
-    case payloadFolder(componentIndex: Int, path: String)
-    case payloadFile(componentIndex: Int, path: String)
-}
-
-/// One payload-tree outline node.
-struct PkgNode: Identifiable {
-    let id: PkgNodeID
-    let name: String
-    let systemImage: String
-    var children: [PkgNode]?
-    /// For payload file rows: the Bom entry backing it.
-    var entry: BomEntry?
-
-    init(id: PkgNodeID, name: String, systemImage: String,
-         children: [PkgNode]? = nil, entry: BomEntry? = nil) {
-        self.id = id
-        self.name = name
-        self.systemImage = systemImage
-        self.children = children
-        self.entry = entry
-    }
-
-    var childrenOptional: [PkgNode]? { children }
-}

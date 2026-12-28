@@ -445,7 +445,7 @@ struct WelcomeView: View {
         case .honeypkg:
             model.openPackageProject(url: item.url)
         case .pkg:
-            PkgWindowManager.shared.open(url: item.url)
+            PkgViewerWindowManager.shared.open(url: item.url)
         }
     }
 }
@@ -882,7 +882,7 @@ final class WelcomeModel: ObservableObject {
             ExploreWindowManager.shared.open(url: url)
         }
         for url in packages {
-            PkgWindowManager.shared.open(url: url)
+            PkgViewerWindowManager.shared.open(url: url)
         }
     }
 
@@ -943,7 +943,7 @@ final class WelcomeModel: ObservableObject {
     /// Opens a .honeypkg project chosen elsewhere (open panel or the
     /// recent items column) in the editable builder window.
     func openPackageProject(url: URL) {
-        PkgWindowManager.shared.open(url: url)
+        PkgEditorWindowManager.shared.open(url: url)
     }
 
     /// §4.2.1: type first, location second. Both entry points (the
@@ -958,7 +958,7 @@ final class WelcomeModel: ObservableObject {
         let name = url.deletingPathExtension().lastPathComponent
         do {
             _ = try HoneyProjectCreator.create(at: url, name: name, kind: kind)
-            PkgWindowManager.shared.open(url: url)
+            PkgEditorWindowManager.shared.open(url: url)
         } catch {
             reportStatus("Could not create \(url.lastPathComponent): \(error.localizedDescription)")
         }
@@ -967,7 +967,7 @@ final class WelcomeModel: ObservableObject {
     func explorePackage() {
         guard let url = PackageProjectFlow.pickPackage(
                 prompt: "Choose a package to inspect.") else { return }
-        PkgWindowManager.shared.open(url: url)
+        PkgViewerWindowManager.shared.open(url: url)
     }
 
     func clonePackage() {
@@ -977,7 +977,7 @@ final class WelcomeModel: ObservableObject {
         guard let destination = PackageProjectFlow.askCloneDestination(for: pkg) else { return }
         do {
             _ = try HoneyProjectCloner.clone(pkgURL: pkg, to: destination)
-            PkgWindowManager.shared.open(url: destination)
+            PkgEditorWindowManager.shared.open(url: destination)
         } catch {
             reportStatus("Could not clone \(pkg.lastPathComponent): \(error.localizedDescription)")
         }

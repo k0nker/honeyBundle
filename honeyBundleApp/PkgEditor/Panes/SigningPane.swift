@@ -10,7 +10,7 @@ import PackageKit
 /// staple controls are wired into the layout now and enabled with the
 /// signing work package.
 struct SigningPane: View {
-    @Bindable var model: PkgDocumentModel
+    @Bindable var model: PkgEditorModel
     @State private var showOnboarding = false
 
     private var signature: PkgSignature? { model.document?.signature }
@@ -368,7 +368,7 @@ struct SigningPane: View {
 /// (plan §6.4): Apple ID + app-specific password, or an App Store
 /// Connect API key. The password goes over stdin, never argv.
 struct NotaryOnboardingSheet: View {
-    @Bindable var model: PkgDocumentModel
+    @Bindable var model: PkgEditorModel
     @Environment(\.dismiss) private var dismiss
 
     enum Mode: String, CaseIterable {
