@@ -30,13 +30,6 @@ struct PayloadPane: View {
     @State private var groupCustom = false
     @FocusState private var focusedField: MetadataField?
 
-    static let rowDateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .none
-        return formatter
-    }()
-
     static let detailDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
@@ -122,12 +115,6 @@ struct PayloadPane: View {
                 Text("KIND")
                     .zimMicroLabelStyle()
                     .frame(width: 54, alignment: .trailing)
-                Text("SIZE")
-                    .zimMicroLabelStyle()
-                    .frame(width: 62, alignment: .trailing)
-                Text("MODIFIED")
-                    .zimMicroLabelStyle()
-                    .frame(width: 84, alignment: .trailing)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -224,96 +211,25 @@ struct PayloadPane: View {
                          rowIndex: Int, component: HoneyComponent) -> some View {
         switch node {
         case .folder(let path, let kind, let isEmpty, let children):
-            folderRow(path: path, kind: kind, isEmpty: isEmpty,
-                      hasChildren: !children.isEmpty,
-                      depth: depth, rowIndex: rowIndex, component: component)
+            FolderDropRow(path: path, kind: kind, isEmpty: isEmpty,
+                          hasChildren: !children.isEmpty,
+                          depth: depth, rowIndex: rowIndex, component: component,
+                          model: model,
+                          isExpanded: expandedFolders.contains(path),
+                          onToggleExpand: {
+                if expandedFolders.contains(path) {
+                    expandedFolders.remove(path)
+                } else {
+                    expandedFolders.insert(path)
+                }
+            }, onSelect: {
+                model.payloadSelection = path
+                selectedDestination = path
+            }, onDrop: { dropped in
+                handleDrop(dropped, onto: path, component: component)
+            })
         case .item(let item):
             itemRow(item, depth: depth, rowIndex: rowIndex)
-        }
-    }
-
-    @ViewBuilder
-    private func folderRow(path: String, kind: PayloadFolderKind,
-                           isEmpty: Bool, hasChildren: Bool,
-                           depth: Int, rowIndex: Int,
-                           component: HoneyComponent) -> some View {
-        let expanded = expandedFolders.contains(path)
-        // Standard locations with nothing placed in them yet are
-        // greyed out; anything beneath makes the folder render
-        // normally.
-        let dimmed = kind == .template && isEmpty
-        let isSelected = model.payloadSelection == path
-        let hue = Color.blue
-
-        HStack(spacing: 7) {
-            if hasChildren {
-                Button {
-                    if expanded {
-                        expandedFolders.remove(path)
-                    } else {
-                        expandedFolders.insert(path)
-                    }
-                } label: {
-                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(HoneyPalette.textSecondary)
-                        .frame(width: 14, height: 14)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            } else {
-                Color.clear.frame(width: 14, height: 14)
-            }
-            Image(systemName: "folder")
-                .font(.system(size: 11))
-                .foregroundStyle(dimmed ? HoneyPalette.textSecondary : Color.blue)
-            Text(displayName(for: path))
-                .font(.callout.weight(isSelected ? .semibold : .regular))
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .foregroundStyle(dimmed ? HoneyPalette.textSecondary : .primary)
-            Spacer(minLength: 12)
-            Text("Folder")
-                .font(.system(size: 10.5))
-                .foregroundStyle(isSelected ? HoneyBrand.start : HoneyPalette.textSecondary)
-                .frame(width: 54, alignment: .trailing)
-            Text("—")
-                .font(.system(size: 10.5))
-                .foregroundStyle(HoneyPalette.textSecondary)
-                .frame(width: 62, alignment: .trailing)
-            Text("—")
-                .font(.system(size: 10.5))
-                .foregroundStyle(HoneyPalette.textSecondary)
-                .frame(width: 84, alignment: .trailing)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .padding(.leading, CGFloat(depth) * 14)
-        .background(
-            isSelected
-                ? AnyShapeStyle(hue.opacity(0.18))
-                : AnyShapeStyle(rowIndex.isMultiple(of: 2)
-                    ? Color.clear
-                    : HoneyBrand.start.opacity(0.045)),
-            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-        )
-        .overlay {
-            if isSelected {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(hue.opacity(0.5), lineWidth: 1)
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            model.payloadSelection = path
-            selectedDestination = path
-        }
-        .draggable(path)
-        .dropDestination(for: String.self) { dropped, _ in
-            if let first = dropped.first {
-                handleDrop(first, onto: path, component: component)
-            }
-            return true
         }
     }
 
@@ -344,14 +260,6 @@ struct PayloadPane: View {
                 .font(.system(size: 10.5))
                 .foregroundStyle(isSelected ? HoneyBrand.start : HoneyPalette.textSecondary)
                 .frame(width: 54, alignment: .trailing)
-            Text(sizeLabel(facts))
-                .font(.system(size: 10.5, design: .monospaced))
-                .foregroundStyle(isSelected ? HoneyBrand.start : HoneyPalette.textSecondary)
-                .frame(width: 62, alignment: .trailing)
-            Text(modifiedLabel(facts))
-                .font(.system(size: 10.5))
-                .foregroundStyle(isSelected ? HoneyBrand.start : HoneyPalette.textSecondary)
-                .frame(width: 84, alignment: .trailing)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
@@ -429,7 +337,7 @@ struct PayloadPane: View {
                     Image(systemName: facts.exists
                           ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .font(.system(size: 11))
-                    Text(facts.exists ? "Present in Source" : "Missing from Source")
+                    Text(facts.exists ? "Source file present" : "Source file missing")
                         .font(.system(size: 11, weight: .semibold))
                 }
                 .foregroundStyle(facts.exists ? Color.green : Color.orange)
@@ -468,8 +376,10 @@ struct PayloadPane: View {
                                 modeSelection = item.sourceMode
                             }
                         } else if newValue != item.sourceMode {
-                            model.changePayloadItemMode(destination: item.destination,
-                                                        mode: newValue)
+                            if !model.changePayloadItemMode(destination: item.destination,
+                                                           mode: newValue) {
+                                modeSelection = item.sourceMode
+                            }
                         }
                     }
                 }
@@ -494,6 +404,11 @@ struct PayloadPane: View {
                         Divider().opacity(0.5)
                         permissionMatrix(for: item, facts: facts)
                             .padding(.vertical, 8)
+                        ZimFieldRow("Symbolic",
+                                    value: permissionsSymbolic(
+                                        current: currentMode(for: item, facts: facts),
+                                        isDirectory: facts.isDirectory),
+                                    mono: true, showsDivider: false, plain: true)
                     }
                     .padding(.horizontal, 2)
                 }
@@ -591,6 +506,11 @@ struct PayloadPane: View {
                             Divider().opacity(0.5)
                             permissionMatrix(folder: folder)
                                 .padding(.vertical, 8)
+                            ZimFieldRow("Symbolic",
+                                        value: permissionsSymbolic(
+                                            current: folderPermissionCurrent(folder: folder),
+                                            isDirectory: true),
+                                        mono: true, showsDivider: false, plain: true)
                         }
                         .padding(.horizontal, 2)
                     }
@@ -729,24 +649,49 @@ struct PayloadPane: View {
                                   facts: PkgEditorModel.PayloadSourceFacts) -> some View {
         let current = currentMode(for: item, facts: facts)
         return matrixBody(current: current) { newMode in
-            permissionsText = String(newMode, radix: 8)
+            permissionsText = String(newMode & 0o777, radix: 8)
             commitItemMetadata(item)
         }
     }
 
     @ViewBuilder
     private func permissionMatrix(folder: HoneyFolder) -> some View {
-        let current = (permissionsText.isEmpty ? nil : Int(permissionsText, radix: 8))
-            ?? folder.permissions.flatMap { Int($0, radix: 8) }
-            ?? 0o755
-        return matrixBody(current: current) { newMode in
-            permissionsText = String(newMode, radix: 8)
+        return matrixBody(current: folderPermissionCurrent(folder: folder)) { newMode in
+            permissionsText = String(newMode & 0o777, radix: 8)
             commitFolderMetadata(folder.destination)
         }
     }
 
+    /// The mode the folder matrix edits: typed permissions first,
+    /// then stored, then a plain-directory default.
+    private func folderPermissionCurrent(folder: HoneyFolder) -> Int {
+        let current = (permissionsText.isEmpty ? nil : Int(permissionsText, radix: 8))
+            ?? folder.permissions.flatMap { Int($0, radix: 8) }
+            ?? 0o755
+        return current & 0o777
+    }
+
+    /// Standard 10-character permissions rendering, e.g.
+    /// `-rwxr-xr-x` for files and `drwxr-xr-x` for folders.
+    private func permissionsSymbolic(current: Int, isDirectory: Bool) -> String {
+        let masked = current & 0o777
+        var result = isDirectory ? "d" : "-"
+        let triplets: [(Int, Character, Character, Character)] = [
+            ((masked >> 6) & 7, "r", "w", "x"),
+            ((masked >> 3) & 7, "r", "w", "x"),
+            (masked & 7, "r", "w", "x"),
+        ]
+        for (bits, read, write, exec) in triplets {
+            result.append(bits & 4 != 0 ? read : "-")
+            result.append(bits & 2 != 0 ? write : "-")
+            result.append(bits & 1 != 0 ? exec : "-")
+        }
+        return result
+    }
+
     private func matrixBody(current: Int,
                             onToggle: @escaping (Int) -> Void) -> some View {
+        let current = current & 0o777
         // Each row carries its own read/write/exec masks.
         let rows: [(String, Int, Int, Int, Int)] = [
             ("Owner", (current >> 6) & 7, 0o400, 0o200, 0o100),
@@ -865,13 +810,13 @@ struct PayloadPane: View {
     private func currentMode(for item: HoneyPayloadItem,
                              facts: PkgEditorModel.PayloadSourceFacts) -> Int {
         if !permissionsText.isEmpty, let text = Int(permissionsText, radix: 8) {
-            return text
+            return text & 0o777
         }
         if let stored = item.permissions.flatMap({ Int($0, radix: 8) }) {
-            return stored
+            return stored & 0o777
         }
         if let live = facts.posixPermissions {
-            return live
+            return live & 0o777
         }
         return 0o644
     }
@@ -914,18 +859,6 @@ struct PayloadPane: View {
         if facts.isDirectory { return "Folder" }
         if facts.isSymlink { return "Symlink" }
         return "File"
-    }
-
-    private func sizeLabel(_ facts: PkgEditorModel.PayloadSourceFacts) -> String {
-        guard !facts.isDirectory, !facts.isSymlink, let size = facts.size else {
-            return "—"
-        }
-        return GeneralPane.formatBytes(size)
-    }
-
-    private func modifiedLabel(_ facts: PkgEditorModel.PayloadSourceFacts) -> String {
-        guard let date = facts.modifiedAt else { return "—" }
-        return Self.rowDateFormatter.string(from: date)
     }
 
     private func identitySubtitle(_ item: HoneyPayloadItem,
@@ -1093,4 +1026,104 @@ func emptyFolderPaths(in nodes: [PayloadTreeNode]) -> Set<String> {
         }
     }
     return paths
+}
+
+/// One folder row in the destination tree. Owns its drop-target
+/// state so a drag hovering over the row can draw a hollow diamond
+/// and a line from the icon column across the row, showing where
+/// the dropped item or folder will land.
+struct FolderDropRow: View {
+    let path: String
+    let kind: PayloadFolderKind
+    let isEmpty: Bool
+    let hasChildren: Bool
+    let depth: Int
+    let rowIndex: Int
+    let component: HoneyComponent
+    let model: PkgEditorModel
+    let isExpanded: Bool
+    let onToggleExpand: () -> Void
+    let onSelect: () -> Void
+    let onDrop: (String) -> Void
+
+    @State private var isTargeted = false
+
+    var body: some View {
+        // Standard locations with nothing placed in them yet are
+        // greyed out; anything beneath makes the folder render
+        // normally.
+        let dimmed = kind == .template && isEmpty
+        let isSelected = model.payloadSelection == path
+        let hue = Color.blue
+
+        HStack(spacing: 7) {
+            if hasChildren {
+                Button(action: onToggleExpand) {
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(HoneyPalette.textSecondary)
+                        .frame(width: 14, height: 14)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Color.clear.frame(width: 14, height: 14)
+            }
+            Image(systemName: "folder")
+                .font(.system(size: 11))
+                .foregroundStyle(dimmed ? HoneyPalette.textSecondary : Color.blue)
+            Text(String(path.split(separator: "/").last ?? ""))
+                .font(.callout.weight(isSelected ? .semibold : .regular))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .foregroundStyle(dimmed ? HoneyPalette.textSecondary : .primary)
+            Spacer(minLength: 12)
+            Text("Folder")
+                .font(.system(size: 10.5))
+                .foregroundStyle(isSelected ? HoneyBrand.start : HoneyPalette.textSecondary)
+                .frame(width: 54, alignment: .trailing)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .padding(.leading, CGFloat(depth) * 14)
+        .background(
+            isSelected
+                ? AnyShapeStyle(hue.opacity(0.18))
+                : AnyShapeStyle(rowIndex.isMultiple(of: 2)
+                    ? Color.clear
+                    : HoneyBrand.start.opacity(0.045)),
+            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+        )
+        .overlay {
+            if isSelected {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(hue.opacity(0.5), lineWidth: 1)
+            }
+            if isTargeted {
+                // Diamond + line marking the drop landing spot,
+                // aligned with the icon column.
+                HStack(spacing: 4) {
+                    Rectangle()
+                        .rotation(.degrees(45))
+                        .stroke(HoneyBrand.start, lineWidth: 1.5)
+                        .frame(width: 10, height: 10)
+                    Rectangle()
+                        .fill(HoneyBrand.start)
+                        .frame(height: 1)
+                        .frame(maxWidth: .infinity)
+                }
+                .padding(.leading, CGFloat(depth) * 14)
+                .padding(.horizontal, 8)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { onSelect() }
+        .draggable(path)
+        .dropDestination(for: String.self, action: { dropped, _ in
+            if let first = dropped.first {
+                onDrop(first)
+            }
+            return true
+        }, isTargeted: { isTargeted = $0 })
+    }
 }

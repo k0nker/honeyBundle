@@ -465,6 +465,9 @@ final class PkgEditorModel {
                     isDirectory: true)
                 try? FileManager.default.createDirectory(
                     at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                if FileManager.default.fileExists(atPath: target.path) {
+                    try? FileManager.default.removeItem(at: target)
+                }
                 try? FileManager.default.copyItem(at: source, to: target)
                 storedPath = "Components/\(component.name)/Payload\(HoneyStager.strippedDestination(itemDestination))"
             }
@@ -729,6 +732,9 @@ final class PkgEditorModel {
                 "Components/\(component.name)/Payload\(HoneyStager.strippedDestination(destination))")
             try? FileManager.default.createDirectory(
                 at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: target.path) {
+                try? FileManager.default.removeItem(at: target)
+            }
             try? FileManager.default.copyItem(at: fileURL, to: target)
             storedPath = "Components/\(component.name)/Payload\(HoneyStager.strippedDestination(destination))"
         }
@@ -756,8 +762,11 @@ final class PkgEditorModel {
 
     /// Resolves an item's stored source and reads its attributes.
     func payloadSourceFacts(for item: HoneyPayloadItem) -> PayloadSourceFacts {
+        // Standardize so relative `..` paths resolve before Finder
+        // reveal and attribute reads.
         let resolved = PathModeResolver.resolve(mode: item.sourceMode,
                                                 path: item.path, projectURL: url)
+            .standardized
         var facts = PayloadSourceFacts(resolvedURL: resolved,
                                        exists: false, isDirectory: false,
                                        isSymlink: false, size: nil,
@@ -828,8 +837,12 @@ final class PkgEditorModel {
 
     /// Switches one payload item's source mode from the inspector:
     /// re-picks the file, then stores it under the new mode.
-    func changePayloadItemMode(destination: String, mode: SourceMode) {
-        guard scopedProjectComponent != nil else { return }
+    /// Switches one payload item's source mode from the inspector:
+    /// re-picks the file, then stores it under the new mode.
+    /// Returns false when the panel is cancelled.
+    @discardableResult
+    func changePayloadItemMode(destination: String, mode: SourceMode) -> Bool {
+        guard scopedProjectComponent != nil else { return false }
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
@@ -837,8 +850,9 @@ final class PkgEditorModel {
         panel.resolvesAliases = false
         panel.treatsFilePackagesAsDirectories = true
         panel.message = "Choose the file for \(destination) as \(mode.rawValue)."
-        guard panel.runModal() == .OK, let source = panel.url else { return }
+        guard panel.runModal() == .OK, let source = panel.url else { return false }
         relocateProjectPayloadItem(destination: destination, from: source, mode: mode)
+        return true
     }
 
     /// Confirmation dialog for a "Make Bundled" action: copy the
@@ -874,6 +888,9 @@ final class PkgEditorModel {
         do {
             try FileManager.default.createDirectory(
                 at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: target.path) {
+                try FileManager.default.removeItem(at: target)
+            }
             try FileManager.default.copyItem(at: source, to: target)
         } catch { return false }
         updateSchema { schema in
@@ -904,6 +921,9 @@ final class PkgEditorModel {
         do {
             try FileManager.default.createDirectory(
                 at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: target.path) {
+                try FileManager.default.removeItem(at: target)
+            }
             try FileManager.default.copyItem(at: source, to: target)
         } catch { return false }
         updateSchema { schema in
@@ -934,6 +954,9 @@ final class PkgEditorModel {
         do {
             try FileManager.default.createDirectory(
                 at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: target.path) {
+                try FileManager.default.removeItem(at: target)
+            }
             try FileManager.default.copyItem(at: source, to: target)
         } catch { return false }
         updateSchema { schema in
@@ -1285,7 +1308,7 @@ final class PkgEditorModel {
 
     /// Reveals a file in Finder.
     func revealInFinder(fileURL: URL) {
-        NSWorkspace.shared.activateFileViewerSelecting([fileURL])
+        NSWorkspace.shared.activateFileViewerSelecting([fileURL.standardized])
     }
 
     /// Reveals the expansion directory in Finder (explore mode).

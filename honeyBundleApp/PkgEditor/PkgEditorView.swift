@@ -86,6 +86,7 @@ struct PkgEditorView: View {
             }
             .buttonStyle(ZimPrimaryPillStyle())
             .disabled(!model.isDirty)
+            .opacity(model.isDirty ? 1 : 0.45)
         }
     }
 
