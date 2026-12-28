@@ -17,6 +17,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- The `.honeypkg` package builder (WP1–WP6): an ordered-tree schema model with flat vs distribution project kinds locked at type-first creation, project clone/create, editor panes for payload, scripts, general, distribution, requirements, build, and signing, and a build pipeline that stages payload and scripts into a temp workspace before invoking `pkgbuild`/`productbuild` with an activity log
+- A read-only `PkgViewer` for `.pkg` files split from the `PkgEditor`, which is now `.honeypkg`-only; opening a `.honeypkg` project (create, open, or double-click) lands in the builder window
+- A Finder-style payload destination tree: template folders (the `/Library` hierarchy, `/Applications`, `/Users/Shared`) shown greyed when empty, user-defined empty stage-path folders, selection-aware add (files and folders drop into the folder you have selected), and drag-and-drop placement with a diamond-and-line drop indicator
+- A payload inspector with editable ownership (preset dropdowns with a Custom… free-text option), a live permission matrix plus a read-only symbolic permissions line (`--dx-r-w-`), and a "Do not modify" flag that leaves an existing destination folder's permissions and ownership untouched at build time
+- Staged bundle conversions: making a payload file, script, or helper bundled marks the project dirty and stages the copy, with nothing touching disk until SAVE — then the file is copied into the `.honeypkg` and the mode locks to bundled
+- Script builder role pills for `preinstall`, `postinstall`, and other files (helpers), showing each script's location, source mode, and stored path with an Absolute/Relative/Bundle picker and a confirmation dialog for bundling; helper files are chmod +x on their staged copies at build time
+- SAVE / Save As for `.honeypkg` projects: dirty tracking with a disabled SAVE button and status bar, `File → Save` (⌘S) and `Save As…` (copies the project to a picked folder and retargets the window), and a Save-time reconcile that moves bundled copies to their schema destination and prunes copies no longer referenced
+- Signing and notarization: `security find-identity -v -p codesigning` identity picker with secure-timestamp toggle, a notary profile field validated with `xcrun notarytool history --keychain-profile <name>` (the same profile-by-name model as `build_and_notarize.sh`, with an inline guide for creating a profile by Apple ID or API key), staple state, and a receipts refresh with DMG signing order
+- A `hPkg` glyph for `.honeypkg` files in the recent items view
+
+### Changed
+- Script roles are modern-only: `prerepair`/`postrepair` became `preflight`/`postflight`, then both were dropped — modern pkgs have `preinstall` and `postinstall` only, plus other files
+- The payload tree no longer shows SIZE, MODIFIED, Mode/Owner, or Source columns (those live in the file details card), giving the Destination Hierarchy column the space
+- The top `Add Folder…` button is now `Stage Path Folder…`, since that is what it stages; the flat-package editor hides the Distribution & UI pane entirely (it only exists for distribution projects)
+- The notary profile picker (backed by the defunct `list-keychain-profiles` subcommand) is a name field with Validate; `store-credentials` uses `--password`/`--team-id` for Xcode 27.3
+- The Build and Bundle button reads "Build and Bundle .DMG" for the signed `.dmg` it produces
+
+### Fixed
+- The `Stage Path Folder…` popup's name field was created with a zero frame and rendered as an invisible sliver; it now has a usable 420×24 field
+- Permission checkboxes could only be toggled from the bottom-left pixel when off; squares now take taps anywhere
+- Clicking Bundle on a relative file did nothing, and bundled copies left behind when a file was moved or removed: bundle copies now overwrite cleanly, moves keep the schema's bundled path in lockstep, and Save reconciles the bundle against the schema
+- `Reveal in Finder` missed external (absolute/relative) files because the resolved `..` path was passed unstandardized
+- `.honeypkg` projects reported "not supported" on double-click instead of opening the builder
+- DMG signing order and a missing output placeholder in the build pipeline
+
 ## [1.1.6-beta.01] - 2026-12-27
 
 ### Added

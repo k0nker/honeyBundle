@@ -342,7 +342,7 @@ struct BuildPane: View {
                     .disabled(!model.isEditable || model.isBuilding)
 
                     Button { model.startBuildAndBundle() } label: {
-                        Label("Build and Bundle", systemImage: "shippingbox")
+                        Label("Build and Bundle .DMG", systemImage: "shippingbox")
                     }
                     .buttonStyle(ZimPrimaryPillStyle())
                     .disabled(!model.isEditable || model.isBuilding)
