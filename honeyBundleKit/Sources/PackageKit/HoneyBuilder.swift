@@ -653,8 +653,15 @@ public enum HoneyStager {
                     let source = PathModeResolver.resolve(
                         mode: script.sourceMode, path: script.path,
                         projectURL: projectURL)
-                    let target = scriptsStage.appendingPathComponent(script.role.rawValue)
+                    // Lifecycle scripts are named by role; helpers all share
+                    // the `.helper` role, so keep each helper's file name.
+                    let targetName = script.role == .helper
+                        ? URL(fileURLWithPath: script.path).lastPathComponent
+                        : script.role.rawValue
+                    let target = scriptsStage.appendingPathComponent(targetName)
                     try FileManager.default.copyItem(at: source, to: target)
+                    // chmod +x on the staged copy only; the source file is
+                    // never touched, so helpers need no executability check.
                     try FileManager.default.setAttributes(
                         [.posixPermissions: 0o755],
                         ofItemAtPath: target.path)

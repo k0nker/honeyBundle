@@ -16,6 +16,7 @@ struct ScriptsPane: View {
     private static let otherTabID = "__other__"
 
     @State private var helperSelection: String?
+    @State private var scriptModeSelection: SourceMode?
 
     private var scripts: [String] { model.scriptNames }
 
@@ -129,12 +130,27 @@ struct ScriptsPane: View {
                         ZimFieldRow("Location",
                                     value: model.projectScriptURL(role)?.path ?? "—",
                                     mono: true, plain: true)
-                        ZimFieldRow("Source Mode", value: script.sourceMode.rawValue,
-                                    mono: true, plain: true)
                         ZimFieldRow("Stored Path", value: script.path, mono: true,
                                     showsDivider: false, plain: true)
                     }
                     .padding(.horizontal, 2)
+                    Picker("Source Mode", selection: $scriptModeSelection) {
+                        Text("Absolute").tag(SourceMode.absolute)
+                        Text("Relative").tag(SourceMode.relative)
+                        Text("Bundle").tag(SourceMode.bundled)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.vertical, 7)
+                    .onChange(of: scriptModeSelection) { _, newValue in
+                        guard let newValue, newValue != script.sourceMode else { return }
+                        if newValue == .bundled {
+                            if !model.makeScriptBundled(role) {
+                                scriptModeSelection = script.sourceMode
+                            }
+                        } else if !model.changeScriptMode(role, to: newValue) {
+                            scriptModeSelection = script.sourceMode
+                        }
+                    }
                     if check?.isBroken == true {
                         HStack(spacing: 6) {
                             Image(systemName: "exclamationmark.triangle.fill")
@@ -146,20 +162,6 @@ struct ScriptsPane: View {
                         .padding(.vertical, 7)
                     }
                     HStack(spacing: 10) {
-                        if script.sourceMode != .bundled {
-                            Button("Make Bundled…") {
-                                model.makeScriptBundled(role)
-                            }
-                            .buttonStyle(.plain)
-                            .font(.callout.weight(.medium))
-                            .foregroundStyle(HoneyBrand.start)
-                        }
-                        Button("Relocate…") {
-                            model.pickScriptSource(role)
-                        }
-                        .buttonStyle(.plain)
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(HoneyBrand.start)
                         Button("Remove") {
                             model.removeProjectScript(role)
                         }
@@ -186,6 +188,9 @@ struct ScriptsPane: View {
                     .padding(.vertical, 8)
                 }
             }
+        }
+        .task(id: selectedTabID) {
+            scriptModeSelection = model.scriptEntry(for: role)?.sourceMode
         }
     }
 
@@ -250,12 +255,11 @@ struct ScriptsPane: View {
                           systemImage: "text.alignleft",
                           color: HoneyPalette.textSecondary)
         } else if !otherScripts.isEmpty {
-            let missing = otherScripts.filter { !isExecutable($0) }.count
-            ZimStatusPill(text: missing == 0
-                          ? "\(otherScripts.count) helper files • all executable"
-                          : "\(missing) helper file\(missing == 1 ? "" : "s") not executable",
-                          systemImage: missing == 0 ? "checkmark.seal" : "exclamationmark.triangle",
-                          color: missing == 0 ? HoneyPalette.textSecondary : .orange)
+            // Helpers are chmod +x on their staged copy at build time, so
+            // no executability check is needed in the editor.
+            ZimStatusPill(text: "\(otherScripts.count) helper file\(otherScripts.count == 1 ? "" : "s")",
+                          systemImage: "folder",
+                          color: HoneyPalette.textSecondary)
         }
     }
 
@@ -423,26 +427,18 @@ struct ScriptsPane: View {
 
     private func helperRow(_ name: String) -> some View {
         let isSelected = name == helperSelection
-        let executable = isExecutable(name)
         return Button {
             helperSelection = name
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: isTextFile(name) ? "doc.plaintext" : "terminal")
                     .font(.system(size: 12))
-                    .foregroundStyle(executable || !isTextFile(name)
-                                     ? HoneyPalette.textSecondary
-                                     : .orange)
+                    .foregroundStyle(HoneyPalette.textSecondary)
                 Text(name)
                     .font(.system(size: 11.5, design: .monospaced))
                     .foregroundStyle(HoneyPalette.textPrimary)
                     .lineLimit(1)
                 Spacer()
-                if !executable && isTextFile(name) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.orange)
-                }
                 if let size = model.helperSize(name) {
                     Text(GeneralPane.formatBytes(size))
                         .font(.system(size: 10.5, design: .monospaced))
@@ -584,12 +580,6 @@ struct ScriptsPane: View {
     }
 
     // MARK: File inspection
-
-    private func isExecutable(_ name: String) -> Bool {
-        guard let url = model.helperURL(name),
-              let values = try? url.resourceValues(forKeys: [.isExecutableKey]) else { return false }
-        return values.isExecutable == true
-    }
 
     private func isTextFile(_ name: String) -> Bool {
         model.helperText(name) != nil

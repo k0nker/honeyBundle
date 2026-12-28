@@ -435,6 +435,57 @@ struct HoneyStagerTests {
         )[.posixPermissions] as? NSNumber
         #expect(untouched?.intValue == 0o755) // creation default, "700" not applied
     }
+
+    @Test("helpers stage under their own file names, chmod +x on staged copies")
+    func stagedHelpersDistinctAndExecutable() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("honeystage-\(UUID().uuidString)", isDirectory: true)
+        let artifacts = root.appendingPathComponent("artifacts", isDirectory: true)
+        let project = root.appendingPathComponent("Example.honeypkg", isDirectory: true)
+        try FileManager.default.createDirectory(at: artifacts,
+                                                withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: project,
+                                                withIntermediateDirectories: true)
+        let helperA = artifacts.appendingPathComponent("helper-a")
+        let helperB = artifacts.appendingPathComponent("helper-b")
+        try "echo a".write(to: helperA, atomically: true, encoding: .utf8)
+        try "echo b".write(to: helperB, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644],
+                                              ofItemAtPath: helperA.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644],
+                                              ofItemAtPath: helperB.path)
+
+        var schema = try HoneySchema.newProject(
+            name: "Example", identifier: "com.example.app",
+            version: "1.0", kind: .flat)
+        schema.appendComponent(HoneyComponent(
+            name: "Example", identifier: "com.example.app", version: "1.0"))
+        schema.appendScript(toComponent: "Example", HoneyScriptItem(
+            role: .helper, sourceMode: .relative, path: "../artifacts/helper-a"))
+        schema.appendScript(toComponent: "Example", HoneyScriptItem(
+            role: .helper, sourceMode: .relative, path: "../artifacts/helper-b"))
+
+        let stageRoot = root.appendingPathComponent("stage", isDirectory: true)
+        let staged = try HoneyStager.stage(
+            schema: schema, projectURL: project, into: stageRoot,
+            runner: MockProcessRunner())
+
+        let component = try #require(staged["Example"])
+        let scriptsURL = try #require(component.scriptsURL)
+        for name in ["helper-a", "helper-b"] {
+            let stagedHelper = scriptsURL.appendingPathComponent(name)
+            #expect(FileManager.default.fileExists(atPath: stagedHelper.path))
+            let mode = try FileManager.default.attributesOfItem(
+                atPath: stagedHelper.path)[.posixPermissions] as? NSNumber
+            #expect(mode?.intValue == 0o755)
+        }
+        // Sources untouched, staged copies got the executable bits.
+        for source in [helperA, helperB] {
+            let mode = try FileManager.default.attributesOfItem(
+                atPath: source.path)[.posixPermissions] as? NSNumber
+            #expect(mode?.intValue == 0o644)
+        }
+    }
 }
 
 @Suite("HoneyProjectExporter — Share as .zip (WP4)")

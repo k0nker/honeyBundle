@@ -405,6 +405,9 @@ final class PkgEditorModel {
                 "Components/\(component.name)/Scripts/\(role.rawValue)")
             try? FileManager.default.createDirectory(
                 at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: target.path) {
+                try? FileManager.default.removeItem(at: target)
+            }
             try? FileManager.default.copyItem(at: source, to: target)
             storedPath = "Components/\(component.name)/Scripts/\(role.rawValue)"
         }
@@ -429,6 +432,9 @@ final class PkgEditorModel {
                 "Components/\(component.name)/Scripts/\(role.rawValue)")
             try? FileManager.default.createDirectory(
                 at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: target.path) {
+                try? FileManager.default.removeItem(at: target)
+            }
             try? FileManager.default.copyItem(at: source, to: target)
             storedPath = "Components/\(component.name)/Scripts/\(role.rawValue)"
         }
@@ -658,8 +664,9 @@ final class PkgEditorModel {
         alert.informativeText =
             "Create an empty install path under \(parentDestination). "
             + "The folder will be made at build time, ready for files to be added later."
-        let field = NSTextField()
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 420, height: 24))
         field.placeholderString = "Folder name"
+        field.isEditable = true
         alert.accessoryView = field
         alert.addButton(withTitle: "Create")
         alert.addButton(withTitle: "Cancel")
@@ -929,6 +936,36 @@ final class PkgEditorModel {
         updateSchema { schema in
             schema.updateScript(toComponent: component.name, role: role,
                                 mode: .bundled, path: storedPath)
+        }
+        return true
+    }
+
+    /// Re-stores a lifecycle script under a new absolute/relative mode,
+    /// keeping the same source file — no re-pick needed. Bundled is
+    /// handled by `makeScriptBundled`. Returns false when the relative
+    /// path cannot be computed.
+    @discardableResult
+    func changeScriptMode(_ role: ScriptRole, to mode: SourceMode) -> Bool {
+        guard mode != .bundled,
+              let component = scopedProjectComponent,
+              let script = component.scripts.first(where: { $0.role == role }),
+              script.sourceMode != mode else { return true }
+        let resolved = PathModeResolver.resolve(mode: script.sourceMode,
+                                                path: script.path,
+                                                projectURL: url)
+        let newPath: String
+        switch mode {
+        case .absolute:
+            newPath = resolved.path
+        case .relative:
+            newPath = PathModeResolver.relativePath(from: resolved,
+                                                     relativeTo: url)
+        case .bundled:
+            return false
+        }
+        updateSchema { schema in
+            schema.updateScript(toComponent: component.name, role: role,
+                                mode: mode, path: newPath)
         }
         return true
     }
