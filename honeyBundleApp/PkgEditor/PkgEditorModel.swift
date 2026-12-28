@@ -137,6 +137,84 @@ final class PkgEditorModel {
     /// `save()` rather than written immediately.
     private var pendingDistributionText: String?
 
+    /// A bundle conversion chosen but not yet committed. The schema
+    /// already shows `.bundled`, but no file has been copied and
+    /// schema.json is untouched until `save()` performs the copies —
+    /// switching away from a pending bundle is still free, and only
+    /// a saved bundle locks the item to bundled.
+    struct PendingBundle {
+        enum Target: Equatable {
+            case payloadItem(destination: String)
+            case script(role: ScriptRole)
+            case helper(name: String)
+        }
+        let target: Target
+        let source: URL
+        let bundledPath: String
+    }
+    private(set) var pendingBundles: [PendingBundle] = []
+
+    func isPendingBundle(payloadDestination: String) -> Bool {
+        pendingBundles.contains {
+            $0.target == .payloadItem(destination: payloadDestination)
+        }
+    }
+
+    func isPendingBundle(scriptRole: ScriptRole) -> Bool {
+        pendingBundles.contains { $0.target == .script(role: scriptRole) }
+    }
+
+    func isPendingBundle(helperName: String) -> Bool {
+        pendingBundles.contains { $0.target == .helper(name: helperName) }
+    }
+
+    func pendingSource(payloadDestination: String) -> URL? {
+        pendingBundles.first {
+            $0.target == .payloadItem(destination: payloadDestination)
+        }?.source
+    }
+
+    func pendingSource(scriptRole: ScriptRole) -> URL? {
+        pendingBundles.first {
+            $0.target == .script(role: scriptRole)
+        }?.source
+    }
+
+    func pendingSource(helperName: String) -> URL? {
+        pendingBundles.first {
+            $0.target == .helper(name: helperName)
+        }?.source
+    }
+
+    private func recordPendingBundle(_ bundle: PendingBundle) {
+        pendingBundles.removeAll { $0.target == bundle.target }
+        pendingBundles.append(bundle)
+    }
+
+    private func clearPendingBundle(_ target: PendingBundle.Target) {
+        pendingBundles.removeAll { $0.target == target }
+    }
+
+    /// Performs every staged bundle copy (remove-then-copy, so a
+    /// retry is idempotent), then clears the registry. False on the
+    /// first failed copy, leaving the registry intact.
+    private func performPendingBundles() -> Bool {
+        for bundle in pendingBundles {
+            let target = url.appendingPathComponent(bundle.bundledPath)
+            do {
+                try FileManager.default.createDirectory(
+                    at: target.deletingLastPathComponent(),
+                    withIntermediateDirectories: true)
+                if FileManager.default.fileExists(atPath: target.path) {
+                    try FileManager.default.removeItem(at: target)
+                }
+                try FileManager.default.copyItem(at: bundle.source, to: target)
+            } catch { return false }
+        }
+        pendingBundles.removeAll()
+        return true
+    }
+
     /// Facts the General & Metadata pane gathers beyond the parsed
     /// document (quarantine provenance, staple state, receipts, deep
     /// scan). Loaded once per document, lazily, on pane appear.
@@ -192,6 +270,7 @@ final class PkgEditorModel {
         scriptSelection = nil
         isDirty = false
         pendingDistributionText = nil
+        pendingBundles.removeAll()
 
         do {
             let data = try Data(contentsOf: url.appendingPathComponent("schema.json"))
@@ -309,6 +388,9 @@ final class PkgEditorModel {
     @discardableResult
     func save() -> Bool {
         guard let schema else { return false }
+        // Staged bundle copies land first, so a saved bundle is on
+        // disk before the schema that refers to it is written.
+        if !pendingBundles.isEmpty, !performPendingBundles() { return false }
         do {
             try schema.data().write(to: url.appendingPathComponent("schema.json"),
                                     options: .atomic)
@@ -363,20 +445,43 @@ final class PkgEditorModel {
     }
 
     /// Missing-link checks for the scoped component's payload items and
-    /// scripts (add-time / open-time detector, §4.3).
+    /// scripts (add-time / open-time detector, §4.3). A pending bundle
+    /// still lives at its original source, so the check points there.
     var projectLinkChecks: [LinkCheck] {
         guard let component = scopedProjectComponent else { return [] }
-        let entries: [(mode: SourceMode, path: String)] =
-            component.payloadItems.map { (mode: $0.sourceMode, path: $0.path) }
-            + component.scripts.map { (mode: $0.sourceMode, path: $0.path) }
-        return PathModeResolver.checkAll(entries, projectURL: url)
+        var checks: [LinkCheck] = []
+        for item in component.payloadItems {
+            if let pending = pendingSource(payloadDestination: item.destination) {
+                checks.append(LinkCheck(mode: item.sourceMode, path: item.path,
+                                        resolvedURL: pending.standardizedFileURL,
+                                        exists: FileManager.default
+                                            .fileExists(atPath: pending.path)))
+            } else {
+                checks.append(PathModeResolver.check(mode: item.sourceMode,
+                                                     path: item.path, projectURL: url))
+            }
+        }
+        for script in component.scripts {
+            if let pending = pendingSource(scriptRole: script.role) {
+                checks.append(LinkCheck(mode: script.sourceMode, path: script.path,
+                                        resolvedURL: pending.standardizedFileURL,
+                                        exists: FileManager.default
+                                            .fileExists(atPath: pending.path)))
+            } else {
+                checks.append(PathModeResolver.check(mode: script.sourceMode,
+                                                     path: script.path, projectURL: url))
+            }
+        }
+        return checks
     }
 
     /// The script file a role points at, resolved through its stored
-    /// source mode (absolute, relative, or bundled).
+    /// source mode (absolute, relative, or bundled). A pending bundle
+    /// still lives at its original source until Save copies it.
     func projectScriptURL(_ role: ScriptRole) -> URL? {
         guard let script = scopedProjectComponent?.scripts.first(where: { $0.role == role })
         else { return nil }
+        if let pending = pendingSource(scriptRole: role) { return pending }
         return PathModeResolver.resolve(mode: script.sourceMode, path: script.path,
                                         projectURL: url)
     }
@@ -387,8 +492,8 @@ final class PkgEditorModel {
         return try? String(contentsOf: fileURL, encoding: .utf8)
     }
 
-    /// Registers a picked script file for a role. Bundle mode copies
-    /// the file into `Components/<name>/Scripts/<role>`; relative
+    /// Registers a picked script file for a role. Bundle mode stores
+    /// the bundled path and stages the copy for `save()`; relative
     /// stores a path against the bundle root; absolute stores as-is.
     /// The staged copy gets `chmod +x` at build time.
     func addProjectScript(_ role: ScriptRole, from source: URL, mode: SourceMode) {
@@ -401,26 +506,24 @@ final class PkgEditorModel {
         case .relative:
             storedPath = PathModeResolver.relativePath(from: source, relativeTo: url)
         case .bundled:
-            let target = url.appendingPathComponent(
-                "Components/\(component.name)/Scripts/\(role.rawValue)")
-            try? FileManager.default.createDirectory(
-                at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if FileManager.default.fileExists(atPath: target.path) {
-                try? FileManager.default.removeItem(at: target)
-            }
-            try? FileManager.default.copyItem(at: source, to: target)
             storedPath = "Components/\(component.name)/Scripts/\(role.rawValue)"
         }
         updateSchema { schema in
             schema.appendScript(toComponent: component.name,
                                 HoneyScriptItem(role: role, sourceMode: mode, path: storedPath))
         }
+        if mode == .bundled {
+            recordPendingBundle(PendingBundle(
+                target: .script(role: role), source: source, bundledPath: storedPath))
+        }
     }
 
     /// Re-points one script at a picked file, preserving its role.
+    /// A re-pick supersedes any staged bundle for the role.
     func relocateProjectScript(_ role: ScriptRole, from source: URL, mode: SourceMode) {
         guard let component = scopedProjectComponent,
               component.scripts.contains(where: { $0.role == role }) else { return }
+        clearPendingBundle(.script(role: role))
         let storedPath: String
         switch mode {
         case .absolute:
@@ -428,19 +531,15 @@ final class PkgEditorModel {
         case .relative:
             storedPath = PathModeResolver.relativePath(from: source, relativeTo: url)
         case .bundled:
-            let target = url.appendingPathComponent(
-                "Components/\(component.name)/Scripts/\(role.rawValue)")
-            try? FileManager.default.createDirectory(
-                at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if FileManager.default.fileExists(atPath: target.path) {
-                try? FileManager.default.removeItem(at: target)
-            }
-            try? FileManager.default.copyItem(at: source, to: target)
             storedPath = "Components/\(component.name)/Scripts/\(role.rawValue)"
         }
         updateSchema { schema in
             schema.updateScript(toComponent: component.name, role: role,
                                 mode: mode, path: storedPath)
+        }
+        if mode == .bundled {
+            recordPendingBundle(PendingBundle(
+                target: .script(role: role), source: source, bundledPath: storedPath))
         }
     }
 
@@ -466,15 +565,8 @@ final class PkgEditorModel {
             case .relative:
                 storedPath = PathModeResolver.relativePath(from: source, relativeTo: url)
             case .bundled:
-                let target = url.appendingPathComponent(
-                    "Components/\(component.name)/Payload\(HoneyStager.strippedDestination(itemDestination))",
-                    isDirectory: true)
-                try? FileManager.default.createDirectory(
-                    at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-                if FileManager.default.fileExists(atPath: target.path) {
-                    try? FileManager.default.removeItem(at: target)
-                }
-                try? FileManager.default.copyItem(at: source, to: target)
+                // Copy is staged for save(); the stored path is
+                // computed now, the file lands on Save.
                 storedPath = "Components/\(component.name)/Payload\(HoneyStager.strippedDestination(itemDestination))"
             }
             updateSchema { schema in
@@ -488,11 +580,17 @@ final class PkgEditorModel {
                                                 String($0.intValue, radix: 8)
                                             }))
             }
+            if mode == .bundled {
+                recordPendingBundle(PendingBundle(
+                    target: .payloadItem(destination: itemDestination),
+                    source: source, bundledPath: storedPath))
+            }
         }
     }
 
     func removeProjectScript(_ role: ScriptRole) {
         guard let component = scopedProjectComponent else { return }
+        clearPendingBundle(.script(role: role))
         updateSchema { $0.removeScript(toComponent: component.name, role: role) }
     }
 
@@ -585,8 +683,8 @@ final class PkgEditorModel {
     }
 
     /// Registers a picked helper file under the `.helper` role,
-    /// keeping its file name. Bundle mode copies it into
-    /// `Components/<name>/Scripts/<file name>`.
+    /// keeping its file name. Bundle mode stores the bundled path
+    /// and stages the copy for `save()`.
     func addProjectHelper(from source: URL, mode: SourceMode) {
         guard let component = scopedProjectComponent else { return }
         let storedPath: String
@@ -596,11 +694,6 @@ final class PkgEditorModel {
         case .relative:
             storedPath = PathModeResolver.relativePath(from: source, relativeTo: url)
         case .bundled:
-            let target = url.appendingPathComponent(
-                "Components/\(component.name)/Scripts/\(source.lastPathComponent)")
-            try? FileManager.default.createDirectory(
-                at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? FileManager.default.copyItem(at: source, to: target)
             storedPath = "Components/\(component.name)/Scripts/\(source.lastPathComponent)"
         }
         updateSchema { schema in
@@ -608,12 +701,18 @@ final class PkgEditorModel {
                                 HoneyScriptItem(role: .helper, sourceMode: mode,
                                                 path: storedPath))
         }
+        if mode == .bundled {
+            recordPendingBundle(PendingBundle(
+                target: .helper(name: source.lastPathComponent),
+                source: source, bundledPath: storedPath))
+        }
     }
 
     /// Removes one helper entry, matched by its stored path.
     func removeProjectHelper(named name: String) {
         guard let entry = helperEntry(named: name),
               let component = scopedProjectComponent else { return }
+        clearPendingBundle(.helper(name: name))
         updateSchema { $0.removeScript(toComponent: component.name, path: entry.path) }
     }
 
@@ -630,8 +729,10 @@ final class PkgEditorModel {
     }
 
     /// A helper file's URL, resolved through its stored source mode.
+    /// A pending bundle still lives at its original source until Save.
     func helperURL(_ name: String) -> URL? {
         guard let entry = helperEntry(named: name) else { return nil }
+        if let pending = pendingSource(helperName: name) { return pending }
         return PathModeResolver.resolve(mode: entry.sourceMode, path: entry.path,
                                         projectURL: url)
     }
@@ -651,6 +752,7 @@ final class PkgEditorModel {
 
     func removeProjectPayloadItem(destination: String) {
         guard let component = scopedProjectComponent else { return }
+        clearPendingBundle(.payloadItem(destination: destination))
         updateSchema { $0.removePayloadItem(toComponent: component.name,
                                             destination: destination) }
     }
@@ -693,6 +795,15 @@ final class PkgEditorModel {
     func movePayloadItem(destination: String, to newDestination: String) {
         guard let component = scopedProjectComponent,
               destination != newDestination else { return }
+        // Re-key a staged bundle for the item under its new
+        // destination, recomputing the bundled path.
+        if let pending = pendingSource(payloadDestination: destination) {
+            clearPendingBundle(.payloadItem(destination: destination))
+            recordPendingBundle(PendingBundle(
+                target: .payloadItem(destination: newDestination),
+                source: pending,
+                bundledPath: "Components/\(component.name)/Payload\(HoneyStager.strippedDestination(newDestination))"))
+        }
         updateSchema { $0.movePayloadItem(toComponent: component.name,
                                          from: destination, to: newDestination) }
         payloadSelection = newDestination
@@ -703,6 +814,21 @@ final class PkgEditorModel {
     func moveFolder(destination: String, to newDestination: String) {
         guard let component = scopedProjectComponent,
               destination != newDestination else { return }
+        // Re-key staged bundles for every payload item beneath
+        // the folder under its new destination.
+        let prefix = destination.hasSuffix("/") ? destination : destination + "/"
+        for bundle in pendingBundles {
+            guard case .payloadItem(let oldDestination) = bundle.target,
+                  oldDestination.hasPrefix(prefix) else { continue }
+            let newItemDestination = newDestination.hasSuffix("/")
+                ? newDestination + String(oldDestination.dropFirst(prefix.count))
+                : newDestination + "/" + String(oldDestination.dropFirst(prefix.count))
+            clearPendingBundle(bundle.target)
+            recordPendingBundle(PendingBundle(
+                target: .payloadItem(destination: newItemDestination),
+                source: bundle.source,
+                bundledPath: "Components/\(component.name)/Payload\(HoneyStager.strippedDestination(newItemDestination))"))
+        }
         updateSchema { $0.moveFolder(toComponent: component.name,
                                      from: destination, to: newDestination) }
         payloadSelection = newDestination
@@ -725,9 +851,11 @@ final class PkgEditorModel {
     }
 
     /// Re-points one payload item at a picked file under the chosen mode.
+    /// A re-pick supersedes any staged bundle for the destination.
     func relocateProjectPayloadItem(destination: String, from fileURL: URL,
                                    mode: SourceMode) {
         guard let component = scopedProjectComponent else { return }
+        clearPendingBundle(.payloadItem(destination: destination))
         let storedPath: String
         switch mode {
         case .absolute:
@@ -735,19 +863,16 @@ final class PkgEditorModel {
         case .relative:
             storedPath = PathModeResolver.relativePath(from: fileURL, relativeTo: url)
         case .bundled:
-            let target = url.appendingPathComponent(
-                "Components/\(component.name)/Payload\(HoneyStager.strippedDestination(destination))")
-            try? FileManager.default.createDirectory(
-                at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if FileManager.default.fileExists(atPath: target.path) {
-                try? FileManager.default.removeItem(at: target)
-            }
-            try? FileManager.default.copyItem(at: fileURL, to: target)
             storedPath = "Components/\(component.name)/Payload\(HoneyStager.strippedDestination(destination))"
         }
         updateSchema { schema in
             schema.updatePayloadItem(toComponent: component.name, destination: destination,
                                      mode: mode, path: storedPath)
+        }
+        if mode == .bundled {
+            recordPendingBundle(PendingBundle(
+                target: .payloadItem(destination: destination),
+                source: fileURL, bundledPath: storedPath))
         }
     }
 
@@ -769,10 +894,12 @@ final class PkgEditorModel {
 
     /// Resolves an item's stored source and reads its attributes.
     func payloadSourceFacts(for item: HoneyPayloadItem) -> PayloadSourceFacts {
+        // A pending bundle still lives at its original source.
         // Standardize so relative `..` paths resolve before Finder
         // reveal and attribute reads.
-        let resolved = PathModeResolver.resolve(mode: item.sourceMode,
-                                                path: item.path, projectURL: url)
+        let resolved = (pendingSource(payloadDestination: item.destination)
+            ?? PathModeResolver.resolve(mode: item.sourceMode,
+                                        path: item.path, projectURL: url))
             .standardized
         var facts = PayloadSourceFacts(resolvedURL: resolved,
                                        exists: false, isDirectory: false,
@@ -842,14 +969,42 @@ final class PkgEditorModel {
             doNotModify: doNotModify) }
     }
 
-    /// Switches one payload item's source mode from the inspector:
-    /// re-picks the file, then stores it under the new mode.
-    /// Switches one payload item's source mode from the inspector:
-    /// re-picks the file, then stores it under the new mode.
-    /// Returns false when the panel is cancelled.
+    /// Switches one payload item's source mode from the inspector.
+    /// Switching away from a staged bundle re-stores the pending
+    /// source under the new mode without re-picking; a saved bundle
+    /// locks the item to bundled and returns true. Otherwise the
+    /// file is re-picked, then stored under the new mode. Returns
+    /// false when the panel is cancelled.
     @discardableResult
     func changePayloadItemMode(destination: String, mode: SourceMode) -> Bool {
-        guard scopedProjectComponent != nil else { return false }
+        guard let component = scopedProjectComponent,
+              let item = component.payloadItems.first(where: { $0.destination == destination }),
+              item.sourceMode != mode else { return true }
+        if mode == .bundled {
+            return makePayloadItemBundled(destination: destination)
+        }
+        if item.sourceMode == .bundled {
+            guard let pending = pendingSource(payloadDestination: destination) else {
+                return true
+            }
+            clearPendingBundle(.payloadItem(destination: destination))
+            let storedPath: String
+            switch mode {
+            case .absolute:
+                storedPath = pending.path
+            case .relative:
+                storedPath = PathModeResolver.relativePath(from: pending,
+                                                            relativeTo: url)
+            case .bundled:
+                return false
+            }
+            updateSchema { schema in
+                schema.updatePayloadItem(toComponent: component.name,
+                                         destination: destination,
+                                         mode: mode, path: storedPath)
+            }
+            return true
+        }
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
@@ -874,9 +1029,10 @@ final class PkgEditorModel {
         return alert.runModal().rawValue == 1000
     }
 
-    /// Copies one payload item's current source into
-    /// `Components/<name>/Payload<destination>` and switches it to
-    /// `.bundled`. False on cancel, missing source, or copy failure.
+    /// Stages a payload item's conversion to `.bundled`: the schema
+    /// shows the bundled path and the project is marked dirty, but
+    /// the copy lands only when `save()` performs the pending
+    /// bundles. False on cancel, missing source, or already bundled.
     @discardableResult
     func makePayloadItemBundled(destination: String) -> Bool {
         guard let component = scopedProjectComponent,
@@ -884,32 +1040,28 @@ final class PkgEditorModel {
               item.sourceMode != .bundled else { return false }
         guard confirmBundleAction(
             title: "Bundle \(URL(fileURLWithPath: destination).lastPathComponent)?",
-            informative: "The file will be copied into the .honeypkg project and its source will be stored as a bundled path.") else {
+            informative: "The file will be copied into the .honeypkg project on Save, and its source will be stored as a bundled path.") else {
             return false
         }
         let source = PathModeResolver.resolve(mode: item.sourceMode, path: item.path,
                                               projectURL: url)
         guard FileManager.default.fileExists(atPath: source.path) else { return false }
         let storedPath = "Components/\(component.name)/Payload\(HoneyStager.strippedDestination(destination))"
-        let target = url.appendingPathComponent(storedPath, isDirectory: true)
-        do {
-            try FileManager.default.createDirectory(
-                at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if FileManager.default.fileExists(atPath: target.path) {
-                try FileManager.default.removeItem(at: target)
-            }
-            try FileManager.default.copyItem(at: source, to: target)
-        } catch { return false }
         updateSchema { schema in
             schema.updatePayloadItem(toComponent: component.name, destination: destination,
                                      mode: .bundled, path: storedPath)
         }
+        recordPendingBundle(PendingBundle(
+            target: .payloadItem(destination: destination),
+            source: source, bundledPath: storedPath))
         return true
     }
 
-    /// Copies one lifecycle script's current source into
-    /// `Components/<name>/Scripts/<role>` and switches it to
-    /// `.bundled`. False on cancel, missing source, or copy failure.
+    /// Stages one lifecycle script's conversion to `.bundled` under
+    /// `Components/<name>/Scripts/<role>`: schema shows the bundled
+    /// path and the project is marked dirty, but the copy lands only
+    /// when `save()` performs the pending bundles. False on cancel,
+    /// missing source, or already bundled.
     @discardableResult
     func makeScriptBundled(_ role: ScriptRole) -> Bool {
         guard let component = scopedProjectComponent,
@@ -917,42 +1069,40 @@ final class PkgEditorModel {
               script.sourceMode != .bundled else { return false }
         guard confirmBundleAction(
             title: "Bundle \(role.rawValue) script?",
-            informative: "The script will be copied into the .honeypkg project and its source will be stored as a bundled path.") else {
+            informative: "The script will be copied into the .honeypkg project on Save, and its source will be stored as a bundled path.") else {
             return false
         }
         let source = PathModeResolver.resolve(mode: script.sourceMode, path: script.path,
                                               projectURL: url)
         guard FileManager.default.fileExists(atPath: source.path) else { return false }
         let storedPath = "Components/\(component.name)/Scripts/\(role.rawValue)"
-        let target = url.appendingPathComponent(storedPath)
-        do {
-            try FileManager.default.createDirectory(
-                at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if FileManager.default.fileExists(atPath: target.path) {
-                try FileManager.default.removeItem(at: target)
-            }
-            try FileManager.default.copyItem(at: source, to: target)
-        } catch { return false }
         updateSchema { schema in
             schema.updateScript(toComponent: component.name, role: role,
                                 mode: .bundled, path: storedPath)
         }
+        recordPendingBundle(PendingBundle(
+            target: .script(role: role), source: source, bundledPath: storedPath))
         return true
     }
 
     /// Re-stores a lifecycle script under a new absolute/relative mode,
     /// keeping the same source file — no re-pick needed. Bundled is
-    /// handled by `makeScriptBundled`. Returns false when the relative
-    /// path cannot be computed.
+    /// handled by `makeScriptBundled`. A pending bundle still points
+    /// at the original source, so switching away before Save re-stores
+    /// from it; a saved bundle locks the script to bundled. Returns
+    /// false when the relative path cannot be computed.
     @discardableResult
     func changeScriptMode(_ role: ScriptRole, to mode: SourceMode) -> Bool {
         guard mode != .bundled,
               let component = scopedProjectComponent,
               let script = component.scripts.first(where: { $0.role == role }),
               script.sourceMode != mode else { return true }
-        let resolved = PathModeResolver.resolve(mode: script.sourceMode,
-                                                path: script.path,
-                                                projectURL: url)
+        // Switching away from a staged bundle uses the pending
+        // source, not the not-yet-copied bundled path.
+        let pending = pendingSource(scriptRole: role)
+        if script.sourceMode == .bundled, pending == nil { return true }
+        let resolved = pending ?? PathModeResolver.resolve(
+            mode: script.sourceMode, path: script.path, projectURL: url)
         let newPath: String
         switch mode {
         case .absolute:
@@ -963,6 +1113,7 @@ final class PkgEditorModel {
         case .bundled:
             return false
         }
+        clearPendingBundle(.script(role: role))
         updateSchema { schema in
             schema.updateScript(toComponent: component.name, role: role,
                                 mode: mode, path: newPath)
@@ -970,9 +1121,12 @@ final class PkgEditorModel {
         return true
     }
 
-    /// Copies one helper file's current source into
-    /// `Components/<name>/Scripts/<file name>` and switches it to
-    /// `.bundled`, matched by its stored path.
+    /// Stages one helper file's conversion to `.bundled` under
+    /// `Components/<name>/Scripts/<file name>`: schema shows the
+    /// bundled path and the project is marked dirty, but the copy
+    /// lands only when `save()` performs the pending bundles.
+    /// Matched by its stored path. False on cancel, missing source,
+    /// or already bundled.
     @discardableResult
     func makeHelperBundled(named name: String) -> Bool {
         guard let component = scopedProjectComponent,
@@ -980,26 +1134,19 @@ final class PkgEditorModel {
               entry.sourceMode != .bundled else { return false }
         guard confirmBundleAction(
             title: "Bundle \(name)?",
-            informative: "The file will be copied into the .honeypkg project and its source will be stored as a bundled path.") else {
+            informative: "The file will be copied into the .honeypkg project on Save, and its source will be stored as a bundled path.") else {
             return false
         }
         let source = PathModeResolver.resolve(mode: entry.sourceMode, path: entry.path,
                                               projectURL: url)
         guard FileManager.default.fileExists(atPath: source.path) else { return false }
         let storedPath = "Components/\(component.name)/Scripts/\(name)"
-        let target = url.appendingPathComponent(storedPath)
-        do {
-            try FileManager.default.createDirectory(
-                at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if FileManager.default.fileExists(atPath: target.path) {
-                try FileManager.default.removeItem(at: target)
-            }
-            try FileManager.default.copyItem(at: source, to: target)
-        } catch { return false }
         updateSchema { schema in
             schema.updateScript(toComponent: component.name, path: entry.path,
                                 mode: .bundled, newPath: storedPath)
         }
+        recordPendingBundle(PendingBundle(
+            target: .helper(name: name), source: source, bundledPath: storedPath))
         return true
     }
 

@@ -365,8 +365,14 @@ struct PayloadPane: View {
                     }
                     .padding(.horizontal, 2)
                     Picker("Source Mode", selection: $modeSelection) {
-                        Text("Absolute").tag(SourceMode.absolute)
-                        Text("Relative").tag(SourceMode.relative)
+                        // A saved bundle locks the item to bundled;
+                        // a staged (pending) bundle can still switch
+                        // away before Save.
+                        if !(item.sourceMode == .bundled
+                            && !model.isPendingBundle(payloadDestination: item.destination)) {
+                            Text("Absolute").tag(SourceMode.absolute)
+                            Text("Relative").tag(SourceMode.relative)
+                        }
                         Text("Bundle").tag(SourceMode.bundled)
                     }
                     .pickerStyle(.segmented)
@@ -381,6 +387,11 @@ struct PayloadPane: View {
                                 modeSelection = item.sourceMode
                             }
                         }
+                    }
+                    if model.isPendingBundle(payloadDestination: item.destination) {
+                        Text("Staged bundle — copies into the project on Save.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(HoneyPalette.textSecondary)
                     }
                 }
 

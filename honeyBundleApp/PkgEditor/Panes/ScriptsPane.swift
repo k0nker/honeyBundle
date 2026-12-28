@@ -135,8 +135,14 @@ struct ScriptsPane: View {
                     }
                     .padding(.horizontal, 2)
                     Picker("Source Mode", selection: $scriptModeSelection) {
-                        Text("Absolute").tag(SourceMode.absolute)
-                        Text("Relative").tag(SourceMode.relative)
+                        // A saved bundle locks the script to bundled;
+                        // a staged (pending) bundle can still switch
+                        // away before Save.
+                        if !(script.sourceMode == .bundled
+                            && !model.isPendingBundle(scriptRole: role)) {
+                            Text("Absolute").tag(SourceMode.absolute)
+                            Text("Relative").tag(SourceMode.relative)
+                        }
                         Text("Bundle").tag(SourceMode.bundled)
                     }
                     .pickerStyle(.segmented)
@@ -150,6 +156,12 @@ struct ScriptsPane: View {
                         } else if !model.changeScriptMode(role, to: newValue) {
                             scriptModeSelection = script.sourceMode
                         }
+                    }
+                    if model.isPendingBundle(scriptRole: role) {
+                        Text("Staged bundle — copies into the project on Save.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(HoneyPalette.textSecondary)
+                            .padding(.vertical, 7)
                     }
                     if check?.isBroken == true {
                         HStack(spacing: 6) {
@@ -484,6 +496,10 @@ struct ScriptsPane: View {
                             .buttonStyle(.plain)
                             .font(.callout.weight(.medium))
                             .foregroundStyle(HoneyBrand.start)
+                        } else if model.isPendingBundle(helperName: name) {
+                            Text("Staged bundle — copies into the project on Save.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(HoneyPalette.textSecondary)
                         }
                     }
                     .padding(.horizontal, 14)
