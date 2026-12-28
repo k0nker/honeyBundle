@@ -229,62 +229,21 @@ struct PayloadPane: View {
                 handleDrop(dropped, onto: path, component: component)
             })
         case .item(let item):
-            itemRow(item, depth: depth, rowIndex: rowIndex)
+            let facts = model.payloadSourceFacts(for: item)
+            ItemDropRow(item: item, facts: facts,
+                        name: displayName(for: item.destination),
+                        kind: kindLabel(facts),
+                        depth: depth, rowIndex: rowIndex, model: model,
+                        onSelect: {
+                model.payloadSelection = item.destination
+                // Adding from an item row targets its parent folder.
+                selectedDestination = parentDestination(of: item.destination)
+            }, onDrop: { dropped in
+                handleDrop(dropped,
+                           onto: parentDestination(of: item.destination),
+                           component: component)
+            })
         }
-    }
-
-    @ViewBuilder
-    private func itemRow(_ item: HoneyPayloadItem, depth: Int,
-                         rowIndex: Int) -> some View {
-        let facts = model.payloadSourceFacts(for: item)
-        let isSelected = model.payloadSelection == item.destination
-        let hue = HoneyBrand.start
-
-        HStack(spacing: 7) {
-            Color.clear.frame(width: 14, height: 14)
-            Image(systemName: "doc")
-                .font(.system(size: 11))
-                .foregroundStyle(facts.exists ? .green : HoneyPalette.textSecondary)
-            Text(displayName(for: item.destination))
-                .font(.callout.weight(isSelected ? .semibold : .regular))
-                .lineLimit(1)
-                .truncationMode(.middle)
-            if !facts.exists {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.orange)
-                    .help("Source missing: \(item.path)")
-            }
-            Spacer(minLength: 12)
-            Text(kindLabel(facts))
-                .font(.system(size: 10.5))
-                .foregroundStyle(isSelected ? HoneyBrand.start : HoneyPalette.textSecondary)
-                .frame(width: 54, alignment: .trailing)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
-        .padding(.leading, CGFloat(depth) * 14)
-        .background(
-            isSelected
-                ? AnyShapeStyle(hue.opacity(0.18))
-                : AnyShapeStyle(rowIndex.isMultiple(of: 2)
-                    ? Color.clear
-                    : HoneyBrand.start.opacity(0.045)),
-            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-        )
-        .overlay {
-            if isSelected {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(hue.opacity(0.5), lineWidth: 1)
-            }
-        }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            model.payloadSelection = item.destination
-            // Adding from an item row targets its parent folder.
-            selectedDestination = parentDestination(of: item.destination)
-        }
-        .draggable(item.destination)
     }
 
     // MARK: Inspector card
@@ -1057,10 +1016,32 @@ func emptyFolderPaths(in nodes: [PayloadTreeNode]) -> Set<String> {
     return paths
 }
 
+/// Drop landing marker: a hollow diamond at the icon column with
+/// a hairline running right along the bottom edge of the row,
+/// marking the end of the folder the drop will join.
+struct DropLandingIndicator: View {
+    let depth: Int
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Rectangle()
+                .rotation(.degrees(45))
+                .stroke(HoneyBrand.start, lineWidth: 1.5)
+                .frame(width: 10, height: 10)
+            Rectangle()
+                .fill(HoneyBrand.start)
+                .frame(height: 1)
+                .frame(maxWidth: .infinity)
+        }
+        .padding(.leading, CGFloat(depth) * 14)
+        .padding(.horizontal, 8)
+    }
+}
+
 /// One folder row in the destination tree. Owns its drop-target
-/// state so a drag hovering over the row can draw a hollow diamond
-/// and a line from the icon column across the row, showing where
-/// the dropped item or folder will land.
+/// state: a drag hovering over the row highlights the folder and
+/// draws the landing diamond and line along its bottom edge,
+/// showing the drop joins the end of this folder.
 struct FolderDropRow: View {
     let path: String
     let kind: PayloadFolderKind
@@ -1116,11 +1097,13 @@ struct FolderDropRow: View {
         .padding(.vertical, 4)
         .padding(.leading, CGFloat(depth) * 14)
         .background(
-            isSelected
-                ? AnyShapeStyle(hue.opacity(0.18))
-                : AnyShapeStyle(rowIndex.isMultiple(of: 2)
-                    ? Color.clear
-                    : HoneyBrand.start.opacity(0.045)),
+            isTargeted
+                ? AnyShapeStyle(HoneyBrand.start.opacity(0.22))
+                : isSelected
+                    ? AnyShapeStyle(hue.opacity(0.18))
+                    : AnyShapeStyle(rowIndex.isMultiple(of: 2)
+                        ? Color.clear
+                        : HoneyBrand.start.opacity(0.045)),
             in: RoundedRectangle(cornerRadius: 8, style: .continuous)
         )
         .overlay {
@@ -1129,25 +1112,99 @@ struct FolderDropRow: View {
                     .strokeBorder(hue.opacity(0.5), lineWidth: 1)
             }
             if isTargeted {
-                // Diamond + line marking the drop landing spot,
-                // aligned with the icon column.
-                HStack(spacing: 4) {
-                    Rectangle()
-                        .rotation(.degrees(45))
-                        .stroke(HoneyBrand.start, lineWidth: 1.5)
-                        .frame(width: 10, height: 10)
-                    Rectangle()
-                        .fill(HoneyBrand.start)
-                        .frame(height: 1)
-                        .frame(maxWidth: .infinity)
-                }
-                .padding(.leading, CGFloat(depth) * 14)
-                .padding(.horizontal, 8)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(HoneyBrand.start.opacity(0.6), lineWidth: 1)
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if isTargeted {
+                DropLandingIndicator(depth: depth)
             }
         }
         .contentShape(Rectangle())
         .onTapGesture { onSelect() }
         .draggable(path)
+        .dropDestination(for: String.self, action: { dropped, _ in
+            if let first = dropped.first {
+                onDrop(first)
+            }
+            return true
+        }, isTargeted: { isTargeted = $0 })
+    }
+}
+
+/// One payload item row in the destination tree. A drop target
+/// for its parent folder: dragging over the row highlights it and
+/// draws the landing diamond and line along its bottom edge.
+struct ItemDropRow: View {
+    let item: HoneyPayloadItem
+    let facts: PkgEditorModel.PayloadSourceFacts
+    let name: String
+    let kind: String
+    let depth: Int
+    let rowIndex: Int
+    let model: PkgEditorModel
+    let onSelect: () -> Void
+    let onDrop: (String) -> Void
+
+    @State private var isTargeted = false
+
+    var body: some View {
+        let isSelected = model.payloadSelection == item.destination
+        let hue = HoneyBrand.start
+
+        HStack(spacing: 7) {
+            Color.clear.frame(width: 14, height: 14)
+            Image(systemName: "doc")
+                .font(.system(size: 11))
+                .foregroundStyle(facts.exists ? .green : HoneyPalette.textSecondary)
+            Text(name)
+                .font(.callout.weight(isSelected ? .semibold : .regular))
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if !facts.exists {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.orange)
+                    .help("Source missing: \(item.path)")
+            }
+            Spacer(minLength: 12)
+            Text(kind)
+                .font(.system(size: 10.5))
+                .foregroundStyle(isSelected ? HoneyBrand.start : HoneyPalette.textSecondary)
+                .frame(width: 54, alignment: .trailing)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .padding(.leading, CGFloat(depth) * 14)
+        .background(
+            isTargeted
+                ? AnyShapeStyle(HoneyBrand.start.opacity(0.22))
+                : isSelected
+                    ? AnyShapeStyle(hue.opacity(0.18))
+                    : AnyShapeStyle(rowIndex.isMultiple(of: 2)
+                        ? Color.clear
+                        : HoneyBrand.start.opacity(0.045)),
+            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+        )
+        .overlay {
+            if isSelected {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(hue.opacity(0.5), lineWidth: 1)
+            }
+            if isTargeted {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(HoneyBrand.start.opacity(0.6), lineWidth: 1)
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if isTargeted {
+                DropLandingIndicator(depth: depth)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { onSelect() }
+        .draggable(item.destination)
         .dropDestination(for: String.self, action: { dropped, _ in
             if let first = dropped.first {
                 onDrop(first)
