@@ -316,4 +316,20 @@ struct PathModeResolverTests {
         // Fixture's relative payload item resolves against the parent.
         #expect(checks.contains { $0.path == "../artifacts/Example.app" && !$0.isBroken })
     }
+
+    @Test func relativePathComputesUpAndDown() {
+        let project = URL(fileURLWithPath: "/tmp/work/Proj.honeypkg")
+        // Sibling of the project: one `..` then down.
+        #expect(PathModeResolver.relativePath(
+            from: URL(fileURLWithPath: "/tmp/work/artifacts/Example.app"),
+            relativeTo: project) == "../artifacts/Example.app")
+        // Inside the project: plain remainder.
+        #expect(PathModeResolver.relativePath(
+            from: project.appendingPathComponent("Components/app/Payload/tool"),
+            relativeTo: project) == "Components/app/Payload/tool")
+        // Deeper target outside: two `..` steps.
+        #expect(PathModeResolver.relativePath(
+            from: URL(fileURLWithPath: "/opt/tools/run.sh"),
+            relativeTo: project) == "../../../opt/tools/run.sh")
+    }
 }

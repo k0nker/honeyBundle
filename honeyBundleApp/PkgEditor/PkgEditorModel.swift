@@ -317,9 +317,13 @@ final class PkgEditorModel {
         return PathModeResolver.checkAll(entries, projectURL: url)
     }
 
+    /// The script file a role points at, resolved through its stored
+    /// source mode (absolute, relative, or bundled).
     func projectScriptURL(_ role: ScriptRole) -> URL? {
-        guard let component = scopedProjectComponent else { return nil }
-        return url.appendingPathComponent("Components/\(component.name)/Scripts/\(role.rawValue)")
+        guard let script = scopedProjectComponent?.scripts.first(where: { $0.role == role })
+        else { return nil }
+        return PathModeResolver.resolve(mode: script.sourceMode, path: script.path,
+                                        projectURL: url)
     }
 
     func projectScriptText(_ role: ScriptRole) -> String? {
@@ -328,25 +332,181 @@ final class PkgEditorModel {
         return try? String(contentsOf: fileURL, encoding: .utf8)
     }
 
-    /// Creates a bundled script file and registers it in the schema.
-    func addProjectScript(_ role: ScriptRole) {
+    /// Registers a picked script file for a role. Bundle mode copies
+    /// the file into `Components/<name>/Scripts/<role>`; relative
+    /// stores a path against the bundle root; absolute stores as-is.
+    /// The staged copy gets `chmod +x` at build time.
+    func addProjectScript(_ role: ScriptRole, from source: URL, mode: SourceMode) {
         guard let component = scopedProjectComponent,
               !component.scripts.contains(where: { $0.role == role }) else { return }
-        let fileURL = url.appendingPathComponent(
-            "Components/\(component.name)/Scripts/\(role.rawValue)")
-        try? FileManager.default.createDirectory(
-            at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? "#!/bin/sh\nexit 0\n".write(to: fileURL, atomically: true, encoding: .utf8)
+        let storedPath: String
+        switch mode {
+        case .absolute:
+            storedPath = source.path
+        case .relative:
+            storedPath = PathModeResolver.relativePath(from: source, relativeTo: url)
+        case .bundled:
+            let target = url.appendingPathComponent(
+                "Components/\(component.name)/Scripts/\(role.rawValue)")
+            try? FileManager.default.createDirectory(
+                at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? FileManager.default.copyItem(at: source, to: target)
+            storedPath = "Components/\(component.name)/Scripts/\(role.rawValue)"
+        }
         updateSchema { schema in
             schema.appendScript(toComponent: component.name,
-                                HoneyScriptItem(role: role, sourceMode: .bundled,
-                                                path: "Components/\(component.name)/Scripts/\(role.rawValue)"))
+                                HoneyScriptItem(role: role, sourceMode: mode, path: storedPath))
+        }
+    }
+
+    /// Re-points one script at a picked file, preserving its role.
+    func relocateProjectScript(_ role: ScriptRole, from source: URL, mode: SourceMode) {
+        guard let component = scopedProjectComponent,
+              component.scripts.contains(where: { $0.role == role }) else { return }
+        let storedPath: String
+        switch mode {
+        case .absolute:
+            storedPath = source.path
+        case .relative:
+            storedPath = PathModeResolver.relativePath(from: source, relativeTo: url)
+        case .bundled:
+            let target = url.appendingPathComponent(
+                "Components/\(component.name)/Scripts/\(role.rawValue)")
+            try? FileManager.default.createDirectory(
+                at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? FileManager.default.copyItem(at: source, to: target)
+            storedPath = "Components/\(component.name)/Scripts/\(role.rawValue)"
+        }
+        updateSchema { schema in
+            schema.updateScript(toComponent: component.name, role: role,
+                                mode: mode, path: storedPath)
+        }
+    }
+
+    /// Registers picked files under a destination. A directory is one
+    /// item; the stager copies it whole. Owner/group/permissions are
+    /// captured from the source at add time.
+    func addProjectPayloadItems(_ sources: [URL], destination: String, mode: SourceMode) {
+        guard let component = scopedProjectComponent else { return }
+        for source in sources {
+            let itemDestination = destination == "/"
+                ? "/\(source.lastPathComponent)"
+                : destination.hasSuffix("/")
+                    ? "\(destination)\(source.lastPathComponent)"
+                    : "\(destination)/\(source.lastPathComponent)"
+            let attributes = try? FileManager.default.attributesOfItem(atPath: source.path)
+            let owner = attributes?[FileAttributeKey(rawValue: "owner")] as? NSNumber
+            let group = attributes?[FileAttributeKey(rawValue: "group")] as? NSNumber
+            let octal = attributes?[.posixPermissions] as? NSNumber
+            let storedPath: String
+            switch mode {
+            case .absolute:
+                storedPath = source.path
+            case .relative:
+                storedPath = PathModeResolver.relativePath(from: source, relativeTo: url)
+            case .bundled:
+                let target = url.appendingPathComponent(
+                    "Components/\(component.name)/Payload\(HoneyStager.strippedDestination(itemDestination))",
+                    isDirectory: true)
+                try? FileManager.default.createDirectory(
+                    at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? FileManager.default.copyItem(at: source, to: target)
+                storedPath = "Components/\(component.name)/Payload\(HoneyStager.strippedDestination(itemDestination))"
+            }
+            updateSchema { schema in
+                schema.appendPayloadItem(toComponent: component.name,
+                                         HoneyPayloadItem(
+                                            destination: itemDestination,
+                                            sourceMode: mode, path: storedPath,
+                                            owner: owner?.stringValue,
+                                            group: group?.stringValue,
+                                            permissions: octal.map {
+                                                String($0.intValue, radix: 8)
+                                            }))
+            }
         }
     }
 
     func removeProjectScript(_ role: ScriptRole) {
         guard let component = scopedProjectComponent else { return }
         updateSchema { $0.removeScript(toComponent: component.name, role: role) }
+    }
+
+    /// Open panel for adding payload files: files and directories,
+    /// multiple selection, with a destination field and a source-mode
+    /// pop-up (absolute / relative to project / bundle into project).
+    /// The destination defaults to the tree node the user selected.
+    func pickPayloadSources(defaultDestination: String) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.resolvesAliases = false
+        panel.treatsFilePackagesAsDirectories = true
+        panel.message = "Add files or folders to the payload."
+        let destinationField = NSTextField()
+        destinationField.stringValue = defaultDestination
+        let modePopUp = NSPopUpButton()
+        modePopUp.addItems(withTitles: ["Absolute", "Relative to project",
+                                        "Bundle into project"])
+        modePopUp.selectItem(at: 0)
+        let accessory = NSView(frame: NSRect(x: 0, y: 0, width: 520, height: 30))
+        destinationField.frame = NSRect(x: 0, y: 0, width: 320, height: 22)
+        modePopUp.frame = NSRect(x: 330, y: 0, width: 180, height: 22)
+        accessory.addSubview(destinationField)
+        accessory.addSubview(modePopUp)
+        panel.accessoryView = accessory
+        guard panel.runModal() == .OK else { return }
+        let mode: SourceMode = ["absolute", "relative", "bundled"]
+            .compactMap { SourceMode(rawValue: $0) }[modePopUp.indexOfSelectedItem]
+        let destination = destinationField.stringValue.isEmpty
+            ? "/" : destinationField.stringValue
+        addProjectPayloadItems(panel.urls, destination: destination, mode: mode)
+    }
+
+    /// Open panel for picking one script file for a role, with the
+    /// same source-mode pop-up as the payload picker.
+    func pickScript(_ role: ScriptRole) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.resolvesAliases = false
+        panel.message = "Choose a script file for \(role.rawValue)."
+        let modePopUp = NSPopUpButton()
+        modePopUp.addItems(withTitles: ["Absolute", "Relative to project",
+                                        "Bundle into project"])
+        modePopUp.selectItem(at: 0)
+        let accessory = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 30))
+        modePopUp.frame = NSRect(x: 0, y: 0, width: 180, height: 22)
+        accessory.addSubview(modePopUp)
+        panel.accessoryView = accessory
+        guard panel.runModal() == .OK, let source = panel.url else { return }
+        let mode: SourceMode = ["absolute", "relative", "bundled"]
+            .compactMap { SourceMode(rawValue: $0) }[modePopUp.indexOfSelectedItem]
+        addProjectScript(role, from: source, mode: mode)
+    }
+
+    /// Re-pick one script's source file with the mode pop-up.
+    func pickScriptSource(_ role: ScriptRole) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.resolvesAliases = false
+        panel.message = "Choose a replacement file for \(role.rawValue)."
+        let modePopUp = NSPopUpButton()
+        modePopUp.addItems(withTitles: ["Absolute", "Relative to project",
+                                        "Bundle into project"])
+        modePopUp.selectItem(at: 0)
+        let accessory = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 30))
+        modePopUp.frame = NSRect(x: 0, y: 0, width: 180, height: 22)
+        accessory.addSubview(modePopUp)
+        panel.accessoryView = accessory
+        guard panel.runModal() == .OK, let source = panel.url else { return }
+        let mode: SourceMode = ["absolute", "relative", "bundled"]
+            .compactMap { SourceMode(rawValue: $0) }[modePopUp.indexOfSelectedItem]
+        relocateProjectScript(role, from: source, mode: mode)
     }
 
     func removeProjectPayloadItem(destination: String) {

@@ -629,7 +629,7 @@ public enum HoneyStager {
 
     /// Destination `/usr/local/bin/tool` → `usr/local/bin/tool` under the
     /// staged payload root; `/` means the source's contents at the root.
-    static func strippedDestination(_ destination: String) -> String {
+    public static func strippedDestination(_ destination: String) -> String {
         var path = destination
         while path.hasPrefix("/") { path.removeFirst() }
         return path

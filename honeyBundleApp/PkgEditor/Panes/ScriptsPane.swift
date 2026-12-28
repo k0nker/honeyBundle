@@ -66,8 +66,9 @@ struct ScriptsPane: View {
     }
 
     /// Schema-backed script list for a project component: role, path
-    /// mode, and the missing-link detector. Scripts get chmod +x at
-    /// build time (§4.4); adding registers a bundled stub.
+    /// mode, and the missing-link detector. Adding picks an existing
+    /// script file (absolute, relative, or bundled into the
+    /// project); scripts get chmod +x at build time (§4.4).
     private func projectScriptCard(_ component: HoneyComponent) -> some View {
         ZimSection("Scripts — \(component.name)") {
             VStack(spacing: 0) {
@@ -95,6 +96,13 @@ struct ScriptsPane: View {
                                 Image(systemName: "exclamationmark.triangle.fill")
                                     .font(.system(size: 11))
                                     .foregroundStyle(.orange)
+                                    .help("Source missing: \(script.path)")
+                                Button("Relocate…") {
+                                    model.pickScriptSource(script.role)
+                                }
+                                .buttonStyle(.plain)
+                                .font(.callout.weight(.medium))
+                                .foregroundStyle(HoneyBrand.start)
                             }
                             Text(script.sourceMode.rawValue)
                                 .font(.system(size: 10, weight: .semibold))
@@ -118,8 +126,8 @@ struct ScriptsPane: View {
                 HStack(spacing: 10) {
                     ForEach(ScriptRole.allCases, id: \.self) { role in
                         if !component.scripts.contains(where: { $0.role == role }) {
-                            Button("Add \(role.rawValue)") {
-                                model.addProjectScript(role)
+                            Button("Add \(role.rawValue)…") {
+                                model.pickScript(role)
                             }
                             .buttonStyle(.plain)
                             .font(.callout.weight(.medium))

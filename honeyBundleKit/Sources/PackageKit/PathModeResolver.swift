@@ -68,6 +68,24 @@ public enum PathModeResolver {
 
     public static func isAbsolutePath(_ path: String) -> Bool { path.hasPrefix("/") }
 
+    /// A `relative`-mode path for `target` as seen from `base`: the
+    /// remainder when the target sits under the base, otherwise `..`
+    /// steps up from the base to the first common ancestor. Both URLs
+       /// are standardized first so `..` in either input collapses.
+    public static func relativePath(from target: URL, relativeTo base: URL) -> String {
+        let targetParts = target.standardized.pathComponents
+        let baseParts = base.standardized.pathComponents
+        var shared = 0
+        while shared < min(targetParts.count, baseParts.count),
+              targetParts[shared] == baseParts[shared] {
+            shared += 1
+        }
+        let ups = Array(repeating: "..", count: max(0, baseParts.count - shared))
+        let downs = Array(targetParts.dropFirst(shared))
+        let joined = (ups + downs).joined(separator: "/")
+        return joined.isEmpty ? "." : joined
+    }
+
     private static func append(_ base: URL, _ path: String) -> URL {
         var url = base
         for component in path.split(whereSeparator: { $0 == "/" }) {
