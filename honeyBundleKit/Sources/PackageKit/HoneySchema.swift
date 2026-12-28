@@ -29,8 +29,8 @@ public enum Compression: String, Sendable {
 public enum ScriptRole: String, Sendable, CaseIterable {
     case preinstall
     case postinstall
-    case prerepair
-    case postrepair
+    case preflight
+    case postflight
     case helper
 }
 
