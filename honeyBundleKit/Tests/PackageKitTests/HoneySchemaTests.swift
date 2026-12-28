@@ -216,13 +216,36 @@ struct HoneySchemaMutationTests {
         schema.addFolder(toComponent: "widget", destination: "/Library/Widgets")
         schema.addFolder(toComponent: "widget", destination: "/usr/local/share/docs")
         #expect(schema.component(named: "widget")?.folders ==
-                ["/Library/Widgets", "/usr/local/share/docs"])
+                [HoneyFolder(destination: "/Library/Widgets"),
+                 HoneyFolder(destination: "/usr/local/share/docs")])
         let reparsed = try HoneySchema(data: schema.data())
         #expect(reparsed.component(named: "widget")?.folders ==
-                ["/Library/Widgets", "/usr/local/share/docs"])
+                [HoneyFolder(destination: "/Library/Widgets"),
+                 HoneyFolder(destination: "/usr/local/share/docs")])
         schema.removeFolder(toComponent: "widget", destination: "/Library/Widgets")
         #expect(schema.component(named: "widget")?.folders ==
-                ["/usr/local/share/docs"])
+                [HoneyFolder(destination: "/usr/local/share/docs")])
+    }
+
+    @Test("folders carry attributes; do not modify round-trips")
+    func folderAttributes() throws {
+        var schema = try HoneySchema(text: Self.fixture)
+        schema.addFolder(toComponent: "widget", destination: "/Library/Widgets")
+        schema.updateFolder(toComponent: "widget", destination: "/Library/Widgets",
+                            owner: "root", group: "wheel",
+                            permissions: "755", doNotModify: true)
+        let expected = HoneyFolder(destination: "/Library/Widgets",
+                                   owner: "root", group: "wheel",
+                                   permissions: "755", doNotModify: true)
+        #expect(schema.component(named: "widget")?.folders == [expected])
+        let reparsed = try HoneySchema(data: schema.data())
+        #expect(reparsed.component(named: "widget")?.folders == [expected])
+        // Clearing owner/group/permissions drops the stored keys.
+        schema.updateFolder(toComponent: "widget", destination: "/Library/Widgets",
+                            owner: nil, group: nil, permissions: nil,
+                            doNotModify: false)
+        #expect(schema.component(named: "widget")?.folders ==
+                [HoneyFolder(destination: "/Library/Widgets")])
     }
 
     @Test("minOSVersion sets and clears")

@@ -593,17 +593,44 @@ public enum HoneyStager {
                 try FileManager.default.createDirectory(
                     at: payloadStage, withIntermediateDirectories: true)
                 // Empty folders the user created are made as plain
-                // directories (0o755) so the install path exists.
+                // directories so the install path exists. A
+                // "do not modify" folder keeps whatever attributes
+                // the directory was created with — the destination
+                // already exists, so don't touch it.
                 for folder in component.folders {
-                    let destination = strippedDestination(folder)
+                    let destination = strippedDestination(folder.destination)
                     if !destination.isEmpty {
                         let folderStage = payloadStage.appendingPathComponent(
                             destination, isDirectory: true)
                         try FileManager.default.createDirectory(
                             at: folderStage, withIntermediateDirectories: true)
-                        try FileManager.default.setAttributes(
-                            [.posixPermissions: 0o755],
-                            ofItemAtPath: folderStage.path)
+                        if !folder.doNotModify {
+                            let octal = folder.permissions.flatMap { Int($0, radix: 8) }
+                                ?? 0o755
+                            try FileManager.default.setAttributes(
+                                [.posixPermissions: octal],
+                                ofItemAtPath: folderStage.path)
+                            if folder.owner != nil || folder.group != nil {
+                                var chownArgs: [String] = []
+                                if let owner = folder.owner,
+                                   let group = folder.group {
+                                    chownArgs.append("\(owner):\(group)")
+                                } else if let owner = folder.owner {
+                                    chownArgs.append(owner)
+                                } else if let group = folder.group {
+                                    chownArgs.append(":\(group)")
+                                }
+                                chownArgs.append(folderStage.path)
+                                _ = try? runner.run(
+                                    executable: HoneyBuilder.chown,
+                                    arguments: chownArgs,
+                                    currentDirectory: nil,
+                                    environment: nil,
+                                    timeout: .seconds(30),
+                                    standardInput: nil,
+                                    shouldCancel: { false })
+                            }
+                        }
                     }
                 }
                 for item in component.payloadItems {
@@ -670,25 +697,30 @@ public enum HoneyStager {
                 withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: source, to: destination)
         }
-        if let permissions = item.permissions,
-           let octal = Int(permissions, radix: 8) {
-            try FileManager.default.setAttributes(
-                [.posixPermissions: octal], ofItemAtPath: destination.path)
-        }
-        if item.owner != nil || item.group != nil {
-            var chownArgs: [String] = []
-            if let owner = item.owner, let group = item.group {
-                chownArgs.append("\(owner):\(group)")
-            } else if let owner = item.owner {
-                chownArgs.append(owner)
-            } else if let group = item.group {
-                chownArgs.append(":\(group)")
+        // "Do not modify" leaves the staged copy exactly as the
+        // source was copied — the destination already exists on
+        // the target, so its attributes stay untouched.
+        if !item.doNotModify {
+            if let permissions = item.permissions,
+               let octal = Int(permissions, radix: 8) {
+                try FileManager.default.setAttributes(
+                    [.posixPermissions: octal], ofItemAtPath: destination.path)
             }
-            chownArgs.append(destination.path)
-            _ = try? runner.run(executable: HoneyBuilder.chown, arguments: chownArgs,
-                                currentDirectory: nil, environment: nil,
-                                timeout: .seconds(30), standardInput: nil,
-                                shouldCancel: { false })
+            if item.owner != nil || item.group != nil {
+                var chownArgs: [String] = []
+                if let owner = item.owner, let group = item.group {
+                    chownArgs.append("\(owner):\(group)")
+                } else if let owner = item.owner {
+                    chownArgs.append(owner)
+                } else if let group = item.group {
+                    chownArgs.append(":\(group)")
+                }
+                chownArgs.append(destination.path)
+                _ = try? runner.run(executable: HoneyBuilder.chown, arguments: chownArgs,
+                                    currentDirectory: nil, environment: nil,
+                                    timeout: .seconds(30), standardInput: nil,
+                                    shouldCancel: { false })
+            }
         }
     }
 }

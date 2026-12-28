@@ -3,19 +3,44 @@ import AppKit
 import PackageKit
 
 /// Payload pane for `.honeypkg` projects (honeypkg-window-plan.md §5.3):
-/// a destination tree of schema-backed payload items. Folders derive
-/// from item destinations; selecting a folder makes it the default
-/// destination for the next "Add Files…" pick. Each row shows the
-/// source mode (absolute, relative, bundled), the missing-link
-/// detector (§4.3), and owner/group/permissions captured at add time.
-/// The read-only tree/inspector view for `.pkg` files lives in the
-/// viewer (`ViewerPayloadPane`).
+/// a destination hierarchy tree on the left, per-item inspection on
+/// the right. Rows show live source facts — size, modified date,
+/// ownership, POSIX mode — read at render time; owner/group/perms
+/// and the "do not modify" flag edit the schema, but build time is
+/// the only place the staged copies actually change (sources are
+/// never touched). Folders derive from item destinations, standard
+/// install locations, and user-created empty folders. The read-only
+/// tree/inspector view for `.pkg` files lives in the viewer
+/// (`ViewerPayloadPane`).
 struct PayloadPane: View {
     @Bindable var model: PkgEditorModel
 
     @State private var expandedFolders: Set<String> = []
-    @State private var selectedDestination: String = "/"
     @State private var didSeedExpansion = false
+    @State private var selectedDestination: String = "/"
+    @State private var filter: PayloadFilter = .all
+
+    // Inspector edit state, reset whenever the selection changes.
+    @State private var ownerText = ""
+    @State private var groupText = ""
+    @State private var permissionsText = ""
+    @State private var doNotModify = false
+    @State private var modeSelection: SourceMode = .absolute
+    @FocusState private var focusedField: MetadataField?
+
+    static let rowDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        return formatter
+    }()
+
+    static let detailDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .medium
+        return formatter
+    }()
 
     var body: some View {
         if let component = model.scopedProjectComponent {
@@ -29,58 +54,873 @@ struct PayloadPane: View {
     private func projectPayloadView(_ component: HoneyComponent) -> some View {
         let nodes = buildPayloadTree(items: component.payloadItems,
                                      userFolders: component.folders)
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                ZimSection("Payload — \(component.name)") {
+        let visible = prune(nodes)
+        return VStack(alignment: .leading, spacing: 14) {
+            headerRow(component)
+            HStack(alignment: .top, spacing: 14) {
+                treeCard(component: component, nodes: visible)
+                inspectorCard(component: component)
+                    .frame(width: 300)
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear {
+            guard !didSeedExpansion else { return }
+            didSeedExpansion = true
+            // Expand the empty template hierarchy on first
+            // open so the standard install locations are visible.
+            expandedFolders.formUnion(emptyFolderPaths(in: nodes))
+        }
+    }
+
+    // MARK: Header
+
+    @ViewBuilder
+    private func headerRow(_ component: HoneyComponent) -> some View {
+        HStack(spacing: 10) {
+            Button("Add Files…") {
+                model.pickPayloadSources(defaultDestination: selectedDestination)
+            }
+            .buttonStyle(.plain)
+            .font(.callout.weight(.medium))
+            .foregroundStyle(HoneyBrand.start)
+            Button("Add Folder…") {
+                model.promptAddFolder(parentDestination: selectedDestination)
+            }
+            .buttonStyle(.plain)
+            .font(.callout.weight(.medium))
+            .foregroundStyle(HoneyBrand.start)
+            Text("Destination: \(selectedDestination)")
+                .font(.system(.caption, design: .monospaced))
+                .foregroundStyle(HoneyPalette.textSecondary)
+            Spacer()
+            ZimBubbleGroup {
+                ZimChip(title: "All Files", selected: filter == .all) { filter = .all }
+                ZimChip(title: "Executables", selected: filter == .executables) {
+                    filter = .executables
+                }
+                ZimChip(title: "Broken Links", selected: filter == .broken) {
+                    filter = .broken
+                }
+            }
+        }
+    }
+
+    // MARK: Tree card
+
+    @ViewBuilder
+    private func treeCard(component: HoneyComponent,
+                          nodes: [PayloadTreeNode]) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text("Destination Hierarchy")
+                    .zimMicroLabelStyle()
+                Spacer()
+                Text("KIND")
+                    .zimMicroLabelStyle()
+                    .frame(width: 54, alignment: .trailing)
+                Text("SIZE")
+                    .zimMicroLabelStyle()
+                    .frame(width: 62, alignment: .trailing)
+                Text("MODIFIED")
+                    .zimMicroLabelStyle()
+                    .frame(width: 84, alignment: .trailing)
+                Text("MODE / OWNER")
+                    .zimMicroLabelStyle()
+                    .frame(width: 124, alignment: .trailing)
+                Text("SOURCE")
+                    .zimMicroLabelStyle()
+                    .frame(width: 64, alignment: .trailing)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(HoneyPalette.cardFill.opacity(0.6))
+
+            Divider()
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(flattenedRows(nodes).enumerated()), id: \.offset) {
+                        index, pair in
+                        treeRow(pair.node, depth: pair.depth, rowIndex: index)
+                    }
+                }
+                .padding(.vertical, 6)
+            }
+
+            // Finder-style path bar: sits outside the scroll view so
+            // rows can never cover it.
+            Divider()
+
+            HStack(spacing: 6) {
+                Image(systemName: "folder")
+                    .font(.system(size: 10))
+                    .foregroundStyle(HoneyPalette.textSecondary)
+                Text(model.payloadSelection ?? "No selection")
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(model.payloadSelection == nil
+                                     ? HoneyPalette.textSecondary
+                                     : HoneyPalette.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(HoneyPalette.cardFill.opacity(0.6))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .zimCard()
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    /// Depth-first flattening of the visible tree; collapsed
+    /// folders hide their subtree.
+    private func flattenedRows(_ nodes: [PayloadTreeNode],
+                               depth: Int = 0) -> [(node: PayloadTreeNode, depth: Int)] {
+        var rows: [(node: PayloadTreeNode, depth: Int)] = []
+        for node in nodes {
+            rows.append((node, depth))
+            if case .folder(let path, _, _, let children) = node,
+               expandedFolders.contains(path) {
+                rows.append(contentsOf: flattenedRows(children, depth: depth + 1))
+            }
+        }
+        return rows
+    }
+
+    /// Prunes the tree to the active filter. Folders survive when
+    /// anything beneath them matches.
+    private func prune(_ nodes: [PayloadTreeNode]) -> [PayloadTreeNode] {
+        guard filter != .all else { return nodes }
+        var kept: [PayloadTreeNode] = []
+        for node in nodes {
+            switch node {
+            case .item(let item):
+                if matchesFilter(item) { kept.append(node) }
+            case .folder(let path, let kind, let isEmpty, let children):
+                let pruned = prune(children)
+                if !pruned.isEmpty {
+                    kept.append(.folder(path: path, kind: kind,
+                                        isEmpty: isEmpty, children: pruned))
+                }
+            }
+        }
+        return kept
+    }
+
+    private func matchesFilter(_ item: HoneyPayloadItem) -> Bool {
+        let facts = model.payloadSourceFacts(for: item)
+        switch filter {
+        case .all:
+            return true
+        case .executables:
+            return (facts.posixPermissions ?? 0) & 0o111 != 0
+        case .broken:
+            return !facts.exists
+        }
+    }
+
+    @ViewBuilder
+    private func treeRow(_ node: PayloadTreeNode, depth: Int,
+                         rowIndex: Int) -> some View {
+        switch node {
+        case .folder(let path, let kind, let isEmpty, let children):
+            folderRow(path: path, kind: kind, isEmpty: isEmpty,
+                      hasChildren: !children.isEmpty,
+                      depth: depth, rowIndex: rowIndex)
+        case .item(let item):
+            itemRow(item, depth: depth, rowIndex: rowIndex)
+        }
+    }
+
+    @ViewBuilder
+    private func folderRow(path: String, kind: PayloadFolderKind,
+                           isEmpty: Bool, hasChildren: Bool,
+                           depth: Int, rowIndex: Int) -> some View {
+        let expanded = expandedFolders.contains(path)
+        // Standard locations with nothing placed in them yet are
+        // greyed out; anything beneath makes the folder render
+        // normally.
+        let dimmed = kind == .template && isEmpty
+        let isSelected = model.payloadSelection == path
+        let hue = Color.blue
+
+        HStack(spacing: 7) {
+            if hasChildren {
+                Button {
+                    if expanded {
+                        expandedFolders.remove(path)
+                    } else {
+                        expandedFolders.insert(path)
+                    }
+                } label: {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(HoneyPalette.textSecondary)
+                        .frame(width: 14, height: 14)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Color.clear.frame(width: 14, height: 14)
+            }
+            Image(systemName: "folder")
+                .font(.system(size: 11))
+                .foregroundStyle(dimmed ? HoneyPalette.textSecondary : Color.blue)
+            Text(displayName(for: path))
+                .font(.callout.weight(isSelected ? .semibold : .regular))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .foregroundStyle(dimmed ? HoneyPalette.textSecondary : .primary)
+            Spacer(minLength: 12)
+            Text("Folder")
+                .font(.system(size: 10.5))
+                .foregroundStyle(isSelected ? HoneyBrand.start : HoneyPalette.textSecondary)
+                .frame(width: 54, alignment: .trailing)
+            Text("—")
+                .font(.system(size: 10.5))
+                .foregroundStyle(HoneyPalette.textSecondary)
+                .frame(width: 62, alignment: .trailing)
+            Text("—")
+                .font(.system(size: 10.5))
+                .foregroundStyle(HoneyPalette.textSecondary)
+                .frame(width: 84, alignment: .trailing)
+            if let folder = folderMetadata(for: path) {
+                Text(folderModeOwner(folder))
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(isSelected ? HoneyBrand.start : HoneyPalette.textSecondary)
+                    .lineLimit(1)
+                    .frame(width: 124, alignment: .trailing)
+            } else {
+                Text("—")
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(HoneyPalette.textSecondary)
+                    .frame(width: 124, alignment: .trailing)
+            }
+            Text("—")
+                .font(.system(size: 10.5))
+                .foregroundStyle(HoneyPalette.textSecondary)
+                .frame(width: 64, alignment: .trailing)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .padding(.leading, CGFloat(depth) * 14)
+        .background(
+            isSelected
+                ? AnyShapeStyle(hue.opacity(0.18))
+                : AnyShapeStyle(rowIndex.isMultiple(of: 2)
+                    ? Color.clear
+                    : HoneyBrand.start.opacity(0.045)),
+            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+        )
+        .overlay {
+            if isSelected {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(hue.opacity(0.5), lineWidth: 1)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            model.payloadSelection = path
+        }
+    }
+
+    @ViewBuilder
+    private func itemRow(_ item: HoneyPayloadItem, depth: Int,
+                         rowIndex: Int) -> some View {
+        let facts = model.payloadSourceFacts(for: item)
+        let isSelected = model.payloadSelection == item.destination
+        let hue = HoneyBrand.start
+
+        HStack(spacing: 7) {
+            Color.clear.frame(width: 14, height: 14)
+            Image(systemName: "doc")
+                .font(.system(size: 11))
+                .foregroundStyle(facts.exists ? .green : HoneyPalette.textSecondary)
+            Text(displayName(for: item.destination))
+                .font(.callout.weight(isSelected ? .semibold : .regular))
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if !facts.exists {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 9))
+                    .foregroundStyle(.orange)
+                    .help("Source missing: \(item.path)")
+            }
+            Spacer(minLength: 12)
+            Text(kindLabel(facts))
+                .font(.system(size: 10.5))
+                .foregroundStyle(isSelected ? HoneyBrand.start : HoneyPalette.textSecondary)
+                .frame(width: 54, alignment: .trailing)
+            Text(sizeLabel(facts))
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundStyle(isSelected ? HoneyBrand.start : HoneyPalette.textSecondary)
+                .frame(width: 62, alignment: .trailing)
+            Text(modifiedLabel(facts))
+                .font(.system(size: 10.5))
+                .foregroundStyle(isSelected ? HoneyBrand.start : HoneyPalette.textSecondary)
+                .frame(width: 84, alignment: .trailing)
+            Text(modeOwnerLabel(item, facts))
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundStyle(isSelected ? HoneyBrand.start : HoneyPalette.textSecondary)
+                .lineLimit(1)
+                .frame(width: 124, alignment: .trailing)
+            Text(item.sourceMode.rawValue)
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundStyle(isSelected ? HoneyBrand.start : HoneyPalette.textSecondary)
+                .frame(width: 64, alignment: .trailing)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .padding(.leading, CGFloat(depth) * 14)
+        .background(
+            isSelected
+                ? AnyShapeStyle(hue.opacity(0.18))
+                : AnyShapeStyle(rowIndex.isMultiple(of: 2)
+                    ? Color.clear
+                    : HoneyBrand.start.opacity(0.045)),
+            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+        )
+        .overlay {
+            if isSelected {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(hue.opacity(0.5), lineWidth: 1)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            model.payloadSelection = item.destination
+        }
+    }
+
+    // MARK: Inspector card
+
+    @ViewBuilder
+    private func inspectorCard(component: HoneyComponent) -> some View {
+        VStack(spacing: 0) {
+            if let selection = model.payloadSelection,
+               let item = component.payloadItems
+                   .first(where: { $0.destination == selection }) {
+                itemInspector(item)
+            } else if let selection = model.payloadSelection {
+                folderInspector(path: selection, component: component)
+            } else {
+                VStack(spacing: 10) {
+                    Image(systemName: "info.circle")
+                        .font(.title)
+                        .foregroundStyle(HoneyPalette.textSecondary)
+                    Text("Select a file or folder to inspect")
+                        .font(.callout)
+                        .foregroundStyle(HoneyPalette.textSecondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .zimCard()
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func itemInspector(_ item: HoneyPayloadItem) -> some View {
+        let facts = model.payloadSourceFacts(for: item)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                // Identity
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(displayName(for: item.destination))
+                        .font(.headline)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(identitySubtitle(item, facts))
+                        .font(.system(size: 11))
+                        .foregroundStyle(HoneyPalette.textSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                // On-disk state
+                HStack(spacing: 6) {
+                    Image(systemName: facts.exists
+                          ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .font(.system(size: 11))
+                    Text(facts.exists ? "Present in Source" : "Missing from Source")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .foregroundStyle(facts.exists ? Color.green : Color.orange)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background((facts.exists ? Color.green : Color.orange).opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder((facts.exists ? Color.green : Color.orange).opacity(0.3),
+                                      lineWidth: 1)
+                }
+
+                // Source
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("Source")
+                        .zimMicroLabelStyle()
+                        .padding(.leading, 2)
                     VStack(spacing: 0) {
-                        HStack(spacing: 10) {
-                            Button("Add Files…") {
-                                model.pickPayloadSources(defaultDestination: selectedDestination)
-                            }
-                            .buttonStyle(.plain)
-                            .font(.callout.weight(.medium))
-                            .foregroundStyle(HoneyBrand.start)
-                            Button("Add Folder…") {
-                                model.promptAddFolder(parentDestination: selectedDestination)
-                            }
-                            .buttonStyle(.plain)
-                            .font(.callout.weight(.medium))
-                            .foregroundStyle(HoneyBrand.start)
-                            Text("Destination: \(selectedDestination)")
-                                .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(HoneyPalette.textSecondary)
-                            Spacer()
+                        ZimFieldRow("Resolved Path", value: facts.resolvedURL.path,
+                                    mono: true, plain: true)
+                        ZimFieldRow("Stored Path", value: item.path,
+                                    mono: true, showsDivider: false, plain: true)
+                    }
+                    .padding(.horizontal, 2)
+                    Picker("Source Mode", selection: $modeSelection) {
+                        Text("Absolute").tag(SourceMode.absolute)
+                        Text("Relative").tag(SourceMode.relative)
+                        Text("Bundle").tag(SourceMode.bundled)
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: modeSelection) { _, newValue in
+                        if newValue != item.sourceMode {
+                            model.changePayloadItemMode(destination: item.destination,
+                                                        mode: newValue)
                         }
-                        .padding(.vertical, 7)
+                    }
+                }
+
+                // Ownership & POSIX mode (build-time only)
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("Ownership & POSIX Mode")
+                        .zimMicroLabelStyle()
+                        .padding(.leading, 2)
+                    VStack(spacing: 0) {
+                        metadataField("Owner", text: $ownerText, field: .owner)
+                        metadataField("Group", text: $groupText, field: .group)
+                        metadataField("Permissions", text: $permissionsText,
+                                      field: .permissions)
                         Divider().opacity(0.5)
-                        if component.payloadItems.isEmpty && component.folders.isEmpty {
-                            Text("No payload yet. Pick a folder below as the destination, then add files or new folders.")
+                        Toggle("Do not modify", isOn: $doNotModify)
+                            .font(.callout)
+                            .padding(.vertical, 7)
+                            .onChange(of: doNotModify) { _, _ in
+                                commitItemMetadata(item)
+                            }
+                        Divider().opacity(0.5)
+                        permissionMatrix(for: item, facts: facts)
+                            .padding(.vertical, 8)
+                    }
+                    .padding(.horizontal, 2)
+                }
+
+                // Details
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("Details")
+                        .zimMicroLabelStyle()
+                        .padding(.leading, 2)
+                    VStack(spacing: 0) {
+                        ZimFieldRow("Destination", value: item.destination,
+                                    mono: true, plain: true)
+                        detailValueRow("Size",
+                                       value: facts.size.map {
+                                           GeneralPane.formatBytes($0)
+                                       })
+                        detailValueRow("Modified",
+                                       value: facts.modifiedAt.map {
+                                           Self.detailDateFormatter.string(from: $0)
+                                       })
+                    }
+                    .padding(.horizontal, 2)
+                }
+
+                HStack(spacing: 10) {
+                    Button("Relocate…") {
+                        model.pickPayloadReplacement(destination: item.destination)
+                    }
+                    .buttonStyle(.plain)
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(HoneyBrand.start)
+                    Button("Remove") {
+                        model.removeProjectPayloadItem(destination: item.destination)
+                    }
+                    .buttonStyle(.plain)
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(.red)
+                    Spacer()
+                    Button {
+                        model.revealInFinder(fileURL: facts.resolvedURL)
+                    } label: {
+                        Label("Reveal in Finder", systemImage: "finder")
+                            .font(.callout.weight(.medium))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(HoneyBrand.start)
+                    .disabled(!facts.exists)
+                }
+            }
+            .padding(14)
+        }
+        .task(id: model.payloadSelection) {
+            syncInspectorState(for: item)
+        }
+        .onChange(of: focusedField) { oldValue, newValue in
+            if oldValue != nil && newValue == nil {
+                commitItemMetadata(item)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func folderInspector(path: String, component: HoneyComponent) -> some View {
+        let info = folderInfo(path: path, component: component)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(displayName(for: path))
+                        .font(.headline)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text("Folder • \(kindLabel(info.kind))")
+                        .font(.system(size: 11))
+                        .foregroundStyle(HoneyPalette.textSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                VStack(spacing: 0) {
+                    ZimFieldRow("Destination", value: path,
+                                mono: true, showsDivider: false, plain: true)
+                }
+                .padding(.horizontal, 2)
+
+                if let folder = info.folder {
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text("Ownership & POSIX Mode")
+                            .zimMicroLabelStyle()
+                            .padding(.leading, 2)
+                        VStack(spacing: 0) {
+                            metadataField("Owner", text: $ownerText, field: .owner)
+                            metadataField("Group", text: $groupText, field: .group)
+                            metadataField("Permissions", text: $permissionsText,
+                                          field: .permissions)
+                            Divider().opacity(0.5)
+                            Toggle("Do not modify", isOn: $doNotModify)
                                 .font(.callout)
-                                .foregroundStyle(HoneyPalette.textSecondary)
+                                .padding(.vertical, 7)
+                                .onChange(of: doNotModify) { _, _ in
+                                    commitFolderMetadata(path)
+                                }
+                            Divider().opacity(0.5)
+                            permissionMatrix(folder: folder)
                                 .padding(.vertical, 8)
                         }
-                        ForEach(Array(nodes.enumerated()), id: \.offset) { index, node in
-                            PayloadTreeNodeView(node: node, depth: 0,
-                                                isLast: index == nodes.count - 1,
-                                                model: model,
-                                                expandedFolders: $expandedFolders,
-                                                selectedDestination: $selectedDestination)
+                        .padding(.horizontal, 2)
+                    }
+                } else {
+                    Text("Standard install location. Add a folder or file to place content here.")
+                        .font(.callout)
+                        .foregroundStyle(HoneyPalette.textSecondary)
+                }
+
+                HStack(spacing: 10) {
+                    Button("Use as destination") {
+                        selectedDestination = path
+                    }
+                    .buttonStyle(.plain)
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(HoneyBrand.start)
+                    if info.kind == .user {
+                        Button("Remove") {
+                            model.removeProjectFolder(destination: path)
+                        }
+                        .buttonStyle(.plain)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(.red)
+                    }
+                    Spacer()
+                }
+            }
+            .padding(14)
+        }
+        .task(id: model.payloadSelection) {
+            syncInspectorState(folder: info.folder)
+        }
+        .onChange(of: focusedField) { oldValue, newValue in
+            if oldValue != nil && newValue == nil, info.folder != nil {
+                commitFolderMetadata(path)
+            }
+        }
+    }
+
+    /// §11 details layout: the field name sits on its own row and
+    /// the value on the next row, right-aligned across the full row
+    /// width. An empty value keeps the inline `-`.
+    @ViewBuilder
+    private func detailValueRow(_ label: String, value: String?) -> some View {
+        if let value, !value.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label)
+                    .font(.callout)
+                    .foregroundStyle(HoneyPalette.textSecondary)
+                Text(value)
+                    .font(.system(.callout, design: .monospaced))
+                    .foregroundStyle(HoneyPalette.textSecondary)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .padding(.vertical, 7)
+            Divider().opacity(0.5)
+        } else {
+            ZimFieldRow(label, value: "—", plain: true)
+        }
+    }
+
+    private func metadataField(_ label: String, text: Binding<String>,
+                               field: MetadataField) -> some View {
+        return HStack(spacing: 12) {
+            Text(label)
+                .foregroundStyle(HoneyPalette.textSecondary)
+            Spacer(minLength: 12)
+            TextField(label, text: text)
+                .font(.system(.callout, design: .monospaced))
+                .textFieldStyle(.roundedBorder)
+                .frame(maxWidth: 160)
+                .focused($focusedField, equals: field)
+        }
+        .padding(.vertical, 7)
+        Divider().opacity(0.5)
+    }
+
+    /// Editable R/W/X grid. Toggling a square rewrites the octal
+    /// permissions and commits immediately.
+    @ViewBuilder
+    private func permissionMatrix(for item: HoneyPayloadItem,
+                                  facts: PkgEditorModel.PayloadSourceFacts) -> some View {
+        let current = currentMode(for: item, facts: facts)
+        return matrixBody(current: current) { newMode in
+            permissionsText = String(newMode, radix: 8)
+            commitItemMetadata(item)
+        }
+    }
+
+    @ViewBuilder
+    private func permissionMatrix(folder: HoneyFolder) -> some View {
+        let current = (permissionsText.isEmpty ? nil : Int(permissionsText, radix: 8))
+            ?? folder.permissions.flatMap { Int($0, radix: 8) }
+            ?? 0o755
+        return matrixBody(current: current) { newMode in
+            permissionsText = String(newMode, radix: 8)
+            commitFolderMetadata(folder.destination)
+        }
+    }
+
+    private func matrixBody(current: Int,
+                            onToggle: @escaping (Int) -> Void) -> some View {
+        // Each row carries its own read/write/exec masks.
+        let rows: [(String, Int, Int, Int, Int)] = [
+            ("Owner", (current >> 6) & 7, 0o400, 0o200, 0o100),
+            ("Group", (current >> 3) & 7, 0o040, 0o020, 0o010),
+            ("Everyone", current & 7, 0o004, 0o002, 0o001),
+        ]
+        return VStack(spacing: 6) {
+            HStack {
+                Text("").frame(width: 64, alignment: .leading)
+                Spacer()
+                HStack(spacing: 14) {
+                    ForEach(["Read", "Write", "Exec"], id: \.self) { title in
+                        Text(title)
+                            .font(.system(size: 10))
+                            .foregroundStyle(HoneyPalette.textSecondary)
+                            .frame(width: 34)
+                    }
+                }
+            }
+            ForEach(rows, id: \.0) { title, bits, readMask, writeMask, execMask in
+                HStack {
+                    Text(title)
+                        .font(.system(size: 11))
+                        .foregroundStyle(HoneyPalette.textSecondary)
+                        .frame(width: 64, alignment: .leading)
+                    Spacer()
+                    HStack(spacing: 14) {
+                        matrixSquare(set: bits & 4 != 0) {
+                            onToggle(current ^ readMask)
+                        }
+                        matrixSquare(set: bits & 2 != 0) {
+                            onToggle(current ^ writeMask)
+                        }
+                        matrixSquare(set: bits & 1 != 0) {
+                            onToggle(current ^ execMask)
                         }
                     }
                 }
             }
-            .padding(24)
-            .frame(maxWidth: 780, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .onAppear {
-                guard !didSeedExpansion else { return }
-                didSeedExpansion = true
-                // Expand the empty template hierarchy on first
-                // open so the standard install locations are visible.
-                expandedFolders.formUnion(emptyFolderPaths(in: nodes))
-            }
         }
     }
+
+    private func matrixSquare(set: Bool, onTap: @escaping () -> Void) -> some View {
+        Button(action: onTap) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(set ? HoneyBrand.start : Color.clear)
+                    .frame(width: 16, height: 16)
+                if !set {
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .strokeBorder(HoneyPalette.cardStroke, lineWidth: 1)
+                        .frame(width: 16, height: 16)
+                }
+                if set {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(.white)
+                }
+            }
+            .frame(width: 34)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: State sync & commits
+
+    private func syncInspectorState(for item: HoneyPayloadItem) {
+        ownerText = item.owner ?? ""
+        groupText = item.group ?? ""
+        permissionsText = item.permissions ?? ""
+        doNotModify = item.doNotModify
+        modeSelection = item.sourceMode
+    }
+
+    private func syncInspectorState(folder: HoneyFolder?) {
+        ownerText = folder?.owner ?? ""
+        groupText = folder?.group ?? ""
+        permissionsText = folder?.permissions ?? ""
+        doNotModify = folder?.doNotModify ?? false
+    }
+
+    private func commitItemMetadata(_ item: HoneyPayloadItem) {
+        model.updatePayloadItemMetadata(
+            destination: item.destination,
+            owner: ownerText.isEmpty ? nil : ownerText,
+            group: groupText.isEmpty ? nil : groupText,
+            permissions: permissionsText.isEmpty ? nil : permissionsText,
+            doNotModify: doNotModify)
+    }
+
+    private func commitFolderMetadata(_ destination: String) {
+        model.updateFolderMetadata(
+            destination: destination,
+            owner: ownerText.isEmpty ? nil : ownerText,
+            group: groupText.isEmpty ? nil : groupText,
+            permissions: permissionsText.isEmpty ? nil : permissionsText,
+            doNotModify: doNotModify)
+    }
+
+    /// The mode the matrix edits: stored permissions first, then
+    /// the live source mode, then a plain-file default.
+    private func currentMode(for item: HoneyPayloadItem,
+                             facts: PkgEditorModel.PayloadSourceFacts) -> Int {
+        if !permissionsText.isEmpty, let text = Int(permissionsText, radix: 8) {
+            return text
+        }
+        if let stored = item.permissions.flatMap({ Int($0, radix: 8) }) {
+            return stored
+        }
+        if let live = facts.posixPermissions {
+            return live
+        }
+        return 0o644
+    }
+
+    // MARK: Formatting
+
+    private func displayName(for path: String) -> String {
+        String(path.split(separator: "/").last ?? "")
+    }
+
+    private func kindLabel(_ facts: PkgEditorModel.PayloadSourceFacts) -> String {
+        if facts.isDirectory { return "Folder" }
+        if facts.isSymlink { return "Symlink" }
+        return "File"
+    }
+
+    private func sizeLabel(_ facts: PkgEditorModel.PayloadSourceFacts) -> String {
+        guard !facts.isDirectory, !facts.isSymlink, let size = facts.size else {
+            return "—"
+        }
+        return GeneralPane.formatBytes(size)
+    }
+
+    private func modifiedLabel(_ facts: PkgEditorModel.PayloadSourceFacts) -> String {
+        guard let date = facts.modifiedAt else { return "—" }
+        return Self.rowDateFormatter.string(from: date)
+    }
+
+    /// MODE / OWNER column: live facts when the source exists,
+    /// the stored values otherwise.
+    private func modeOwnerLabel(_ item: HoneyPayloadItem,
+                               _ facts: PkgEditorModel.PayloadSourceFacts) -> String {
+        if facts.exists, let perms = facts.posixPermissions {
+            return "\(octalMode(perms)) \(facts.ownerName ?? "?"):\(facts.groupName ?? "?")"
+        }
+        if let permissions = item.permissions {
+            return "\(permissions) \(item.owner ?? "?"):\(item.group ?? "?")"
+        }
+        return "—"
+    }
+
+    private func octalMode(_ mode: Int) -> String {
+        String(format: "%04o", mode & 0o7777)
+    }
+
+    private func identitySubtitle(_ item: HoneyPayloadItem,
+                                  _ facts: PkgEditorModel.PayloadSourceFacts) -> String {
+        if facts.isDirectory { return "Folder" }
+        if facts.isSymlink { return "Symlink" }
+        if let size = facts.size {
+            return "File • \(GeneralPane.formatBytes(size))"
+        }
+        return "File"
+    }
+
+    private func kindLabel(_ kind: PayloadFolderKind) -> String {
+        switch kind {
+        case .template: return "Standard location"
+        case .user: return "User-created folder"
+        case .derived: return "Derived folder"
+        }
+    }
+
+    private func folderInfo(path: String,
+                            component: HoneyComponent) -> (kind: PayloadFolderKind,
+                                                            folder: HoneyFolder?) {
+        if let folder = component.folders.first(where: { $0.destination == path }) {
+            return (.user, folder)
+        }
+        if payloadTemplateFolders.contains(path) {
+            return (.template, nil)
+        }
+        return (.derived, nil)
+    }
+
+    private func folderMetadata(for path: String) -> HoneyFolder? {
+        guard let component = model.scopedProjectComponent else { return nil }
+        return component.folders.first { $0.destination == path }
+    }
+
+    private func folderModeOwner(_ folder: HoneyFolder) -> String {
+        if let permissions = folder.permissions {
+            return "\(permissions) \(folder.owner ?? "?"):\(folder.group ?? "?")"
+        }
+        return "—"
+    }
+}
+
+enum PayloadFilter {
+    case all
+    case executables
+    case broken
+}
+
+enum MetadataField: Hashable {
+    case owner
+    case group
+    case permissions
 }
 
 /// How a folder node came to exist: a built-in standard install
@@ -136,7 +976,7 @@ let payloadTemplateFolders: [String] = [
 /// nodes sort before items, both alphabetically. A folder is
 /// `isEmpty` when no payload item sits beneath it.
 func buildPayloadTree(items: [HoneyPayloadItem],
-                      userFolders: [String]) -> [PayloadTreeNode] {
+                      userFolders: [HoneyFolder]) -> [PayloadTreeNode] {
     var byParent: [String: [HoneyPayloadItem]] = [:]
     var folderKinds: [String: PayloadFolderKind] = [:]
     for path in payloadTemplateFolders {
@@ -144,10 +984,10 @@ func buildPayloadTree(items: [HoneyPayloadItem],
     }
     var folderPaths: Set<String> = Set(folderKinds.keys)
     for folder in userFolders {
-        folderKinds[folder] = .user
-        folderPaths.insert(folder)
+        folderKinds[folder.destination] = .user
+        folderPaths.insert(folder.destination)
         // Ancestors of a user folder appear as derived folders.
-        let segments = folder.split(separator: "/")
+        let segments = folder.destination.split(separator: "/")
         for end in 1..<segments.count {
             let ancestor = "/" + segments.prefix(end).joined(separator: "/")
             folderPaths.insert(ancestor)
@@ -204,146 +1044,4 @@ func emptyFolderPaths(in nodes: [PayloadTreeNode]) -> Set<String> {
         }
     }
     return paths
-}
-
-struct PayloadTreeNodeView: View {
-    let node: PayloadTreeNode
-    let depth: Int
-    let isLast: Bool
-    let model: PkgEditorModel
-    @Binding var expandedFolders: Set<String>
-    @Binding var selectedDestination: String
-
-    var body: some View {
-        switch node {
-        case .folder(let path, let kind, let isEmpty, let children):
-            let expanded = expandedFolders.contains(path)
-            // Standard locations with nothing placed in them yet
-            // are greyed out; anything beneath makes the folder
-            // render normally.
-            let dimmed = kind == .template && isEmpty
-            VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    Button {
-                        if expanded {
-                            expandedFolders.remove(path)
-                        } else {
-                            expandedFolders.insert(path)
-                        }
-                    } label: {
-                        Image(systemName: expanded ? "chevron-down" : "chevron-right")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(HoneyPalette.textSecondary)
-                    }
-                    .buttonStyle(.plain)
-                    Image(systemName: "folder")
-                        .font(.system(size: 12))
-                        .foregroundStyle(dimmed ? HoneyPalette.textSecondary : HoneyBrand.start)
-                    Text(displayName(for: path))
-                        .font(.system(.callout, design: .monospaced))
-                        .foregroundStyle(dimmed ? HoneyPalette.textSecondary : .primary)
-                    Text(path)
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(HoneyPalette.textSecondary)
-                    Spacer()
-                    Button("Use as destination") {
-                        selectedDestination = path
-                    }
-                    .buttonStyle(.plain)
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(HoneyBrand.start)
-                    if kind == .user {
-                        Button("Remove") {
-                            model.removeProjectFolder(destination: path)
-                        }
-                        .buttonStyle(.plain)
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(.red)
-                    }
-                }
-                .padding(.leading, CGFloat(depth) * 22)
-                .padding(.vertical, 6)
-                if expanded {
-                    ForEach(Array(children.enumerated()), id: \.offset) { childIndex, child in
-                        PayloadTreeNodeView(node: child, depth: depth + 1,
-                                            isLast: childIndex == children.count - 1,
-                                            model: model,
-                                            expandedFolders: $expandedFolders,
-                                            selectedDestination: $selectedDestination)
-                    }
-                }
-            }
-        case .item(let item):
-            itemRow(item)
-        }
-    }
-
-    private func displayName(for path: String) -> String {
-        String(path.split(separator: "/").last ?? "")
-    }
-
-    private func itemRow(_ item: HoneyPayloadItem) -> some View {
-        let check = model.projectLinkChecks.first {
-            $0.path == item.path && $0.mode == item.sourceMode
-        }
-        return VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: "doc")
-                    .font(.system(size: 12))
-                    .foregroundStyle(HoneyPalette.textSecondary)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(displayName(for: item.destination))
-                        .font(.system(.callout, design: .monospaced))
-                    Text(item.destination)
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(HoneyPalette.textSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                Spacer(minLength: 0)
-                if let owner = item.owner, !owner.isEmpty {
-                    Text("owner \(owner)")
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(HoneyPalette.textSecondary)
-                }
-                if let group = item.group, !group.isEmpty {
-                    Text("group \(group)")
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(HoneyPalette.textSecondary)
-                }
-                if let permissions = item.permissions {
-                    Text(permissions)
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(HoneyPalette.textSecondary)
-                }
-                Text(item.sourceMode.rawValue)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(HoneyPalette.textSecondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(HoneyPalette.wellFill, in: Capsule())
-                if check?.isBroken == true {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.orange)
-                        .help("Source missing: \(item.path)")
-                    Button("Relocate…") {
-                        model.pickPayloadReplacement(destination: item.destination)
-                    }
-                    .buttonStyle(.plain)
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(HoneyBrand.start)
-                }
-                Button("Remove") {
-                    model.removeProjectPayloadItem(destination: item.destination)
-                }
-                .buttonStyle(.plain)
-                .font(.callout.weight(.medium))
-                .foregroundStyle(.red)
-            }
-            .padding(.leading, CGFloat(depth) * 22)
-            .padding(.vertical, 7)
-            if !isLast { Divider().opacity(0.5) }
-        }
-    }
 }

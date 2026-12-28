@@ -663,6 +663,109 @@ final class PkgEditorModel {
         }
     }
 
+    /// Live facts about a payload item's source file, read from disk
+    /// at render time — size, dates, ownership, and POSIX mode.
+    struct PayloadSourceFacts {
+        var resolvedURL: URL
+        var exists: Bool
+        var isDirectory: Bool
+        var isSymlink: Bool
+        var size: Int64?
+        var modifiedAt: Date?
+        var ownerID: UInt32?
+        var groupID: UInt32?
+        var posixPermissions: Int?
+        var ownerName: String?
+        var groupName: String?
+    }
+
+    /// Resolves an item's stored source and reads its attributes.
+    func payloadSourceFacts(for item: HoneyPayloadItem) -> PayloadSourceFacts {
+        let resolved = PathModeResolver.resolve(mode: item.sourceMode,
+                                                path: item.path, projectURL: url)
+        var facts = PayloadSourceFacts(resolvedURL: resolved,
+                                       exists: false, isDirectory: false,
+                                       isSymlink: false, size: nil,
+                                       modifiedAt: nil, ownerID: nil,
+                                       groupID: nil, posixPermissions: nil,
+                                       ownerName: nil, groupName: nil)
+        guard FileManager.default.fileExists(atPath: resolved.path) else { return facts }
+        facts.exists = true
+        var isDirectory: ObjCBool = false
+        FileManager.default.fileExists(atPath: resolved.path,
+                                       isDirectory: &isDirectory)
+        facts.isDirectory = isDirectory.boolValue
+        if let attributes = try? FileManager.default.attributesOfItem(atPath: resolved.path) {
+            facts.isSymlink = (attributes[.type] as? String)
+                == FileAttributeType.typeSymbolicLink.rawValue
+            if let size = attributes[.size] as? NSNumber {
+                facts.size = size.int64Value
+            }
+            facts.modifiedAt = attributes[.modificationDate] as? Date
+            if let perms = attributes[.posixPermissions] as? NSNumber {
+                facts.posixPermissions = perms.intValue
+            }
+            if let owner = attributes[FileAttributeKey(rawValue: "owner")] as? NSNumber {
+                facts.ownerID = UInt32(owner.intValue)
+                facts.ownerName = Self.ownerName(for: facts.ownerID ?? 0)
+            }
+            if let group = attributes[FileAttributeKey(rawValue: "group")] as? NSNumber {
+                facts.groupID = UInt32(group.intValue)
+                facts.groupName = Self.groupName(for: facts.groupID ?? 0)
+            }
+        }
+        return facts
+    }
+
+    private static func ownerName(for uid: UInt32) -> String? {
+        guard let entry = getpwuid(uid), let name = entry.pointee.pw_name else { return nil }
+        return String(cString: name)
+    }
+
+    private static func groupName(for gid: UInt32) -> String? {
+        guard let entry = getgrgid(gid), let name = entry.pointee.gr_name else { return nil }
+        return String(cString: name)
+    }
+
+    /// Rewrites one payload item's owner/group/permissions and
+    /// "do not modify" flag from the inspector.
+    func updatePayloadItemMetadata(destination: String, owner: String?,
+                                   group: String?, permissions: String?,
+                                   doNotModify: Bool) {
+        guard let component = scopedProjectComponent else { return }
+        updateSchema { $0.updatePayloadItemMetadata(
+            toComponent: component.name, destination: destination,
+            owner: owner, group: group, permissions: permissions,
+            doNotModify: doNotModify) }
+    }
+
+    /// Rewrites one empty folder's owner/group/permissions and
+    /// "do not modify" flag from the inspector.
+    func updateFolderMetadata(destination: String, owner: String?,
+                              group: String?, permissions: String?,
+                              doNotModify: Bool) {
+        guard let component = scopedProjectComponent else { return }
+        updateSchema { $0.updateFolder(
+            toComponent: component.name, destination: destination,
+            owner: owner, group: group, permissions: permissions,
+            doNotModify: doNotModify) }
+    }
+
+    /// Switches one payload item's source mode from the inspector:
+    /// re-picks the file, then stores it under the new mode.
+    func changePayloadItemMode(destination: String, mode: SourceMode) {
+        guard scopedProjectComponent != nil else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.resolvesAliases = false
+        panel.treatsFilePackagesAsDirectories = true
+        panel.message = "Choose the file for \(destination) as \(mode.rawValue)."
+        guard panel.runModal() == .OK, let source = panel.url else { return }
+        relocateProjectPayloadItem(destination: destination, from: source, mode: mode)
+    }
+
     // MARK: - Build (WP4)
 
     /// Chronological activity log of the current/last build run (§3).

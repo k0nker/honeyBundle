@@ -340,7 +340,8 @@ struct HoneyStagerTests {
             version: "1.0", kind: .flat)
         schema.appendComponent(HoneyComponent(
             name: "Example", identifier: "com.example.app", version: "1.0",
-            folders: ["/Library/Widgets", "/usr/local/share/docs"]))
+            folders: [HoneyFolder(destination: "/Library/Widgets"),
+                      HoneyFolder(destination: "/usr/local/share/docs")]))
 
         let stageRoot = root.appendingPathComponent("stage", isDirectory: true)
         let staged = try HoneyStager.stage(
@@ -359,6 +360,80 @@ struct HoneyStagerTests {
                 atPath: folderURL.path)[.posixPermissions] as? NSNumber
             #expect(mode?.intValue == 0o755)
         }
+    }
+
+    @Test("do not modify item keeps the source's mode on the staged copy")
+    func stagedDoNotModifyItem() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("honeystage-\(UUID().uuidString)", isDirectory: true)
+        let artifacts = root.appendingPathComponent("artifacts", isDirectory: true)
+        let project = root.appendingPathComponent("Example.honeypkg", isDirectory: true)
+        try FileManager.default.createDirectory(at: artifacts,
+                                                withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: project,
+                                                withIntermediateDirectories: true)
+        let tool = artifacts.appendingPathComponent("tool")
+        try "tool".write(to: tool, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644],
+                                              ofItemAtPath: tool.path)
+
+        var schema = try HoneySchema.newProject(
+            name: "Example", identifier: "com.example.app",
+            version: "1.0", kind: .flat)
+        schema.appendComponent(HoneyComponent(
+            name: "Example", identifier: "com.example.app", version: "1.0"))
+        schema.appendPayloadItem(toComponent: "Example", HoneyPayloadItem(
+            destination: "/usr/local/bin/tool", sourceMode: .relative,
+            path: "../artifacts/tool", permissions: "755", doNotModify: true))
+
+        let stageRoot = root.appendingPathComponent("stage", isDirectory: true)
+        let staged = try HoneyStager.stage(
+            schema: schema, projectURL: project, into: stageRoot,
+            runner: MockProcessRunner())
+
+        let component = try #require(staged["Example"])
+        let stagedTool = try #require(component.payloadURL)
+            .appendingPathComponent("usr/local/bin/tool")
+        let mode = try FileManager.default.attributesOfItem(
+            atPath: stagedTool.path)[.posixPermissions] as? NSNumber
+        #expect(mode?.intValue == 0o644) // source mode kept, "755" not applied
+    }
+
+    @Test("folder permissions apply unless do not modify")
+    func stagedDoNotModifyFolder() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("honeystage-\(UUID().uuidString)", isDirectory: true)
+        let project = root.appendingPathComponent("Example.honeypkg", isDirectory: true)
+        try FileManager.default.createDirectory(at: project,
+                                                withIntermediateDirectories: true)
+
+        var schema = try HoneySchema.newProject(
+            name: "Example", identifier: "com.example.app",
+            version: "1.0", kind: .flat)
+        schema.appendComponent(HoneyComponent(
+            name: "Example", identifier: "com.example.app", version: "1.0",
+            folders: [HoneyFolder(destination: "/Library/Widgets",
+                                   permissions: "700"),
+                      HoneyFolder(destination: "/usr/local/share/docs",
+                                   permissions: "700", doNotModify: true)]))
+
+        let stageRoot = root.appendingPathComponent("stage", isDirectory: true)
+        let staged = try HoneyStager.stage(
+            schema: schema, projectURL: project, into: stageRoot,
+            runner: MockProcessRunner())
+
+        let component = try #require(staged["Example"])
+        let payloadURL = try #require(component.payloadURL)
+        let applied = try FileManager.default.attributesOfItem(
+            atPath: payloadURL
+                .appendingPathComponent("Library/Widgets", isDirectory: true).path
+        )[.posixPermissions] as? NSNumber
+        #expect(applied?.intValue == 0o700)
+        let untouched = try FileManager.default.attributesOfItem(
+            atPath: payloadURL
+                .appendingPathComponent("usr/local/share/docs", isDirectory: true).path
+        )[.posixPermissions] as? NSNumber
+        #expect(untouched?.intValue == 0o755) // creation default, "700" not applied
     }
 }
 

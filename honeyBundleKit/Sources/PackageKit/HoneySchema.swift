@@ -60,15 +60,21 @@ public struct HoneyPayloadItem: Equatable, Sendable {
     public var owner: String?
     public var group: String?
     public var permissions: String?
+    /// When true, build time leaves the staged copy exactly as the
+    /// source is — the stored owner/group/permissions are not applied
+    /// (the install destination already exists, so don't touch it).
+    public var doNotModify: Bool
 
     public init(destination: String, sourceMode: SourceMode, path: String,
-                owner: String? = nil, group: String? = nil, permissions: String? = nil) {
+                owner: String? = nil, group: String? = nil, permissions: String? = nil,
+                doNotModify: Bool = false) {
         self.destination = destination
         self.sourceMode = sourceMode
         self.path = path
         self.owner = owner
         self.group = group
         self.permissions = permissions
+        self.doNotModify = doNotModify
     }
 
     init?(value: HoneyJSONValue) {
@@ -82,6 +88,7 @@ public struct HoneyPayloadItem: Equatable, Sendable {
         self.owner = value.string("owner")
         self.group = value.string("group")
         self.permissions = value.string("permissions")
+        self.doNotModify = value.bool("doNotModify") ?? false
     }
 
     var value: HoneyJSONValue {
@@ -93,6 +100,54 @@ public struct HoneyPayloadItem: Equatable, Sendable {
         if let owner { pairs.append(("owner", .string(owner))) }
         if let group { pairs.append(("group", .string(group))) }
         if let permissions { pairs.append(("permissions", .string(permissions))) }
+        if doNotModify { pairs.append(("doNotModify", .bool(true))) }
+        return .object(JSONObject(pairs: pairs))
+    }
+}
+
+/// One empty install path the user created in the payload tree.
+/// Unlike payload items, a folder has no source file: build time
+/// creates the directory only, applying owner/group/permissions
+/// unless `doNotModify` says the destination already exists.
+public struct HoneyFolder: Equatable, Sendable {
+    public var destination: String
+    public var owner: String?
+    public var group: String?
+    public var permissions: String?
+    public var doNotModify: Bool
+
+    public init(destination: String, owner: String? = nil, group: String? = nil,
+                permissions: String? = nil, doNotModify: Bool = false) {
+        self.destination = destination
+        self.owner = owner
+        self.group = group
+        self.permissions = permissions
+        self.doNotModify = doNotModify
+    }
+
+    init?(value: HoneyJSONValue) {
+        // Plain-string entries (written before folder attributes existed)
+        // are still accepted.
+        if let destination = value.stringValue {
+            self.init(destination: destination)
+            return
+        }
+        guard let destination = value.string("destination") else { return nil }
+        self.init(destination: destination,
+                  owner: value.string("owner"),
+                  group: value.string("group"),
+                  permissions: value.string("permissions"),
+                  doNotModify: value.bool("doNotModify") ?? false)
+    }
+
+    var value: HoneyJSONValue {
+        var pairs: [(String, HoneyJSONValue)] = [
+            ("destination", .string(destination)),
+        ]
+        if let owner { pairs.append(("owner", .string(owner))) }
+        if let group { pairs.append(("group", .string(group))) }
+        if let permissions { pairs.append(("permissions", .string(permissions))) }
+        if doNotModify { pairs.append(("doNotModify", .bool(true))) }
         return .object(JSONObject(pairs: pairs))
     }
 }
@@ -140,9 +195,9 @@ public struct HoneyComponent: Equatable, Sendable {
     public var minOSVersion: String?
     public var largePayload: Bool
     public var componentPlist: String?
-    /// Destinations of empty folders the user created in the
-    /// payload tree (install paths with nothing in them yet).
-    public var folders: [String]
+    /// Empty folders the user created in the payload tree (install
+    /// paths with nothing in them yet).
+    public var folders: [HoneyFolder]
     public var payloadItems: [HoneyPayloadItem]
     public var scripts: [HoneyScriptItem]
 
@@ -150,7 +205,7 @@ public struct HoneyComponent: Equatable, Sendable {
                 installLocation: String = "/", ownership: Ownership = .recommended,
                 compression: Compression? = nil, minOSVersion: String? = nil,
                 largePayload: Bool = false, componentPlist: String? = nil,
-                folders: [String] = [], payloadItems: [HoneyPayloadItem] = [],
+                folders: [HoneyFolder] = [], payloadItems: [HoneyPayloadItem] = [],
                 scripts: [HoneyScriptItem] = []) {
         self.name = name
         self.identifier = identifier
@@ -181,7 +236,7 @@ public struct HoneyComponent: Equatable, Sendable {
         self.minOSVersion = value.string("minOSVersion")
         self.largePayload = value.bool("largePayload") ?? false
         self.componentPlist = value.string("componentPlist")
-        self.folders = (value.array("folders") ?? []).compactMap { $0.stringValue }
+        self.folders = (value.array("folders") ?? []).compactMap(HoneyFolder.init(value:))
         self.payloadItems = (value.array("payloadItems") ?? [])
             .compactMap(HoneyPayloadItem.init(value:))
         self.scripts = (value.array("scripts") ?? [])
@@ -200,7 +255,7 @@ public struct HoneyComponent: Equatable, Sendable {
         if let minOSVersion { pairs.append(("minOSVersion", .string(minOSVersion))) }
         pairs.append(("largePayload", .bool(largePayload)))
         if let componentPlist { pairs.append(("componentPlist", .string(componentPlist))) }
-        pairs.append(("folders", .array(folders.map { .string($0) })))
+        pairs.append(("folders", .array(folders.map(\.value))))
         pairs.append(("payloadItems", .array(payloadItems.map(\.value))))
         pairs.append(("scripts", .array(scripts.map(\.value))))
         return .object(JSONObject(pairs: pairs))
@@ -416,13 +471,72 @@ public struct HoneySchema: Equatable, Sendable {
 
     /// Records an empty folder destination in a component.
     public mutating func addFolder(toComponent name: String, destination: String) {
-        appendToComponentArray(named: name, key: "folders", value: .string(destination))
+        appendToComponentArray(named: name, key: "folders",
+                               value: HoneyFolder(destination: destination).value)
     }
 
     /// Drops one empty folder destination from a component.
     public mutating func removeFolder(toComponent name: String, destination: String) {
         mutateComponentArray(named: name, key: "folders") { values in
-            values.removeAll { $0.stringValue == destination }
+            values.removeAll {
+                $0.stringValue == destination || $0.string("destination") == destination
+            }
+        }
+    }
+
+    /// Rewrites one empty folder's owner/group/permissions and
+    /// `doNotModify` flag, keeping its destination. A nil owner,
+    /// group, or permissions clears the stored key.
+    public mutating func updateFolder(toComponent name: String, destination: String,
+                                      owner: String?, group: String?,
+                                      permissions: String?, doNotModify: Bool) {
+        mutateComponentArray(named: name, key: "folders") { values in
+            guard let index = values.firstIndex(where: {
+                $0.string("destination") == destination
+            }), var object = values[index].objectValue else { return }
+            Self.setOptional(&object, "owner", owner.map { .string($0) })
+            Self.setOptional(&object, "group", group.map { .string($0) })
+            Self.setOptional(&object, "permissions", permissions.map { .string($0) })
+            if doNotModify {
+                object.set("doNotModify", value: .bool(true))
+            } else {
+                object.remove("doNotModify")
+            }
+            values[index] = .object(object)
+        }
+    }
+
+    /// Rewrites one payload item's owner/group/permissions and
+    /// `doNotModify` flag, keeping destination, mode, path, and
+    /// any unknown keys. A nil owner, group, or permissions
+    /// clears the stored key.
+    public mutating func updatePayloadItemMetadata(toComponent name: String,
+                                                   destination: String,
+                                                   owner: String?, group: String?,
+                                                   permissions: String?,
+                                                   doNotModify: Bool) {
+        mutateComponentArray(named: name, key: "payloadItems") { values in
+            guard let index = values.firstIndex(where: {
+                $0.string("destination") == destination
+            }), var object = values[index].objectValue else { return }
+            Self.setOptional(&object, "owner", owner.map { .string($0) })
+            Self.setOptional(&object, "group", group.map { .string($0) })
+            Self.setOptional(&object, "permissions", permissions.map { .string($0) })
+            if doNotModify {
+                object.set("doNotModify", value: .bool(true))
+            } else {
+                object.remove("doNotModify")
+            }
+            values[index] = .object(object)
+        }
+    }
+
+    private static func setOptional(_ object: inout JSONObject, _ key: String,
+                             _ value: HoneyJSONValue?) {
+        if let value {
+            object.set(key, value: value)
+        } else {
+            object.remove(key)
         }
     }
 
