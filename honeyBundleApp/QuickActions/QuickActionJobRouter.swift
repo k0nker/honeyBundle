@@ -364,6 +364,7 @@ final class QuickActionJobRouter {
         let passwordField = NSSecureTextField(frame: NSRect(x: 0, y: 0,
                                                            width: 240, height: 24))
         alert.accessoryView = passwordField
+        alert.window.initialFirstResponder = passwordField
         alert.addButton(withTitle: "Extract")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }

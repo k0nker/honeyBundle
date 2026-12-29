@@ -880,6 +880,7 @@ final class PkgEditorModel {
         field.placeholderString = "Folder name"
         field.isEditable = true
         alert.accessoryView = field
+        alert.window.initialFirstResponder = field
         alert.addButton(withTitle: "Create")
         alert.addButton(withTitle: "Cancel")
         NSApp.activate(ignoringOtherApps: true)

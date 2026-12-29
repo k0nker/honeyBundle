@@ -8,6 +8,7 @@ import SharedSettings
 /// the Extract button) and "Extract Here" (auto-starts, lands on progress).
 struct ExtractDialogView: View {
     @ObservedObject var session: ExtractSession
+    @FocusState private var passwordFocused: Bool
 
     var body: some View {
         Group {
@@ -66,6 +67,8 @@ struct ExtractDialogView: View {
                 }
                 SecureField("Password", text: $session.password)
                     .textFieldStyle(.roundedBorder)
+                    .focused($passwordFocused)
+                    .onAppear { passwordFocused = true }
             }
             Spacer()
             HStack {

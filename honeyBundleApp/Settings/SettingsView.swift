@@ -980,7 +980,10 @@ struct PackagesSettingsPane: View {
     }
 
     private func refreshIdentities() {
+        // Same filter as the builder's signing pane: only installer
+        // identities (name contains "Installer") can sign .pkg files.
         identities = CodeSigningIdentities.valid()
+            .filter { $0.name.contains("Installer") }
         let stored = model.packageSigningIdentityHash
         if !stored.isEmpty,
            !identities.contains(where: { $0.hash == stored }) {
