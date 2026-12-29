@@ -411,6 +411,7 @@ public struct HoneySchema: Equatable, Sendable {
         }
         return BuildOptions(
             signingIdentity: object.lookup("signingIdentity")?.stringValue,
+            applicationIdentity: object.lookup("applicationIdentity")?.stringValue,
             keychainProfile: object.lookup("keychainProfile")?.stringValue,
             notarize: object.lookup("notarize")?.boolValue ?? false,
             useTimestamp: object.lookup("useTimestamp")?.boolValue ?? true,
@@ -421,6 +422,8 @@ public struct HoneySchema: Equatable, Sendable {
         var object = root.object("buildOptions") ?? JSONObject(pairs: [])
         Self.setOptional(&object, "signingIdentity",
                          options.signingIdentity.map { .string($0) })
+        Self.setOptional(&object, "applicationIdentity",
+                         options.applicationIdentity.map { .string($0) })
         Self.setOptional(&object, "keychainProfile",
                          options.keychainProfile.map { .string($0) })
         object.set("notarize", value: .bool(options.notarize))

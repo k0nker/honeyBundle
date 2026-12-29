@@ -22,6 +22,7 @@ public struct SigningIdentity: Sendable, Equatable, Identifiable {
     }
 
     public var isInstaller: Bool { kind == .installer }
+    public var isApplication: Bool { kind == .application }
 
     /// Team id parsed from a trailing "(XXXX)" in the display name,
     /// e.g. "Developer ID Installer: BLAKE ZIMMERMAN (69SD3NQCD8)".

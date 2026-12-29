@@ -1427,6 +1427,25 @@ final class PkgEditorModel {
         updateBuildOptions {
             $0.signingIdentity = (identity?.isInstaller ?? true)
                 ? identity?.displayName : nil
+            // DMGs are signed with codesign, which needs an
+            // Application identity — auto-pick the same-team one
+            // when no DMG identity is set yet.
+            if $0.applicationIdentity == nil, let identity,
+               identity.isInstaller, !identity.teamId.isEmpty,
+               let match = signingIdentities.first(where: {
+                   $0.isApplication && $0.teamId == identity.teamId
+               }) {
+                $0.applicationIdentity = match.displayName
+            }
+        }
+    }
+
+    /// Pick the Application identity used to `codesign` the DMG in
+    /// Build and Bundle. Only application identities sign code.
+    func selectApplicationIdentity(_ identity: SigningIdentity?) {
+        updateBuildOptions {
+            $0.applicationIdentity = (identity?.isApplication ?? true)
+                ? identity?.displayName : nil
         }
     }
 

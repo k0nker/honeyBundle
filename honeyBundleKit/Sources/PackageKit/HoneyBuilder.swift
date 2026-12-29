@@ -6,6 +6,11 @@ public struct BuildOptions: Sendable, Equatable {
     /// Signing identity (`security find-identity -v` pick), e.g.
     /// "Developer ID Installer: …". Nil builds unsigned.
     public var signingIdentity: String?
+    /// Application identity for signing the DMG with `codesign`
+    /// (e.g. "Developer ID Application: …"). Installer identities
+    /// cannot sign code, so the DMG needs its own pick; falls back
+    /// to `signingIdentity` when unset.
+    public var applicationIdentity: String?
     /// Keychain profile stored via `xcrun notarytool store-credentials`.
     public var keychainProfile: String?
     /// Notarize + staple after signing. Requires `keychainProfile`.
@@ -16,10 +21,12 @@ public struct BuildOptions: Sendable, Equatable {
     /// deprecated (macOS 27) `hdiutil create`.
     public var useDiskutilImage: Bool
 
-    public init(signingIdentity: String? = nil, keychainProfile: String? = nil,
+    public init(signingIdentity: String? = nil, applicationIdentity: String? = nil,
+                keychainProfile: String? = nil,
                 notarize: Bool = false, useTimestamp: Bool = true,
                 useDiskutilImage: Bool = false) {
         self.signingIdentity = signingIdentity
+        self.applicationIdentity = applicationIdentity
         self.keychainProfile = keychainProfile
         self.notarize = notarize
         self.useTimestamp = useTimestamp
@@ -542,13 +549,16 @@ public struct HoneyBuilder {
         guard result.succeeded else {
             throw HoneyBuildError.stepFailed(wrapLabel, result.exitCode)
         }
-        var signed = summary.signed
+        var signed = false
         var notarized = summary.notarized
         var verified = summary.verified
         // Sign the DMG with codesign (in place); notarize whenever
         // requested — an unsigned-but-notarized pkg still wants its
-        // DMG notarized and stapled.
-        if let identity = options.signingIdentity {
+        // DMG notarized and stapled. DMGs need an Application
+        // identity: `codesign` rejects Installer identities with
+        // "this identity cannot be used for signing code".
+        let dmgIdentity = options.applicationIdentity ?? options.signingIdentity
+        if let identity = dmgIdentity {
             let signResult = try await runLogged("codesign DMG", codesign,
                                                  codesignArguments(
                                                     identity: identity,
@@ -558,6 +568,11 @@ public struct HoneyBuilder {
                                                  shouldCancel: shouldCancel,
                                                  onStep: onStep)
             signed = signResult.succeeded
+            if !signed {
+                await onStep(BuildLogEntry(
+                    title: "codesign DMG", status: .warning,
+                    detail: "DMG left unsigned. Pick a Developer ID Application identity for the DMG."))
+            }
         }
         if options.notarize, let profile = options.keychainProfile {
             let note = try await runLogged("notarytool submit DMG", xcrun,

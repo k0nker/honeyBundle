@@ -254,10 +254,12 @@ struct HoneySchemaMutationTests {
         #expect(schema.storedBuildOptions == BuildOptions())
         schema.setStoredBuildOptions(BuildOptions(
             signingIdentity: "Developer ID Installer: BLAKE ZIMMERMAN (69SD3NQCD8)",
+            applicationIdentity: "Developer ID Application: BLAKE ZIMMERMAN (69SD3NQCD8)",
             keychainProfile: "sschatmix-notary", notarize: true,
             useTimestamp: false))
         let stored = schema.storedBuildOptions
         #expect(stored.signingIdentity == "Developer ID Installer: BLAKE ZIMMERMAN (69SD3NQCD8)")
+        #expect(stored.applicationIdentity == "Developer ID Application: BLAKE ZIMMERMAN (69SD3NQCD8)")
         #expect(stored.keychainProfile == "sschatmix-notary")
         #expect(stored.notarize)
         #expect(!stored.useTimestamp)

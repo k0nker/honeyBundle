@@ -160,6 +160,30 @@ struct SigningPane: View {
                     }
                     .padding(.vertical, 9)
                     Divider().opacity(0.5)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("DMG Identity")
+                            .foregroundStyle(HoneyPalette.textSecondary)
+                        Picker("", selection: applicationIdentitySelection) {
+                            Text("None").tag(String?.none)
+                            // DMGs are signed with codesign, which
+                            // rejects Installer identities ("this
+                            // identity cannot be used for signing
+                            // code"); only Application identities work.
+                            ForEach(model.signingIdentities.filter(\.isApplication)) { identity in
+                                Text(identity.displayName)
+                                    .tag(String?.some(identity.displayName))
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        if !model.signingIdentities.contains(where: \.isApplication) {
+                            Text("No application identity found. Create a Developer ID Application certificate to sign DMGs.")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        }
+                    }
+                    .padding(.vertical, 9)
+                    Divider().opacity(0.5)
                     disabledFieldRow("Team Identifier",
                                      value: selectedIdentityTeamValue,
                                      placeholder: selectedIdentity == nil)
@@ -203,6 +227,17 @@ struct SigningPane: View {
             get: { model.buildOptions.signingIdentity },
             set: { newValue in
                 model.selectSigningIdentity(
+                    model.signingIdentities.first {
+                        $0.displayName == newValue
+                    })
+            })
+    }
+
+    private var applicationIdentitySelection: Binding<String?> {
+        Binding(
+            get: { model.buildOptions.applicationIdentity },
+            set: { newValue in
+                model.selectApplicationIdentity(
                     model.signingIdentities.first {
                         $0.displayName == newValue
                     })

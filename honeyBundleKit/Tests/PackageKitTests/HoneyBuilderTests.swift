@@ -234,6 +234,7 @@ struct HoneyBuilderArgvTests {
         var schema = try flatSchema()
         let runner = MockProcessRunner()
         let options = BuildOptions(signingIdentity: "Developer ID Installer: Example (TEAMID)",
+                                   applicationIdentity: "Developer ID Application: Example (TEAMID)",
                                    keychainProfile: "Notary", notarize: true)
         let dmgURL = root.appendingPathComponent("Example.dmg")
         _ = try await HoneyBuilder.buildAndBundle(
@@ -249,11 +250,16 @@ struct HoneyBuilderArgvTests {
         let afterWrap = Array(executables[hdiutilIndex...])
         #expect(afterWrap == [HoneyBuilder.hdiutil, HoneyBuilder.codesign,
                               HoneyBuilder.xcrun, HoneyBuilder.stapler, HoneyBuilder.spctl])
-        // The DMG is signed with codesign (-s) using the pkg's identity.
+        // The DMG is signed with codesign (-s) using the Application
+        // identity — Installer identities cannot sign code.
         let codesignCalls = runner.calls.filter { $0.executable == HoneyBuilder.codesign }
         #expect(codesignCalls.count == 1)
         #expect(codesignCalls.first?.arguments.contains("-s") == true)
         #expect(codesignCalls.first?.arguments.contains(
+            "Developer ID Application: Example (TEAMID)") == true)
+        // The pkg itself keeps the Installer identity (productsign).
+        let productsignCalls = runner.calls.filter { $0.executable == HoneyBuilder.productsign }
+        #expect(productsignCalls.first?.arguments.contains(
             "Developer ID Installer: Example (TEAMID)") == true)
     }
 
