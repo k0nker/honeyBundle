@@ -472,9 +472,31 @@ public struct HoneyBuilder {
             }
         }
         if options.isSigned {
-            let verify = try await runStep("spctl verify", spctl,
-                                           spctlArguments(packageURL: outputURL))
-            verified = verify.succeeded
+            let args = spctlArguments(packageURL: outputURL)
+            let line = commandLine(executable: spctl, arguments: args)
+            await onStep(BuildLogEntry(title: "spctl verify", command: line,
+                                       status: .running))
+            let verify = try runner.run(executable: spctl, arguments: args,
+                                        currentDirectory: nil, environment: nil,
+                                        timeout: .seconds(600), standardInput: nil,
+                                        shouldCancel: shouldCancel)
+            if verify.succeeded {
+                await onStep(BuildLogEntry(title: "spctl verify", command: line,
+                                           status: .succeeded))
+                verified = true
+            } else if !notarized && (verify.outputText + verify.errorText)
+                .contains("Unnotarized") {
+                // Signed, but Gatekeeper requires notarization for
+                // Developer ID packages — expected for sign-only builds.
+                await onStep(BuildLogEntry(title: "spctl verify", command: line,
+                                           status: .warning,
+                                           detail: "Signed, not notarized — Gatekeeper will reject until notarized"))
+            } else {
+                await onStep(BuildLogEntry(title: "spctl verify", command: line,
+                                           status: .failed,
+                                           detail: (verify.outputText + verify.errorText)
+                                               .trimmingCharacters(in: .whitespacesAndNewlines)))
+            }
         }
         _ = builtPackages
         return BuildSummary(outputURL: outputURL, signed: signed,
@@ -553,11 +575,29 @@ public struct HoneyBuilder {
             }
         }
         if signed || notarized {
-            let verify = try await runLogged("spctl verify DMG", spctl,
-                                             spctlArguments(packageURL: dmgURL),
-                                             runner: runner, shouldCancel: shouldCancel,
-                                             onStep: onStep)
-            verified = verify.succeeded
+            let args = spctlArguments(packageURL: dmgURL)
+            let line = commandLine(executable: spctl, arguments: args)
+            await onStep(BuildLogEntry(title: "spctl verify DMG", command: line,
+                                       status: .running))
+            let verify = try runner.run(executable: spctl, arguments: args,
+                                        currentDirectory: nil, environment: nil,
+                                        timeout: .seconds(600), standardInput: nil,
+                                        shouldCancel: shouldCancel)
+            if verify.succeeded {
+                await onStep(BuildLogEntry(title: "spctl verify DMG",
+                                           command: line, status: .succeeded))
+                verified = true
+            } else if !notarized && (verify.outputText + verify.errorText)
+                .contains("Unnotarized") {
+                await onStep(BuildLogEntry(title: "spctl verify DMG",
+                                           command: line, status: .warning,
+                                           detail: "Signed, not notarized — Gatekeeper will reject until notarized"))
+            } else {
+                await onStep(BuildLogEntry(title: "spctl verify DMG",
+                                           command: line, status: .failed,
+                                           detail: (verify.outputText + verify.errorText)
+                                               .trimmingCharacters(in: .whitespacesAndNewlines)))
+            }
         }
         return BuildSummary(outputURL: dmgURL, signed: signed,
                             notarized: notarized, verified: verified)
