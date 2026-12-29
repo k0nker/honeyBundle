@@ -17,6 +17,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- A separate DMG signing identity: `BuildOptions.applicationIdentity` (persisted in `schema.json`), a DMG identity picker in the Signing & Notarization pane, and Settings → Packages defaults for Installer identity, DMG identity, notary profile, and identifier domain. New `.honeypkg` projects are seeded from those Settings values — installer and DMG identities plus notary profile and identifier domain — so the builder opens with the defaults already filled in instead of starting blank
+- Unsaved-changes prompts: a Save / Don't Save / Cancel prompt before Build, Build and Bundle .DMG, and Share as .zip; the same prompt on builder window close; and a save-on-quit pass that walks every dirty `.honeypkg` window in path order before the app terminates
+
+### Changed
+- The DMG chain now signs the disk image with `codesign` using the Application identity (falling back to the pkg's Installer identity when no DMG pick is set); picking an Installer identity auto-fills the same-team Application identity, and an unsigned DMG now warns "Pick a Developer ID Application identity for the DMG" instead of failing silently
+- Picking a notary profile — typing a name in the Signing pane or storing one via Add Profile — now also turns on "Notarize after signing", so a validated profile is actually used instead of sitting idle while the build gates on both the toggle and the profile
+- `security find-identity` is now called without `-p codesigning`: the legacy codesigning OID filter hid Developer ID Installer certificates (they carry the Apple Installer EKU, 1.2.840.113635.100.4.13) even after the pair was installed in the keychain, in both the builder's signing picker and the Settings → Packages pickers
+- The Signing & Notarization identity pickers are left-aligned under their headers with the trailing space instead of drifting to the center
+
+### Fixed
+- `spctl verify` reporting a signed-but-unnotarized pkg or DMG as failed: the "Unnotarized Developer ID" rejection is now a warning ("Signed, not notarized — Gatekeeper will reject until notarized") and `verified` stays false, reserving failure for real assessment errors
+- The `diskutil image` build path failing with "Failed to launch /usr/bin/diskutil": `diskutil` lives in `/usr/sbin`, not `/usr/bin`
 
 ## [1.2.0-beta.01]
 
