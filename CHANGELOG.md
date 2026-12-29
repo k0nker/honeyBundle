@@ -27,6 +27,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - SAVE / Save As for `.honeypkg` projects: dirty tracking with a disabled SAVE button and status bar, `File → Save` (⌘S) and `Save As…` (copies the project to a picked folder and retargets the window), and a Save-time reconcile that moves bundled copies to their schema destination and prunes copies no longer referenced
 - Signing and notarization: `security find-identity -v -p codesigning` identity picker with secure-timestamp toggle, a notary profile field validated with `xcrun notarytool history --keychain-profile <name>` (the same profile-by-name model as `build_and_notarize.sh`, with an inline guide for creating a profile by Apple ID or API key), staple state, and a receipts refresh with DMG signing order
 - A `hPkg` glyph for `.honeypkg` files in the recent items view
+- Distribution XML generation from the schema: title, organization, host architectures, allowed OS versions, and a choice outline (root components as plain `pkg-ref`s, non-root components as numbered choices), so form edits regenerate the distribution instead of only writing raw XML; `productbuild` signs distributions directly instead of a separate `productsign` pass
+- A component settings card in the General pane (install location, ownership, compression, minimum macOS version, large payload, component plist) — all fields the builder already consumed but no UI could edit
+- Build options persisted in `schema.json` (signing identity, notary profile, notarize, secure timestamp, diskutil-image flag) so a reopened project restores the last picks instead of resetting them
+- macOS 27 touches: DMG creation via `diskutil image create from` as an option alongside `hdiutil` (which Apple deprecated), an `spctl --purge` button in the Signing pane, and `BundlePreviousNames`/`BundleIsRelocatable` guidance on the component plist field
 
 ### Changed
 - Script roles are modern-only: `prerepair`/`postrepair` became `preflight`/`postflight`, then both were dropped — modern pkgs have `preinstall` and `postinstall` only, plus other files
@@ -34,6 +38,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The top `Add Folder…` button is now `Stage Path Folder…`, since that is what it stages; the flat-package editor hides the Distribution & UI pane entirely (it only exists for distribution projects)
 - The notary profile picker (backed by the defunct `list-keychain-profiles` subcommand) is a name field with Validate; `store-credentials` uses `--password`/`--team-id` for Xcode 27.3
 - The Build and Bundle button reads "Build and Bundle .DMG" for the signed `.dmg` it produces
+- The DMG chain signs the disk image with `codesign` (the DMG tool, instead of `productsign`) and notarizes/staples/verifies the DMG even when the pkg itself is unsigned
+- Receipts are read through `pkgutil --pkg-info-plist` instead of scanning `/var/db/receipts` directly
+- Share as .zip keeps helper file names for helpers (matching the stager) instead of collapsing every helper onto the shared `helper` role name
 
 ### Fixed
 - The `Stage Path Folder…` popup's name field was created with a zero frame and rendered as an invisible sliver; it now has a usable 420×24 field
@@ -42,6 +49,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `Reveal in Finder` missed external (absolute/relative) files because the resolved `..` path was passed unstandardized
 - `.honeypkg` projects reported "not supported" on double-click instead of opening the builder
 - DMG signing order and a missing output placeholder in the build pipeline
+- The signing picker offered every codesigning identity, but `productsign` rejected all of them (flat-style products need an installer identity); the picker now lists only installer identities and shows a hint when the keychain has none
+- The payload drag indicator laid its diamond and line over folder names; folder and item rows now highlight while dragged over, with the diamond and line along the row's bottom edge
 
 ## [1.1.6-beta.01] - 2026-12-27
 
