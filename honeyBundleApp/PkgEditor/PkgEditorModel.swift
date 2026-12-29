@@ -504,6 +504,25 @@ final class PkgEditorModel {
         return true
     }
 
+    /// When the project is dirty, asks Save / Don't Save / Cancel
+    /// before `action` proceeds (build, window close, quit).
+    /// Returns true when the caller may proceed — saved, or the
+    /// user chose Don't Save. A failed Save aborts the action.
+    func promptSaveIfDirty(action: String) -> Bool {
+        guard isDirty else { return true }
+        let alert = NSAlert()
+        alert.messageText = "Unsaved changes in \(displayName)"
+        alert.informativeText = "Save changes before \(action)?"
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Don't Save")
+        alert.addButton(withTitle: "Cancel")
+        switch alert.runModal().rawValue {
+        case 1000: return save()
+        case 1001: return true
+        default: return false
+        }
+    }
+
     /// Copies the project to a new location chosen in a directory
     /// picker: saves pending edits first, then copies every child
     /// of the project root and retargets onto the copy.
@@ -1580,8 +1599,9 @@ final class PkgEditorModel {
 
     /// Build the project into a `.pkg` at a save-panel destination.
     func startBuild() {
-        guard let schema, !isBuilding,
-              let output = pickBuildOutput(extension: "pkg",
+        guard let schema, !isBuilding else { return }
+        guard promptSaveIfDirty(action: "building") else { return }
+        guard let output = pickBuildOutput(extension: "pkg",
                                            message: "Choose where to save the built package.",
                                            prompt: "Build") else { return }
         beginBuild { box in
@@ -1595,8 +1615,9 @@ final class PkgEditorModel {
 
     /// Build, then wrap the `.pkg` in a UDZO `.dmg` (§6.1 #2).
     func startBuildAndBundle() {
-        guard let schema, !isBuilding,
-              let dmg = pickBuildOutput(extension: "dmg",
+        guard let schema, !isBuilding else { return }
+        guard promptSaveIfDirty(action: "building") else { return }
+        guard let dmg = pickBuildOutput(extension: "dmg",
                                         message: "Choose where to save the built DMG.",
                                         prompt: "Build and Bundle .DMG") else { return }
         beginBuild { box in
@@ -1612,6 +1633,7 @@ final class PkgEditorModel {
     /// temp copy, ditto zip, and the native save picker for the zip.
     func shareAsZip() {
         guard let schema, !isBuilding else { return }
+        guard promptSaveIfDirty(action: "sharing") else { return }
         let alert = NSAlert()
         alert.messageText = "Share as .zip"
         alert.informativeText = "Bundle everything first into a self-contained copy, or keep the project's relative and absolute links as they are?"

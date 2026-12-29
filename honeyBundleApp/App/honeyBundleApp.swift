@@ -374,6 +374,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         !QuickActionJobRouter.shared.hasActiveSession
     }
 
+    // Save-on-quit: walk every dirty .honeypkg window and prompt
+    // Save / Don't Save / Cancel. A synchronous NSAlert is safe
+    // here — the runloop is blocked until runModal returns, and
+    // termination only starts once .terminateNow is returned.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        for model in PkgEditorWindowManager.shared.dirtyModels {
+            if !model.promptSaveIfDirty(action: "quitting") {
+                return .terminateCancel
+            }
+        }
+        return .terminateNow
+    }
+
     // MARK: - NSServices handlers
     //
     // macOS invokes each handler by name (the Info.plist NSMessage, no

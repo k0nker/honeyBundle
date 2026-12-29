@@ -17,6 +17,15 @@ final class PkgEditorWindowManager {
 
     private init() {}
 
+    /// Models with unsaved changes, ordered by project path — the
+    /// quit prompt walks these so every dirty window gets a chance
+    /// to save before termination.
+    var dirtyModels: [PkgEditorModel] {
+        models.filter { $0.value.isDirty }
+              .sorted { $0.key < $1.key }
+              .map(\.value)
+    }
+
     /// The model of the frontmost builder window, if one is key.
     var activeModel: PkgEditorModel? {
         guard let window = NSApp.keyWindow else { return nil }
@@ -35,7 +44,8 @@ final class PkgEditorWindowManager {
         let model = PkgEditorModel(url: url)
         models[key] = model
         presentWindow(key: key, title: url.lastPathComponent,
-                      view: PkgEditorView(model: model))
+                      view: PkgEditorView(model: model),
+                      shouldClose: { model.promptSaveIfDirty(action: "closing") })
     }
 
     private func activateAppAndMaybeCloseWelcome() {
@@ -51,7 +61,8 @@ final class PkgEditorWindowManager {
         }
     }
 
-    private func presentWindow<V: View>(key: String, title: String, view: V) {
+    private func presentWindow<V: View>(key: String, title: String, view: V,
+                                        shouldClose: @escaping () -> Bool) {
         if let existing = windows[key] {
             existing.makeKeyAndOrderFront(nil)
             return
@@ -83,11 +94,13 @@ final class PkgEditorWindowManager {
         // collapsed frames captured mid-attach of the hosting controller.
         window.identifier = NSUserInterfaceItemIdentifier("honeybundle.package-window")
 
-        let delegate = PkgWindowCloseDelegate { [weak self] in
-            self?.windows.removeValue(forKey: key)
-            self?.delegates.removeValue(forKey: key)
-            self?.models.removeValue(forKey: key)
-        }
+        let delegate = PkgWindowCloseDelegate(
+            shouldClose: shouldClose,
+            onClose: { [weak self] in
+                self?.windows.removeValue(forKey: key)
+                self?.delegates.removeValue(forKey: key)
+                self?.models.removeValue(forKey: key)
+            })
         window.delegate = delegate
 
         let hosting = NSHostingController(rootView: view)
@@ -135,10 +148,17 @@ private final class OneShotSizeFlag: @unchecked Sendable {
 
 /// Removes the window from the manager's registry when it closes.
 private final class PkgWindowCloseDelegate: NSObject, NSWindowDelegate {
+    private let shouldClose: () -> Bool
     private let onClose: () -> Void
 
-    init(onClose: @escaping () -> Void) {
+    init(shouldClose: @escaping () -> Bool, onClose: @escaping () -> Void) {
+        self.shouldClose = shouldClose
         self.onClose = onClose
+    }
+
+    /// Prompt for unsaved changes before the window actually closes.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        shouldClose()
     }
 
     func windowWillClose(_ notification: Notification) {
