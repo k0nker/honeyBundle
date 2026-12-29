@@ -17,6 +17,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+
+## [1.2.0-beta.01]
+
 ### Added
 - The `.honeypkg` package builder (WP1–WP6): an ordered-tree schema model with flat vs distribution project kinds locked at type-first creation, project clone/create, editor panes for payload, scripts, general, distribution, requirements, build, and signing, and a build pipeline that stages payload and scripts into a temp workspace before invoking `pkgbuild`/`productbuild` with an activity log
 - A read-only `PkgViewer` for `.pkg` files split from the `PkgEditor`, which is now `.honeypkg`-only; opening a `.honeypkg` project (create, open, or double-click) lands in the builder window
@@ -41,6 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The DMG chain signs the disk image with `codesign` (the DMG tool, instead of `productsign`) and notarizes/staples/verifies the DMG even when the pkg itself is unsigned
 - Receipts are read through `pkgutil --pkg-info-plist` instead of scanning `/var/db/receipts` directly
 - Share as .zip keeps helper file names for helpers (matching the stager) instead of collapsing every helper onto the shared `helper` role name
+- Settings → Packages lists only installer identities (name contains "Installer") for the default-signing pick, matching the builder's signing pane, instead of every codesigning identity
 
 ### Fixed
 - The `Stage Path Folder…` popup's name field was created with a zero frame and rendered as an invisible sliver; it now has a usable 420×24 field
@@ -51,6 +55,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - DMG signing order and a missing output placeholder in the build pipeline
 - The signing picker offered every codesigning identity, but `productsign` rejected all of them (flat-style products need an installer identity); the picker now lists only installer identities and shows a hint when the keychain has none
 - The payload drag indicator laid its diamond and line over folder names; folder and item rows now highlight while dragged over, with the diamond and line along the row's bottom edge
+- Password prompts did not focus the entry: the extract dialog's password field and the quick-action password alert now take focus on open (the explorer's password alerts already did)
+- The `Stage Path Folder…` alert did not focus its folder-name field on open, so typing went nowhere until the field was clicked
 
 ## [1.1.6-beta.01] - 2026-12-27
 
