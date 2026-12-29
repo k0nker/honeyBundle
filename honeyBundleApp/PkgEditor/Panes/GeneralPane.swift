@@ -19,6 +19,9 @@ struct GeneralPane: View {
             VStack(alignment: .leading, spacing: 18) {
                 if model.isEditable, let schema = model.schema {
                     projectIdentityCard(schema)
+                    if let component = model.scopedProjectComponent {
+                        componentSettingsCard(component)
+                    }
                 }
                 if model.isProductLevelGeneral,
                    let distribution = model.document?.distribution {
@@ -245,6 +248,124 @@ struct GeneralPane: View {
                                 mono: true, showsDivider: false)
                 }
             }
+        }
+    }
+
+    /// Build settings for the scoped component — the fields
+    /// `pkgbuild` consumes. Commits write through `updateSchema`
+    /// and stay off disk until SAVE.
+    private func componentSettingsCard(_ component: HoneyComponent) -> some View {
+        ZimSection("Component Settings — \(component.name)") {
+            VStack(spacing: 0) {
+                editableField("Install Location", value: component.installLocation,
+                              mono: true) { value in
+                    model.updateSchema { $0.updateComponentSettings(
+                        component.name, installLocation: value,
+                        ownership: component.ownership,
+                        compression: component.compression,
+                        minOSVersion: component.minOSVersion,
+                        largePayload: component.largePayload,
+                        componentPlist: component.componentPlist) }
+                }
+                settingPickerRow("Ownership",
+                                 selection: Binding(
+                                     get: { component.ownership },
+                                     set: { value in
+                                         model.updateSchema { $0.updateComponentSettings(
+                                             component.name,
+                                             installLocation: component.installLocation,
+                                             ownership: value,
+                                             compression: component.compression,
+                                             minOSVersion: component.minOSVersion,
+                                             largePayload: component.largePayload,
+                                             componentPlist: component.componentPlist) }
+                                     }),
+                                 options: Ownership.allCases.map { ($0.rawValue, $0) })
+                settingPickerRow("Compression",
+                                 selection: Binding(
+                                     get: { component.compression },
+                                     set: { value in
+                                         model.updateSchema { $0.updateComponentSettings(
+                                             component.name,
+                                             installLocation: component.installLocation,
+                                             ownership: component.ownership,
+                                             compression: value,
+                                             minOSVersion: component.minOSVersion,
+                                             largePayload: component.largePayload,
+                                             componentPlist: component.componentPlist) }
+                                     }),
+                                 options: [("None", nil as Compression?)] +
+                                     Compression.allCases.map { ($0.rawValue, $0 as Compression?) })
+                editableField("Min macOS Version",
+                              value: component.minOSVersion ?? "", mono: true) { value in
+                    model.updateSchema { $0.updateComponentSettings(
+                        component.name, installLocation: component.installLocation,
+                        ownership: component.ownership,
+                        compression: component.compression,
+                        minOSVersion: value.isEmpty ? nil : value,
+                        largePayload: component.largePayload,
+                        componentPlist: component.componentPlist) }
+                }
+                settingToggleRow("Large Payload",
+                                 isOn: Binding(
+                                     get: { component.largePayload },
+                                     set: { value in
+                                         model.updateSchema { $0.updateComponentSettings(
+                                             component.name,
+                                             installLocation: component.installLocation,
+                                             ownership: component.ownership,
+                                             compression: component.compression,
+                                             minOSVersion: component.minOSVersion,
+                                             largePayload: value,
+                                             componentPlist: component.componentPlist) }
+                                     }))
+                editableField("Component Plist", value: component.componentPlist ?? "",
+                              mono: true, showsDivider: false) { value in
+                    model.updateSchema { $0.updateComponentSettings(
+                        component.name, installLocation: component.installLocation,
+                        ownership: component.ownership,
+                        compression: component.compression,
+                        minOSVersion: component.minOSVersion,
+                        largePayload: component.largePayload,
+                        componentPlist: value.isEmpty ? nil : value) }
+                }
+                Text("Component plists may set BundlePreviousNames (macOS 27+) and BundleIsRelocatable (defaults to false for packages built on macOS 27+).")
+                    .font(.caption)
+                    .foregroundStyle(HoneyPalette.textSecondary)
+                    .padding(.vertical, 9)
+            }
+        }
+    }
+
+    private func settingPickerRow<Value: Hashable>(_ label: String,
+                                                   selection: Binding<Value>,
+                                                   options: [(String, Value)]) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text(label).foregroundStyle(HoneyPalette.textSecondary)
+                Spacer(minLength: 12)
+                Picker("", selection: selection) {
+                    ForEach(options, id: \.1) { option in
+                        Text(option.0).tag(option.1)
+                    }
+                }
+                .pickerStyle(.menu)
+                .frame(minWidth: 220)
+            }
+            .padding(.vertical, 7)
+            Divider().opacity(0.5)
+        }
+    }
+
+    private func settingToggleRow(_ label: String, isOn: Binding<Bool>) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text(label).foregroundStyle(HoneyPalette.textSecondary)
+                Spacer(minLength: 12)
+                Toggle("", isOn: isOn).labelsHidden()
+            }
+            .padding(.vertical, 7)
+            Divider().opacity(0.5)
         }
     }
 

@@ -15,13 +15,13 @@ public enum SourceMode: String, Sendable {
     case absolute
 }
 
-public enum Ownership: String, Sendable {
+public enum Ownership: String, Sendable, CaseIterable {
     case recommended
     case preserve
     case preserveOther = "preserve-other"
 }
 
-public enum Compression: String, Sendable {
+public enum Compression: String, Sendable, CaseIterable {
     case legacy
     case latest
 }
@@ -399,6 +399,36 @@ public struct HoneySchema: Equatable, Sendable {
         root = root.setting("product", to: .object(product))
     }
 
+    // MARK: Build options (§6)
+
+    /// Signing/notarization settings persisted in the project, so
+    /// a reopened window restores the last picks. Defaults match
+    /// `BuildOptions.init`: unsigned, no profile, notarize off,
+    /// timestamp on.
+    public var storedBuildOptions: BuildOptions {
+        guard let object = root.object("buildOptions") else {
+            return BuildOptions()
+        }
+        return BuildOptions(
+            signingIdentity: object.lookup("signingIdentity")?.stringValue,
+            keychainProfile: object.lookup("keychainProfile")?.stringValue,
+            notarize: object.lookup("notarize")?.boolValue ?? false,
+            useTimestamp: object.lookup("useTimestamp")?.boolValue ?? true,
+            useDiskutilImage: object.lookup("useDiskutilImage")?.boolValue ?? false)
+    }
+
+    public mutating func setStoredBuildOptions(_ options: BuildOptions) {
+        var object = root.object("buildOptions") ?? JSONObject(pairs: [])
+        Self.setOptional(&object, "signingIdentity",
+                         options.signingIdentity.map { .string($0) })
+        Self.setOptional(&object, "keychainProfile",
+                         options.keychainProfile.map { .string($0) })
+        object.set("notarize", value: .bool(options.notarize))
+        object.set("useTimestamp", value: .bool(options.useTimestamp))
+        object.set("useDiskutilImage", value: .bool(options.useDiskutilImage))
+        root = root.setting("buildOptions", to: .object(object))
+    }
+
     // MARK: Components
 
     public var components: [HoneyComponent] {
@@ -421,6 +451,31 @@ public struct HoneySchema: Equatable, Sendable {
 
     public mutating func appendScript(toComponent name: String, _ item: HoneyScriptItem) {
         appendToComponentArray(named: name, key: "scripts", value: item.value)
+    }
+
+    /// Sets a component's build settings in place, preserving every
+    /// other key. Nil compression/minOSVersion/componentPlist clears
+    /// the stored key (falling back to the project minOS at build).
+    public mutating func updateComponentSettings(_ name: String,
+                                                 installLocation: String,
+                                                 ownership: Ownership,
+                                                 compression: Compression?,
+                                                 minOSVersion: String?,
+                                                 largePayload: Bool,
+                                                 componentPlist: String?) {
+        mutateComponent(named: name) { object in
+            object.set("installLocation", value: .string(installLocation))
+            object.set("ownership", value: .string(ownership.rawValue))
+            Self.setOptional(&object, "compression",
+                             compression.map { .string($0.rawValue) })
+            Self.setOptional(&object, "minOSVersion",
+                             minOSVersion.flatMap { $0.isEmpty ? nil : $0 }
+                                         .map { .string($0) })
+            object.set("largePayload", value: .bool(largePayload))
+            Self.setOptional(&object, "componentPlist",
+                             componentPlist.flatMap { $0.isEmpty ? nil : $0 }
+                                           .map { .string($0) })
+        }
     }
 
     /// Sets a component's identifier/version in place, preserving

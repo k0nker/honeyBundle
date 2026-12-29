@@ -364,6 +364,26 @@ struct SigningPane: View {
                                   color: stapleColor)
                 }
                 .padding(.vertical, 9)
+                .overlay(alignment: .bottom) { Divider().opacity(0.5) }
+
+                HStack(spacing: 12) {
+                    Text("Purge policy-scan cache (spctl --purge; needs admin)")
+                        .foregroundStyle(HoneyPalette.textSecondary)
+                    Spacer(minLength: 12)
+                    ZimBubbleButton(title: "Purge…", systemImage: "trash") {
+                        model.purgePolicyCache()
+                    }
+                }
+                .padding(.vertical, 9)
+                if let purgeResult = model.purgeResult {
+                    HStack(spacing: 8) {
+                        Text(purgeResult)
+                            .font(.caption)
+                            .foregroundStyle(HoneyPalette.textSecondary)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 6)
+                }
             }
         }
     }

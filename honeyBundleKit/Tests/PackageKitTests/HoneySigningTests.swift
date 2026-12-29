@@ -89,6 +89,19 @@ struct HoneySigningTests {
                          "--key-id", "ABC123", "--issuer", "ISS-1"])
     }
 
+    @Test("codesign argv signs a DMG in place with --timestamp when requested")
+    func codesignDMG() {
+        let dmg = URL(fileURLWithPath: "/tmp/Example.dmg")
+        #expect(HoneyBuilder.codesignArguments(
+            identity: "Developer ID Application: X (T)", dmgURL: dmg)
+            == ["-s", "Developer ID Application: X (T)", "--timestamp",
+                "/tmp/Example.dmg"])
+        #expect(HoneyBuilder.codesignArguments(
+            identity: "Developer ID Application: X (T)", dmgURL: dmg,
+            useTimestamp: false)
+            == ["-s", "Developer ID Application: X (T)", "/tmp/Example.dmg"])
+    }
+
     @Test("productsign argv gains --timestamp only when requested")
     func productsignTimestamp() {
         let input = URL(fileURLWithPath: "/tmp/Example.pkg")

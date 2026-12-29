@@ -245,15 +245,34 @@ struct HoneyBuilderArgvTests {
         let hdiutilIndex = try #require(executables.firstIndex(of: HoneyBuilder.hdiutil))
         let pkgSignIndex = try #require(executables.firstIndex(of: HoneyBuilder.productsign))
         #expect(pkgSignIndex < hdiutilIndex)
-        // After the wrap: productsign on the DMG, then notarytool, stapler, spctl.
+        // After the wrap: codesign on the DMG, then notarytool, stapler, spctl.
         let afterWrap = Array(executables[hdiutilIndex...])
-        #expect(afterWrap == [HoneyBuilder.hdiutil, HoneyBuilder.productsign,
+        #expect(afterWrap == [HoneyBuilder.hdiutil, HoneyBuilder.codesign,
                               HoneyBuilder.xcrun, HoneyBuilder.stapler, HoneyBuilder.spctl])
-        // DMG identity follows the pkg identity — same --sign argument.
-        let signCalls = runner.calls.filter { $0.executable == HoneyBuilder.productsign }
-        #expect(signCalls.count == 2)
-        #expect(signCalls[0].arguments.contains("Developer ID Installer: Example (TEAMID)"))
-        #expect(signCalls[1].arguments.contains("Developer ID Installer: Example (TEAMID)"))
+        // The DMG is signed with codesign (-s) using the pkg's identity.
+        let codesignCalls = runner.calls.filter { $0.executable == HoneyBuilder.codesign }
+        #expect(codesignCalls.count == 1)
+        #expect(codesignCalls.first?.arguments.contains("-s") == true)
+        #expect(codesignCalls.first?.arguments.contains(
+            "Developer ID Installer: Example (TEAMID)") == true)
+    }
+
+    @Test("unsigned DMG still notarizes and staples (chain ungated)")
+    func dmgNotarizeWithoutIdentity() async throws {
+        let (project, root) = try fixtureProject()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let runner = MockProcessRunner()
+        let options = BuildOptions(keychainProfile: "Notary", notarize: true)
+        let dmgURL = root.appendingPathComponent("Example.dmg")
+        _ = try await HoneyBuilder.buildAndBundle(
+            schema: try flatSchema(), projectURL: project, dmgURL: dmgURL,
+            options: options, runner: runner)
+        let executables = runner.calls.map(\.executable)
+        let hdiutilIndex = try #require(executables.firstIndex(of: HoneyBuilder.hdiutil))
+        #expect(Array(executables[hdiutilIndex...]) ==
+                [HoneyBuilder.hdiutil, HoneyBuilder.xcrun, HoneyBuilder.stapler,
+                 HoneyBuilder.spctl])
+        #expect(!executables.contains(HoneyBuilder.codesign))
     }
 
     @Test("hdiutil and ditto argv")
@@ -269,6 +288,14 @@ struct HoneyBuilderArgvTests {
             zipURL: URL(fileURLWithPath: "/tmp/Example.honeypkg.zip"))
         #expect(zip == ["-c", "-k", "--sequesterRsrc", "--keepParent",
                         "/tmp/Example.honeypkg", "/tmp/Example.honeypkg.zip"])
+        let disk = HoneyBuilder.diskutilImageArguments(
+            volname: "Example",
+            srcFolder: URL(fileURLWithPath: "/tmp/dmg-src"),
+            dmgURL: URL(fileURLWithPath: "/tmp/Example.dmg"))
+        #expect(disk == ["image", "create", "from", "--format", "UDZO",
+                         "--volumeName", "Example", "/tmp/dmg-src",
+                         "/tmp/Example.dmg"])
+        #expect(HoneyBuilder.spctlPurgeArguments() == ["--purge"])
     }
 }
 
@@ -505,6 +532,10 @@ struct HoneyProjectExporterTests {
                          atomically: true, encoding: .utf8)
         try "#!/bin/sh\nexit 0".write(to: artifacts.appendingPathComponent("preinstall"),
                                       atomically: true, encoding: .utf8)
+        try "#!/bin/sh\nexit 0".write(to: artifacts.appendingPathComponent("helper-a.sh"),
+                                      atomically: true, encoding: .utf8)
+        try "#!/bin/sh\nexit 0".write(to: artifacts.appendingPathComponent("helper-b.sh"),
+                                      atomically: true, encoding: .utf8)
 
         var schema = try HoneySchema.newProject(
             name: "Example", identifier: "com.example.app",
@@ -516,6 +547,10 @@ struct HoneyProjectExporterTests {
             path: "../artifacts/tool"))
         schema.appendScript(toComponent: "Example", HoneyScriptItem(
             role: .preinstall, sourceMode: .relative, path: "../artifacts/preinstall"))
+        schema.appendScript(toComponent: "Example", HoneyScriptItem(
+            role: .helper, sourceMode: .relative, path: "../artifacts/helper-a.sh"))
+        schema.appendScript(toComponent: "Example", HoneyScriptItem(
+            role: .helper, sourceMode: .relative, path: "../artifacts/helper-b.sh"))
 
         let copy = try HoneyProjectExporter.shareCopy(
             from: project, schema: schema, bundleLinks: true)
@@ -536,6 +571,17 @@ struct HoneyProjectExporterTests {
                 "Components/Example/Payload/usr/local/bin/tool")
         #expect(component.scripts.first?.sourceMode == .bundled)
         #expect(component.scripts.first?.path == "Components/Example/Scripts/preinstall")
+        // Helpers keep their source file names (no collision on the shared role).
+        let helperA = copy.appendingPathComponent(
+            "Components/Example/Scripts/helper-a.sh")
+        let helperB = copy.appendingPathComponent(
+            "Components/Example/Scripts/helper-b.sh")
+        #expect(FileManager.default.fileExists(atPath: helperA.path))
+        #expect(FileManager.default.fileExists(atPath: helperB.path))
+        #expect(component.scripts.count == 3)
+        #expect(component.scripts[1].sourceMode == .bundled)
+        #expect(component.scripts[1].path == "Components/Example/Scripts/helper-a.sh")
+        #expect(component.scripts[2].path == "Components/Example/Scripts/helper-b.sh")
     }
 
     @Test("keep-as-is copies the project unchanged")

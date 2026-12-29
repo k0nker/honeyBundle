@@ -369,6 +369,8 @@ final class PkgEditorModel {
         do {
             let data = try Data(contentsOf: url.appendingPathComponent("schema.json"))
             schema = try HoneySchema(data: data)
+            // Restore persisted signing/notarization picks (§6).
+            buildOptions = schema?.storedBuildOptions ?? BuildOptions()
             if let distributionURL = distributionFileURL,
                let text = try? String(contentsOf: distributionURL, encoding: .utf8) {
                 projectDistribution = PkgDistribution(text: text)
@@ -531,6 +533,16 @@ final class PkgEditorModel {
         } catch { return }
         isDirty = false
         Task { await retarget(to: target) }
+    }
+
+    /// Regenerates Distribution.xml from the schema (title,
+    /// organization, components, architectures, min OS) and stages
+    /// it, so form edits always land in the file.
+    func regenerateDistribution() {
+        guard let schema, let generated = HoneyDistributionGenerator.generate(schema: schema) else {
+            return
+        }
+        saveDistributionXML(generated)
     }
 
     /// Stages Distribution.xml text and refreshes the parsed view;
@@ -1361,10 +1373,10 @@ final class PkgEditorModel {
 
     // MARK: - Receipts (WP6)
 
-    /// Receipts found for this package's components, read from
-    /// /var/db/receipts on window open and on Refresh (§9). The
-    /// Installer writes them at install time only, so freshness is
-    /// "as of" `receiptsAsOf`.
+    /// Receipts found for this package's components, read through
+    /// `pkgutil --pkg-info-plist` on window open and on Refresh
+    /// (§9). The Installer writes them at install time only, so
+    /// freshness is "as of" `receiptsAsOf`.
     private(set) var receipts: [ReceiptInfo] = []
     private(set) var receiptsAsOf: Date?
 
@@ -1377,7 +1389,8 @@ final class PkgEditorModel {
                 $0.packageInfo?.identifier
             }
         }
-        receipts = HoneyReceipts.refresh(identifiers: identifiers)
+        receipts = HoneyReceipts.refresh(identifiers: identifiers,
+                                         runner: ProcessRunner())
             .filter { !$0.identifier.isEmpty }
         receiptsAsOf = Date()
     }
@@ -1391,8 +1404,11 @@ final class PkgEditorModel {
     /// keychain never enumerates them.
     private(set) var notaryProfileValid: Bool?
 
+    /// Mutate the build options and persist them into the schema
+    /// (in memory; written on Save).
     func updateBuildOptions(_ mutate: (inout BuildOptions) -> Void) {
         mutate(&buildOptions)
+        updateSchema { $0.setStoredBuildOptions(buildOptions) }
     }
 
     /// Populate `signingIdentities` from the keychain. Called on
@@ -1407,13 +1423,35 @@ final class PkgEditorModel {
     func selectSigningIdentity(_ identity: SigningIdentity?) {
         // Only installer identities can sign a package; a stale
         // non-installer pick falls back to unsigned.
-        buildOptions.signingIdentity = (identity?.isInstaller ?? true)
-            ? identity?.displayName : nil
+        updateBuildOptions {
+            $0.signingIdentity = (identity?.isInstaller ?? true)
+                ? identity?.displayName : nil
+        }
     }
 
     func selectNotaryProfile(_ name: String?) {
-        buildOptions.keychainProfile = name
+        updateBuildOptions { $0.keychainProfile = name }
         notaryProfileValid = nil
+    }
+
+    private(set) var purgeResult: String?
+
+    /// Purge old policy-scan cache entries (`spctl --purge`,
+    /// macOS 27). Runs via `sudo -A` so the password prompt stays
+    /// with sudo.
+    func purgePolicyCache() {
+        do {
+            let result = try ProcessRunner().run(
+                executable: HoneyBuilder.sudo,
+                arguments: ["-A", HoneyBuilder.spctl] +
+                    HoneyBuilder.spctlPurgeArguments(),
+                timeout: .seconds(30))
+            purgeResult = result.succeeded
+                ? "Policy cache purged."
+                : "Purge failed (exit \(result.exitCode))."
+        } catch {
+            purgeResult = "Purge failed: \(error.localizedDescription)"
+        }
     }
 
     /// Probe the named profile with `notarytool history`.
@@ -1436,7 +1474,7 @@ final class PkgEditorModel {
             password: password, runner: ProcessRunner()),
               result.succeeded else { return nil }
         refreshSigning()
-        buildOptions.keychainProfile = profile
+        updateBuildOptions { $0.keychainProfile = profile }
         validateNotaryProfile()
         return result
     }
@@ -1449,7 +1487,7 @@ final class PkgEditorModel {
             keyURL: keyURL, runner: ProcessRunner()),
               result.succeeded else { return nil }
         refreshSigning()
-        buildOptions.keychainProfile = profile
+        updateBuildOptions { $0.keychainProfile = profile }
         validateNotaryProfile()
         return result
     }

@@ -296,7 +296,8 @@ final class PkgViewerModel {
         let identifiers = (document?.components ?? []).compactMap {
             $0.packageInfo?.identifier
         }
-        receipts = HoneyReceipts.refresh(identifiers: identifiers)
+        receipts = HoneyReceipts.refresh(identifiers: identifiers,
+                                         runner: ProcessRunner())
             .filter { !$0.identifier.isEmpty }
         receiptsAsOf = Date()
     }

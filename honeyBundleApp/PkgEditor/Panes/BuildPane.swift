@@ -334,6 +334,24 @@ struct BuildPane: View {
                 .padding(.vertical, 9)
                 .overlay(alignment: .bottom) { Divider().opacity(0.5) }
 
+                HStack(spacing: 12) {
+                    Text("Create DMGs with diskutil image (macOS 27; replaces hdiutil)")
+                        .foregroundStyle(HoneyPalette.textSecondary)
+                    Spacer(minLength: 12)
+                    Toggle("diskutil image",
+                           isOn: Binding(
+                               get: { model.buildOptions.useDiskutilImage },
+                               set: { value in
+                                   model.updateBuildOptions {
+                                       $0.useDiskutilImage = value
+                                   }
+                               }))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                }
+                .padding(.vertical, 9)
+                .overlay(alignment: .bottom) { Divider().opacity(0.5) }
+
                 HStack(spacing: 10) {
                     Button { model.startBuild() } label: {
                         Label("Build", systemImage: "hammer")

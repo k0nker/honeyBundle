@@ -100,6 +100,7 @@ struct DistributionPane: View {
                                 s.setProductTitle(projectTitle)
                                 s.setDistributionState("generated")
                             }
+                            model.regenerateDistribution()
                         }
                         formField("Organization", text: $projectOrganization,
                                   showsDivider: false) {
@@ -107,6 +108,7 @@ struct DistributionPane: View {
                                 s.setProductOrganization(projectOrganization)
                                 s.setDistributionState("generated")
                             }
+                            model.regenerateDistribution()
                         }
                     }
                 }

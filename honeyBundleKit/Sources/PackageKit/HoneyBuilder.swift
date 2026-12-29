@@ -12,13 +12,18 @@ public struct BuildOptions: Sendable, Equatable {
     public var notarize: Bool
     /// `productsign --timestamp` (secure timestamp, default on).
     public var useTimestamp: Bool
+    /// Create DMGs with `diskutil image create from` instead of the
+    /// deprecated (macOS 27) `hdiutil create`.
+    public var useDiskutilImage: Bool
 
     public init(signingIdentity: String? = nil, keychainProfile: String? = nil,
-                notarize: Bool = false, useTimestamp: Bool = true) {
+                notarize: Bool = false, useTimestamp: Bool = true,
+                useDiskutilImage: Bool = false) {
         self.signingIdentity = signingIdentity
         self.keychainProfile = keychainProfile
         self.notarize = notarize
         self.useTimestamp = useTimestamp
+        self.useDiskutilImage = useDiskutilImage
     }
 
     public var isSigned: Bool { signingIdentity != nil }
@@ -89,6 +94,9 @@ public struct HoneyBuilder {
     public static let stapler = "/usr/bin/stapler"
     public static let spctl = "/usr/sbin/spctl"
     public static let chown = "/usr/bin/chown"
+    public static let codesign = "/usr/bin/codesign"
+    public static let diskutil = "/usr/bin/diskutil"
+    public static let sudo = "/usr/bin/sudo"
 
     /// Default `--filter` exclusions pkgbuild drops once any `--filter`
     /// is given (§6.2) — always re-added so behavior stays identical.
@@ -145,17 +153,26 @@ public struct HoneyBuilder {
         return args
     }
 
-    /// `productbuild --distribution … --package-path … [--resources …] <out>`.
+    /// `productbuild --distribution … --package-path … [--resources …]
+    /// [--sign <identity> [--timestamp]] <out>`. A signed productbuild
+    /// signs the product directly, so no separate `productsign` pass is
+    /// needed for distributions.
     public static func productbuildArguments(distributionURL: URL,
                                             packageURLs: [URL],
                                             resourcesURL: URL?,
-                                            outputURL: URL) -> [String] {
+                                            outputURL: URL,
+                                            identity: String? = nil,
+                                            useTimestamp: Bool = true) -> [String] {
         var args = ["--distribution", distributionURL.path]
         for package in packageURLs {
             args += ["--package-path", package.path]
         }
         if let resourcesURL {
             args += ["--resources", resourcesURL.path]
+        }
+        if let identity {
+            args += ["--sign", identity]
+            if useTimestamp { args.append("--timestamp") }
         }
         args.append(outputURL.path)
         return args
@@ -187,11 +204,37 @@ public struct HoneyBuilder {
         ["-a", "-vv", "-t", "install", packageURL.path]
     }
 
+    /// `codesign -s <identity> [--timestamp] <dmg>` — disk images are
+    /// signed in place with codesign (Developer ID Application),
+    /// not productsign.
+    public static func codesignArguments(identity: String, dmgURL: URL,
+                                        useTimestamp: Bool = true) -> [String] {
+        var args = ["-s", identity]
+        if useTimestamp { args.append("--timestamp") }
+        args.append(dmgURL.path)
+        return args
+    }
+
     /// `hdiutil create -volname <name> -srcfolder <dir> -ov -format UDZO <dmg>`.
     public static func hdiutilWrapArguments(volname: String, srcFolder: URL,
                                             dmgURL: URL) -> [String] {
         ["create", "-volname", volname, "-srcfolder", srcFolder.path,
          "-ov", "-format", "UDZO", dmgURL.path]
+    }
+
+    /// `diskutil image create from --format UDZO --volumeName <name>
+    /// <src> <dmg>` — the macOS 27 replacement for `hdiutil create`
+    /// (also the only route to ASIF disk images).
+    public static func diskutilImageArguments(volname: String, srcFolder: URL,
+                                              dmgURL: URL) -> [String] {
+        ["image", "create", "from", "--format", "UDZO",
+         "--volumeName", volname, srcFolder.path, dmgURL.path]
+    }
+
+    /// `spctl --purge` — purge old policy-scan cache entries on
+    /// unmounted volumes (macOS 27; requires root).
+    public static func spctlPurgeArguments() -> [String] {
+        ["--purge"]
     }
 
     /// `ditto -c -k --sequesterRsrc --keepParent <source> <zip>` — retain
@@ -322,20 +365,39 @@ public struct HoneyBuilder {
                 }
                 built.append(componentOutput)
             }
-            guard let distributionURL = projectURL.appendingPathComponent("Distribution.xml")
-                .asFileURLIfExists() else {
+            // A "generated" state rebuilds Distribution.xml from the
+            // schema on every build; verbatim/hand-edited states read
+            // the project file. A missing file also falls back to the
+            // generated form so a fresh project still builds.
+            let distributionURL: URL
+            let generated = HoneyDistributionGenerator.generate(schema: schema)
+            if schema.distributionState == "generated", let generated {
+                let temp = stageRoot.appendingPathComponent("GeneratedDistribution.xml")
+                try generated.write(to: temp, atomically: true, encoding: .utf8)
+                distributionURL = temp
+            } else if let found = projectURL.appendingPathComponent(
+                schema.productDistribution ?? "Distribution.xml").asFileURLIfExists() {
+                distributionURL = found
+            } else if let generated {
+                let temp = stageRoot.appendingPathComponent("GeneratedDistribution.xml")
+                try generated.write(to: temp, atomically: true, encoding: .utf8)
+                distributionURL = temp
+            } else {
                 throw HoneyBuildError.missingDistribution
             }
-            let resourcesURL = projectURL.appendingPathComponent("Resources")
-                .asFileURLIfExists()
+            let resourcesURL = projectURL.appendingPathComponent(
+                schema.productResources ?? "Resources").asFileURLIfExists()
             let args = productbuildArguments(distributionURL: distributionURL,
                                             packageURLs: built,
                                             resourcesURL: resourcesURL,
-                                            outputURL: outputURL)
+                                            outputURL: outputURL,
+                                            identity: options.signingIdentity,
+                                            useTimestamp: options.useTimestamp)
             let result = try await runStep("productbuild", productbuild, args)
             guard result.succeeded else {
                 throw HoneyBuildError.stepFailed("productbuild", result.exitCode)
             }
+            if options.isSigned { signed = true }
             builtPackages = [outputURL]
         } else {
             // Flat: pkgbuild straight to the output.
@@ -371,7 +433,10 @@ public struct HoneyBuilder {
             try Data().write(to: outputURL)
         }
 
-        if options.isSigned, let identity = options.signingIdentity {
+        // Distributions are signed by productbuild above; flat
+        // packages get a separate productsign pass (non-fatal).
+        if options.isSigned, schema.kind != .distribution,
+           let identity = options.signingIdentity {
             let signedURL = outputURL.appendingPathExtension("signed")
             let args = productsignArguments(identity: identity,
                                             inputURL: outputURL, outputURL: signedURL,
@@ -444,48 +509,50 @@ public struct HoneyBuilder {
         try fileManager.copyItem(at: pkgURL,
                                 to: srcFolder.appendingPathComponent(pkgURL.lastPathComponent))
         let volname = schema.projectName ?? "package"
-        let args = hdiutilWrapArguments(volname: volname, srcFolder: srcFolder,
-                                        dmgURL: dmgURL)
-        let result = try await runLogged("hdiutil wrap", hdiutil, args,
+        let (wrapExecutable, wrapArgs, wrapLabel) = options.useDiskutilImage
+            ? (diskutil, diskutilImageArguments(volname: volname, srcFolder: srcFolder,
+                                                dmgURL: dmgURL), "diskutil image wrap")
+            : (hdiutil, hdiutilWrapArguments(volname: volname, srcFolder: srcFolder,
+                                             dmgURL: dmgURL), "hdiutil wrap")
+        let result = try await runLogged(wrapLabel, wrapExecutable, wrapArgs,
                                          runner: runner, shouldCancel: shouldCancel,
                                          onStep: onStep)
         guard result.succeeded else {
-            throw HoneyBuildError.stepFailed("hdiutil wrap", result.exitCode)
+            throw HoneyBuildError.stepFailed(wrapLabel, result.exitCode)
         }
         var signed = summary.signed
         var notarized = summary.notarized
         var verified = summary.verified
-        if options.isSigned, let identity = options.signingIdentity {
-            let signedDMG = dmgURL.appendingPathExtension("signed")
-            let signArgs = productsignArguments(identity: identity,
-                                                inputURL: dmgURL, outputURL: signedDMG,
-                                                useTimestamp: options.useTimestamp)
-            let signResult = try await runLogged("productsign DMG", productsign,
-                                                 signArgs, runner: runner,
+        // Sign the DMG with codesign (in place); notarize whenever
+        // requested — an unsigned-but-notarized pkg still wants its
+        // DMG notarized and stapled.
+        if let identity = options.signingIdentity {
+            let signResult = try await runLogged("codesign DMG", codesign,
+                                                 codesignArguments(
+                                                    identity: identity,
+                                                    dmgURL: dmgURL,
+                                                    useTimestamp: options.useTimestamp),
+                                                 runner: runner,
                                                  shouldCancel: shouldCancel,
                                                  onStep: onStep)
-            if signResult.succeeded, fileManager.fileExists(atPath: signedDMG.path) {
-                if fileManager.fileExists(atPath: dmgURL.path) {
-                    try fileManager.removeItem(at: dmgURL)
-                }
-                try fileManager.moveItem(at: signedDMG, to: dmgURL)
-                signed = true
+            signed = signResult.succeeded
+        }
+        if options.notarize, let profile = options.keychainProfile {
+            let note = try await runLogged("notarytool submit DMG", xcrun,
+                                           notarytoolArguments(profile: profile,
+                                                               packageURL: dmgURL),
+                                           runner: runner,
+                                           shouldCancel: shouldCancel, onStep: onStep)
+            if note.succeeded {
+                let staple = try await runLogged("stapler staple DMG", stapler,
+                                                 staplerArguments(packageURL: dmgURL),
+                                                 runner: runner,
+                                                 shouldCancel: shouldCancel,
+                                                 onStep: onStep)
+                notarized = staple.succeeded
             }
-            if options.notarize, let profile = options.keychainProfile {
-                let note = try await runLogged("notarytool submit DMG", xcrun,
-                                               notarytoolArguments(profile: profile,
-                                                                   packageURL: dmgURL),
-                                               runner: runner,
-                                               shouldCancel: shouldCancel, onStep: onStep)
-                if note.succeeded {
-                    let staple = try await runLogged("stapler staple DMG", stapler,
-                                                     staplerArguments(packageURL: dmgURL),
-                                                     runner: runner,
-                                                     shouldCancel: shouldCancel,
-                                                     onStep: onStep)
-                    notarized = staple.succeeded
-                }
-            }
+        }
+        if signed || notarized {
             let verify = try await runLogged("spctl verify DMG", spctl,
                                              spctlArguments(packageURL: dmgURL),
                                              runner: runner, shouldCancel: shouldCancel,
@@ -782,15 +849,26 @@ public enum HoneyProjectExporter {
                 let source = PathModeResolver.resolve(
                     mode: script.sourceMode, path: script.path,
                     projectURL: projectURL)
-                let bundledPath = "Components/\(name)/Scripts/\(script.role.rawValue)"
+                // Lifecycle scripts land under their role; helpers
+                // keep their file name (all share `.helper`).
+                let scriptName = script.role == .helper
+                    ? URL(fileURLWithPath: script.path).lastPathComponent
+                    : script.role.rawValue
+                let bundledPath = "Components/\(name)/Scripts/\(scriptName)"
                 let target = copyURL.appendingPathComponent(bundledPath)
                 try fileManager.createDirectory(
                     at: target.deletingLastPathComponent(),
                     withIntermediateDirectories: true)
                 try fileManager.copyItem(at: source, to: target)
-                mutated.updateScript(toComponent: component.name,
-                                     role: script.role,
-                                     mode: .bundled, path: bundledPath)
+                if script.role == .helper {
+                    mutated.updateScript(toComponent: component.name,
+                                         path: script.path, mode: .bundled,
+                                         newPath: bundledPath)
+                } else {
+                    mutated.updateScript(toComponent: component.name,
+                                         role: script.role,
+                                         mode: .bundled, path: bundledPath)
+                }
             }
         }
         try mutated.data().write(

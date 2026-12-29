@@ -248,6 +248,57 @@ struct HoneySchemaMutationTests {
                 [HoneyFolder(destination: "/Library/Widgets")])
     }
 
+    @Test("build options round-trip through the schema")
+    func buildOptionsRoundTrip() throws {
+        var schema = try HoneySchema(text: Self.fixture)
+        #expect(schema.storedBuildOptions == BuildOptions())
+        schema.setStoredBuildOptions(BuildOptions(
+            signingIdentity: "Developer ID Installer: BLAKE ZIMMERMAN (69SD3NQCD8)",
+            keychainProfile: "sschatmix-notary", notarize: true,
+            useTimestamp: false))
+        let stored = schema.storedBuildOptions
+        #expect(stored.signingIdentity == "Developer ID Installer: BLAKE ZIMMERMAN (69SD3NQCD8)")
+        #expect(stored.keychainProfile == "sschatmix-notary")
+        #expect(stored.notarize)
+        #expect(!stored.useTimestamp)
+        let reparsed = try HoneySchema(data: schema.data())
+        #expect(reparsed.storedBuildOptions == stored)
+        // Clearing nils drops the keys but keeps the booleans.
+        schema.setStoredBuildOptions(BuildOptions())
+        #expect(schema.storedBuildOptions == BuildOptions())
+        #expect(schema.data().contains(Data("signingIdentity".utf8)) == false)
+    }
+
+    @Test("component build settings set and clear in place")
+    func componentSettings() throws {
+        var schema = try HoneySchema(text: Self.fixture)
+        schema.updateComponentSettings("widget", installLocation: "/Applications",
+                                      ownership: .preserve, compression: .latest,
+                                      minOSVersion: "14.0", largePayload: true,
+                                      componentPlist: "Components/widget/Component.plist")
+        let updated = schema.component(named: "widget")
+        #expect(updated?.installLocation == "/Applications")
+        #expect(updated?.ownership == .preserve)
+        #expect(updated?.compression == .latest)
+        #expect(updated?.minOSVersion == "14.0")
+        #expect(updated?.largePayload == true)
+        #expect(updated?.componentPlist == "Components/widget/Component.plist")
+        // Clearing optionals drops the keys; identity survives.
+        schema.updateComponentSettings("widget", installLocation: "/",
+                                      ownership: .recommended, compression: nil,
+                                      minOSVersion: nil, largePayload: false,
+                                      componentPlist: nil)
+        let cleared = schema.component(named: "widget")
+        #expect(cleared?.installLocation == "/")
+        #expect(cleared?.compression == nil)
+        #expect(cleared?.minOSVersion == nil)
+        #expect(cleared?.largePayload == false)
+        #expect(cleared?.componentPlist == nil)
+        #expect(cleared?.identifier == "com.example.widget")
+        let reparsed = try HoneySchema(data: schema.data())
+        #expect(reparsed.component(named: "widget")?.ownership == .recommended)
+    }
+
     @Test("moves re-plan destinations and re-prefix children")
     func moveDestinations() throws {
         var schema = try HoneySchema(text: Self.fixture)
