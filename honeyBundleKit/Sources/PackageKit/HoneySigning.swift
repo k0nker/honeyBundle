@@ -38,7 +38,7 @@ public enum HoneySigning {
     public static let security = "/usr/bin/security"
     public static let xcrun = "/usr/bin/xcrun"
 
-    /// Parse `security find-identity -v -p codesigning` output.
+    /// Parse `security find-identity -v` output.
     /// Lines look like: `  1) <SHA1> "Display Name (TEAMID)"`.
     /// The trailing summary line is ignored. Installer identities
     /// come first, then Application, then the rest, order preserved
@@ -83,12 +83,14 @@ public enum HoneySigning {
         }
     }
 
-    /// `security find-identity -v -p codesigning`.
+    /// `security find-identity -v`. No `-p codesigning`: Developer ID
+    /// Installer certs carry the Apple Installer EKU
+    /// (1.2.840.113635.100.4.13), not the legacy codesigning OID, so the
+    /// policy filter hides them. Name classification sorts kinds instead.
     public static func listIdentities(runner: ProcessRunning) throws
         -> [SigningIdentity] {
         let result = try runner.run(executable: security,
-                                    arguments: ["find-identity", "-v",
-                                                "-p", "codesigning"],
+                                    arguments: ["find-identity", "-v"],
                                     currentDirectory: nil, environment: nil,
                                     timeout: nil, standardInput: nil,
                                     shouldCancel: { false })

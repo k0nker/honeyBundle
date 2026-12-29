@@ -17,7 +17,10 @@ enum CodeSigningIdentities {
     static func valid() -> [CodeSigningIdentity] {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
-        process.arguments = ["find-identity", "-v", "-p", "codesigning"]
+        // No `-p codesigning`: Developer ID Installer certs carry the
+        // Apple Installer EKU (1.2.840.113635.100.4.13), not the legacy
+        // codesigning OID, so the policy filter hides them.
+        process.arguments = ["find-identity", "-v"]
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = Pipe()
