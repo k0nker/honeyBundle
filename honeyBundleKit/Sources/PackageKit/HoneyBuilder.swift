@@ -102,7 +102,7 @@ public struct HoneyBuilder {
     public static let spctl = "/usr/sbin/spctl"
     public static let chown = "/usr/bin/chown"
     public static let codesign = "/usr/bin/codesign"
-    public static let diskutil = "/usr/bin/diskutil"
+    public static let diskutil = "/usr/sbin/diskutil"
     public static let sudo = "/usr/bin/sudo"
 
     /// Default `--filter` exclusions pkgbuild drops once any `--filter`
