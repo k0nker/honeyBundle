@@ -1431,7 +1431,12 @@ final class PkgEditorModel {
     }
 
     func selectNotaryProfile(_ name: String?) {
-        updateBuildOptions { $0.keychainProfile = name }
+        updateBuildOptions {
+            $0.keychainProfile = name
+            // Picking a profile implies notarization; the build gates
+            // on both the toggle and the profile.
+            if name != nil { $0.notarize = true }
+        }
         notaryProfileValid = nil
     }
 
@@ -1475,7 +1480,10 @@ final class PkgEditorModel {
             password: password, runner: ProcessRunner()),
               result.succeeded else { return nil }
         refreshSigning()
-        updateBuildOptions { $0.keychainProfile = profile }
+        updateBuildOptions {
+            $0.keychainProfile = profile
+            $0.notarize = true
+        }
         validateNotaryProfile()
         return result
     }
@@ -1488,7 +1496,10 @@ final class PkgEditorModel {
             keyURL: keyURL, runner: ProcessRunner()),
               result.succeeded else { return nil }
         refreshSigning()
-        updateBuildOptions { $0.keychainProfile = profile }
+        updateBuildOptions {
+            $0.keychainProfile = profile
+            $0.notarize = true
+        }
         validateNotaryProfile()
         return result
     }
