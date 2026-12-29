@@ -946,6 +946,31 @@ final class WelcomeModel: ObservableObject {
         PkgEditorWindowManager.shared.open(url: url)
     }
 
+    /// BuildOptions seeded from Settings → Packages: the stored
+    /// Installer and DMG identity hashes resolved against the live
+    /// keychain, plus the notary profile name. Unresolved hashes
+    /// leave the corresponding pick unset; a profile implies
+    /// notarization, mirroring the Signing pane.
+    private static func defaultBuildOptions() -> BuildOptions {
+        let settings = HoneyBundleSettings()
+        let identities = CodeSigningIdentities.valid()
+        func resolve(_ hash: String?, contains: String) -> String? {
+            guard let hash, !hash.isEmpty else { return nil }
+            return identities.first {
+                $0.hash == hash && $0.name.contains(contains)
+            }?.name
+        }
+        let profile = settings.packageNotaryProfile
+            .trimmingCharacters(in: .whitespaces)
+        return BuildOptions(
+            signingIdentity: resolve(settings.packageSigningIdentity,
+                                    contains: "Installer"),
+            applicationIdentity: resolve(settings.packageApplicationIdentity,
+                                        contains: "Application"),
+            keychainProfile: profile.isEmpty ? nil : profile,
+            notarize: !profile.isEmpty)
+    }
+
     /// §4.2.1: type first, location second. Both entry points (the
     /// Welcome button and the Packages menu) drive this one flow.
     func newPackageProject() {
@@ -957,7 +982,10 @@ final class WelcomeModel: ObservableObject {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let name = url.deletingPathExtension().lastPathComponent
         do {
-            _ = try HoneyProjectCreator.create(at: url, name: name, kind: kind)
+            _ = try HoneyProjectCreator.create(
+                at: url, name: name, kind: kind,
+                identifierDomain: HoneyBundleSettings().packageIdentifierDomain,
+                buildOptions: Self.defaultBuildOptions())
             PkgEditorWindowManager.shared.open(url: url)
         } catch {
             reportStatus("Could not create \(url.lastPathComponent): \(error.localizedDescription)")

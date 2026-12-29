@@ -305,6 +305,18 @@ final class SettingsModel: ObservableObject {
                 packageSigningIdentityHash.isEmpty ? nil : packageSigningIdentityHash
         }
     }
+    /// SHA-1 hash of the default Application identity for DMG signing;
+    /// empty means none.
+    @Published var packageApplicationIdentityHash: String {
+        didSet {
+            settings.packageApplicationIdentity =
+                packageApplicationIdentityHash.isEmpty ? nil : packageApplicationIdentityHash
+        }
+    }
+    /// Default notary profile name; empty means none.
+    @Published var packageNotaryProfile: String {
+        didSet { settings.packageNotaryProfile = packageNotaryProfile }
+    }
     @Published var packageIdentifierDomain: String {
         didSet { settings.packageIdentifierDomain = packageIdentifierDomain }
     }
@@ -345,6 +357,8 @@ final class SettingsModel: ObservableObject {
         packageWindowWidth = Double(settings.packageWindowWidth)
         packageWindowHeight = Double(settings.packageWindowHeight)
         packageSigningIdentityHash = settings.packageSigningIdentity ?? ""
+        packageApplicationIdentityHash = settings.packageApplicationIdentity ?? ""
+        packageNotaryProfile = settings.packageNotaryProfile
         packageIdentifierDomain = settings.packageIdentifierDomain
         hideWelcomeOnArchiveOpen = settings.hideWelcomeOnArchiveOpen
         showExtractionDetails = settings.showExtractionDetails
@@ -494,7 +508,7 @@ private enum SettingsHelp {
     """
 
     static let signingCertificate = """
-    The code-signing certificate honeyBundle offers by default when building and signing packages. Choose None to sign ad-hoc or pick a certificate at build time.
+    The Installer identity honeyBundle offers by default when building and signing packages. Choose None to build unsigned or pick an identity at build time.
     """
 
     static let defaultHandler = """
@@ -899,27 +913,32 @@ struct DefaultHandlerHelpSheet: View {
 
 struct PackagesSettingsPane: View {
     @StateObject private var model = SettingsModel()
-    @State private var identities: [CodeSigningIdentity] = []
-    /// Stand-in row shown when the stored certificate is no longer
-    /// installed, so the picker never renders an empty selection.
-    @State private var missingIdentity: CodeSigningIdentity?
+    @State private var installerIdentities: [CodeSigningIdentity] = []
+    @State private var applicationIdentities: [CodeSigningIdentity] = []
+    /// Stand-in rows shown when a stored certificate is no longer
+    /// installed, so a picker never renders an empty selection.
+    @State private var missingInstallerIdentity: CodeSigningIdentity?
+    @State private var missingApplicationIdentity: CodeSigningIdentity?
 
     var body: some View {
         SettingsPaneScaffold(onReset: {
             model.packageWindowWidth = Double(HoneyBundleSettings.defaultPackageWindowWidth)
             model.packageWindowHeight = Double(HoneyBundleSettings.defaultPackageWindowHeight)
             model.packageSigningIdentityHash = ""
+            model.packageApplicationIdentityHash = ""
+            model.packageNotaryProfile = ""
             model.packageIdentifierDomain = ""
         }) {
         VStack(alignment: .leading, spacing: 0) {
             SettingsGroup {
-                SettingsRow(label: "Signing certificate") {
+                SettingsRow(label: "Installer identity") {
                     Picker("", selection: $model.packageSigningIdentityHash) {
                         Text("None").tag("")
-                        if let missingIdentity {
-                            Text(missingIdentity.name).tag(missingIdentity.hash)
+                        if let missingInstallerIdentity {
+                            Text(missingInstallerIdentity.name)
+                                .tag(missingInstallerIdentity.hash)
                         }
-                        ForEach(identities) { identity in
+                        ForEach(installerIdentities) { identity in
                             Text(identity.name).tag(identity.hash)
                         }
                     }
@@ -932,7 +951,32 @@ struct PackagesSettingsPane: View {
                 }
 
                 SettingsNote(text: """
-                Certificate offered by default when honeyBundle signs packages you build. The list refreshes from your keychains each time this pane opens.
+                Installer identity offered by default when signing new .honeypkg projects. Only Installer identities can sign packages; the list refreshes from your keychains each time this pane opens.
+                """)
+
+                SettingsRow(label: "DMG identity") {
+                    Picker("", selection: $model.packageApplicationIdentityHash) {
+                        Text("None").tag("")
+                        if let missingApplicationIdentity {
+                            Text(missingApplicationIdentity.name)
+                                .tag(missingApplicationIdentity.hash)
+                        }
+                        ForEach(applicationIdentities) { identity in
+                            Text(identity.name).tag(identity.hash)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(maxWidth: 300)
+                    .help("Application identity used to codesign DMGs from Build and Bundle. Only Application identities can sign code.")
+                }
+
+                SettingsRow(label: "Notary profile") {
+                    TextField("Profile name", text: $model.packageNotaryProfile)
+                        .frame(width: 240)
+                }
+
+                SettingsNote(text: """
+                Keychain profile name used to notarize new projects (store it once with `xcrun notarytool store-credentials`). New projects start with this name filled in; validate it from the Signing & Notarization pane.
                 """)
 
                 SettingsRow(label: "Identifier domain") {
@@ -942,7 +986,7 @@ struct PackagesSettingsPane: View {
                 }
 
                 SettingsNote(text: """
-                Reverse-DNS prefix suggested for new package identifiers, e.g. “com.example” yields identifiers like com.example.mypackage.
+                Reverse-DNS prefix used for new package identifiers, e.g. “com.example” yields identifiers like com.example.mypackage.
                 """)
             }
 
@@ -980,19 +1024,23 @@ struct PackagesSettingsPane: View {
     }
 
     private func refreshIdentities() {
-        // Same filter as the builder's signing pane: only installer
-        // identities (name contains "Installer") can sign .pkg files.
-        identities = CodeSigningIdentities.valid()
-            .filter { $0.name.contains("Installer") }
-        let stored = model.packageSigningIdentityHash
-        if !stored.isEmpty,
-           !identities.contains(where: { $0.hash == stored }) {
-            missingIdentity = CodeSigningIdentity(
-                hash: stored,
-                name: "Saved certificate (no longer installed)")
-        } else {
-            missingIdentity = nil
-        }
+        // Same filters as the builder's signing pane: Installer
+        // identities sign .pkg files; Application identities sign DMGs.
+        let all = CodeSigningIdentities.valid()
+        installerIdentities = all.filter { $0.name.contains("Installer") }
+        applicationIdentities = all.filter { $0.name.contains("Application") }
+        let storedInstaller = model.packageSigningIdentityHash
+        missingInstallerIdentity = storedInstaller.isEmpty ||
+            installerIdentities.contains(where: { $0.hash == storedInstaller })
+            ? nil : CodeSigningIdentity(
+                hash: storedInstaller,
+                name: "Saved installer identity (no longer installed)")
+        let storedApplication = model.packageApplicationIdentityHash
+        missingApplicationIdentity = storedApplication.isEmpty ||
+            applicationIdentities.contains(where: { $0.hash == storedApplication })
+            ? nil : CodeSigningIdentity(
+                hash: storedApplication,
+                name: "Saved DMG identity (no longer installed)")
     }
 }
 

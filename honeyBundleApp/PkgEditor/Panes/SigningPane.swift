@@ -140,18 +140,23 @@ struct SigningPane: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Installer Identity")
                             .foregroundStyle(HoneyPalette.textSecondary)
-                        Picker("", selection: identitySelection) {
-                            Text("None (unsigned)").tag(String?.none)
-                            // Only installer identities sign packages —
-                            // `productsign` rejects application identities
-                            // ("Developer ID Application", …).
-                            ForEach(model.signingIdentities.filter(\.isInstaller)) { identity in
-                                Text(identity.displayName)
-                                    .tag(String?.some(identity.displayName))
+                        // HStack + Spacer pins the menu picker to
+                        // the leading edge below the header.
+                        HStack(spacing: 0) {
+                            Picker("", selection: identitySelection) {
+                                Text("None (unsigned)").tag(String?.none)
+                                // Only installer identities sign packages —
+                                // `productsign` rejects application identities
+                                // ("Developer ID Application", …).
+                                ForEach(model.signingIdentities.filter(\.isInstaller)) { identity in
+                                    Text(identity.displayName)
+                                        .tag(String?.some(identity.displayName))
+                                }
                             }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            Spacer(minLength: 0)
                         }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
                         if !model.signingIdentities.contains(where: \.isInstaller) {
                             Text("No installer identity found. Create a Developer ID Installer certificate to sign packages.")
                                 .font(.caption)
@@ -163,19 +168,22 @@ struct SigningPane: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("DMG Identity")
                             .foregroundStyle(HoneyPalette.textSecondary)
-                        Picker("", selection: applicationIdentitySelection) {
-                            Text("None").tag(String?.none)
-                            // DMGs are signed with codesign, which
-                            // rejects Installer identities ("this
-                            // identity cannot be used for signing
-                            // code"); only Application identities work.
-                            ForEach(model.signingIdentities.filter(\.isApplication)) { identity in
-                                Text(identity.displayName)
-                                    .tag(String?.some(identity.displayName))
+                        HStack(spacing: 0) {
+                            Picker("", selection: applicationIdentitySelection) {
+                                Text("None").tag(String?.none)
+                                // DMGs are signed with codesign, which
+                                // rejects Installer identities ("this
+                                // identity cannot be used for signing
+                                // code"); only Application identities work.
+                                ForEach(model.signingIdentities.filter(\.isApplication)) { identity in
+                                    Text(identity.displayName)
+                                        .tag(String?.some(identity.displayName))
+                                }
                             }
+                            .labelsHidden()
+                            .pickerStyle(.menu)
+                            Spacer(minLength: 0)
                         }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
                         if !model.signingIdentities.contains(where: \.isApplication) {
                             Text("No application identity found. Create a Developer ID Application certificate to sign DMGs.")
                                 .font(.caption)

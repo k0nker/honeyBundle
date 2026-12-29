@@ -185,13 +185,19 @@ struct HoneyBundleSettingsTests {
         #expect(settings.packageIdentifierDomain == "")
 
         settings.packageSigningIdentity = "ABCDEF1234567890"
+        settings.packageApplicationIdentity = "FEDCBA0987654321"
+        settings.packageNotaryProfile = "sschatmix-notary"
         settings.packageIdentifierDomain = "com.example"
         let reopened = HoneyBundleSettings(defaults: defaults)
         #expect(reopened.packageSigningIdentity == "ABCDEF1234567890")
+        #expect(reopened.packageApplicationIdentity == "FEDCBA0987654321")
+        #expect(reopened.packageNotaryProfile == "sschatmix-notary")
         #expect(reopened.packageIdentifierDomain == "com.example")
 
         reopened.resetToDefaults()
         #expect(reopened.packageSigningIdentity == nil)
+        #expect(reopened.packageApplicationIdentity == nil)
+        #expect(reopened.packageNotaryProfile == "")
         #expect(reopened.packageIdentifierDomain == "")
     }
 }

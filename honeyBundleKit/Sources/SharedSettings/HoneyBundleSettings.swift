@@ -86,6 +86,8 @@ public struct HoneyBundleSettings: @unchecked Sendable {
         static let packageWindowWidth = "settings.packageWindowWidth"
         static let packageWindowHeight = "settings.packageWindowHeight"
         static let packageSigningIdentity = "settings.packageSigningIdentity"
+        static let packageApplicationIdentity = "settings.packageApplicationIdentity"
+        static let packageNotaryProfile = "settings.packageNotaryProfile"
         static let packageIdentifierDomain = "settings.packageIdentifierDomain"
         static let theme = "settings.theme"
         static let showWelcomeOnLaunch = "settings.showWelcomeOnLaunch"
@@ -218,6 +220,20 @@ public struct HoneyBundleSettings: @unchecked Sendable {
     public var packageSigningIdentity: String? {
         get { defaults.string(forKey: Keys.packageSigningIdentity) }
         set { defaults.set(newValue, forKey: Keys.packageSigningIdentity) }
+    }
+
+    /// SHA-1 hash of the default Application identity used to
+    /// `codesign` DMGs, or nil when unset.
+    public var packageApplicationIdentity: String? {
+        get { defaults.string(forKey: Keys.packageApplicationIdentity) }
+        set { defaults.set(newValue, forKey: Keys.packageApplicationIdentity) }
+    }
+
+    /// Default `notarytool` keychain profile name for new projects,
+    /// empty when unset.
+    public var packageNotaryProfile: String {
+        get { defaults.string(forKey: Keys.packageNotaryProfile) ?? "" }
+        set { defaults.set(newValue, forKey: Keys.packageNotaryProfile) }
     }
 
     /// Reverse-DNS prefix (e.g. "com.example") offered as the default for
@@ -448,6 +464,8 @@ public struct HoneyBundleSettings: @unchecked Sendable {
         defaults.removeObject(forKey: Keys.packageWindowWidth)
         defaults.removeObject(forKey: Keys.packageWindowHeight)
         defaults.removeObject(forKey: Keys.packageSigningIdentity)
+        defaults.removeObject(forKey: Keys.packageApplicationIdentity)
+        defaults.removeObject(forKey: Keys.packageNotaryProfile)
         defaults.removeObject(forKey: Keys.packageIdentifierDomain)
         defaults.removeObject(forKey: Keys.theme)
         defaults.removeObject(forKey: Keys.showWelcomeOnLaunch)

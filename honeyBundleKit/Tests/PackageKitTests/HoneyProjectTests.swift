@@ -64,6 +64,23 @@ struct HoneyProjectCreatorTests {
         #expect(reparsed == schema)
     }
 
+    @Test func seededDefaults() throws {
+        let url = tempProjectURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let seeded = BuildOptions(
+            signingIdentity: "Developer ID Installer: BLAKE (69SD3NQCD8)",
+            applicationIdentity: "Developer ID Application: BLAKE (69SD3NQCD8)",
+            keychainProfile: "sschatmix-notary", notarize: true)
+        let schema = try HoneyProjectCreator.create(
+            at: url, name: "MyProj", kind: .flat,
+            identifierDomain: "com.example.",
+            buildOptions: seeded)
+        #expect(schema.identifier == "com.example.myproj")
+        #expect(schema.storedBuildOptions == seeded)
+        let reparsed = try HoneySchema(data: Data(contentsOf: url.appending(path: "schema.json")))
+        #expect(reparsed.storedBuildOptions == seeded)
+    }
+
     @Test func distributionSkeleton() throws {
         let url = tempProjectURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }

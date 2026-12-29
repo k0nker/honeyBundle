@@ -8,16 +8,22 @@ import Foundation
 /// placeholder (WP4 regenerates it with `productbuild --synthesize`
 /// once a component exists).
 public enum HoneyProjectCreator {
-    public static func create(at url: URL, name: String, kind: ProjectKind) throws -> HoneySchema {
+    public static func create(at url: URL, name: String, kind: ProjectKind,
+                             identifierDomain: String = "",
+                             buildOptions: BuildOptions = BuildOptions()) throws -> HoneySchema {
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: url, withIntermediateDirectories: true)
         try fileManager.createDirectory(
             at: url.appending(path: "Components", directoryHint: .isDirectory),
             withIntermediateDirectories: true)
 
-        let identifier = placeholderIdentifier(for: name)
+        let identifier = placeholderIdentifier(for: name,
+                                               domain: identifierDomain)
         var schema = HoneySchema.newProject(name: name, identifier: identifier,
                                             version: "1.0", kind: kind)
+        // Seed signing/notarization picks from Settings → Packages so
+        // a new project opens pre-filled instead of unsigned.
+        schema.setStoredBuildOptions(buildOptions)
         switch kind {
         case .flat:
             schema.appendComponent(HoneyComponent(name: name, identifier: identifier,
@@ -35,7 +41,7 @@ public enum HoneyProjectCreator {
 
     /// A clearly-placeholder reverse-DNS identifier derived from the
     /// project name; the editor lets the user replace it.
-    static func placeholderIdentifier(for name: String) -> String {
+    static func placeholderIdentifier(for name: String, domain: String = "") -> String {
         var slug = ""
         for character in name.lowercased() {
             if character.isLetter || character.isNumber {
@@ -45,7 +51,10 @@ public enum HoneyProjectCreator {
             }
         }
         while slug.hasSuffix(".") { slug.removeLast() }
-        return "com.example.\(slug.isEmpty ? "project" : slug)"
+        var prefix = domain.trimmingCharacters(in: .whitespaces)
+        while prefix.hasSuffix(".") { prefix.removeLast() }
+        if prefix.isEmpty { prefix = "com.example" }
+        return "\(prefix).\(slug.isEmpty ? "project" : slug)"
     }
 
     private static func distributionSkeleton(name: String, identifier: String) -> String {
